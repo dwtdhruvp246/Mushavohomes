@@ -4449,6 +4449,11 @@
                   </section>
 
                   <section x-show="payments.activeTab === 'rent_due'" class="space-y-4">
+                    <p x-show="payments.endedError" x-text="payments.endedError" class="text-sm text-amber-700"></p>
+                    <details x-show="payments.endedReview.length" class="rounded-xl bg-white p-3 text-sm">
+                      <summary class="cursor-pointer font-semibold" x-text="'Ended leases needing review (' + payments.endedReview.length + ') — excluded from totals'"></summary>
+                      <ul class="mt-2 space-y-1"><template x-for="item in payments.endedReview" :key="item.id"><li x-text="item.label"></li></template></ul>
+                    </details>
                     <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
                       <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-soft"><p class="text-xs font-medium text-slate-500 sm:text-sm">Total Pending Rent</p><p class="mt-1 text-xl font-bold text-amber-700 sm:text-2xl" x-text="formatCurrency(pendingRentStats().total)"></p></div>
                       <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-soft"><p class="text-xs font-medium text-slate-500 sm:text-sm">Tenants</p><p class="mt-1 text-xl font-bold text-slate-900 sm:text-2xl" x-text="pendingRentStats().tenants"></p></div>
@@ -4484,7 +4489,7 @@
                               <tr class="odd:bg-white even:bg-slate-50/60 align-top">
                                 <td class="px-4 py-3"><p class="font-semibold text-slate-900" x-text="row.tenantName"></p><p class="text-xs text-slate-500" x-text="row.tenantEmail || '-' "></p></td>
                                 <td class="px-4 py-3"><p class="font-semibold text-slate-900" x-text="row.propertyName"></p><p class="text-xs text-slate-500" x-text="`Unit ${row.unitNumber}`"></p></td>
-                                <td class="px-4 py-3 text-slate-700" x-text="row.periodLabel"></td>
+                                <td class="px-4 py-3 text-slate-700"><span x-text="row.periodLabel"></span><small x-show="row.ended" class="block">Ended lease</small></td>
                                 <td class="px-4 py-3 text-slate-700" x-text="formatCurrency(row.monthlyRent)"></td>
                                 <td class="px-4 py-3 text-emerald-700" x-text="formatCurrency(row.verifiedPaid)"></td>
                                 <td class="px-4 py-3" :class="row.submittedAmount > 0 ? 'font-semibold text-sky-700' : 'text-slate-400'" x-text="row.submittedAmount > 0 ? formatCurrency(row.submittedAmount) : '-' "></td>
@@ -4492,8 +4497,8 @@
                                 <td class="px-4 py-3"><span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold" :class="pendingRentStatusBadgeClass(row.status)" x-text="pendingRentStatusLabel(row.status)"></span></td>
                                 <td class="px-4 py-3">
                                   <button x-show="row.submittedAmount > 0" class="rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700 hover:bg-sky-100" type="button" @click="payments.activeTab = 'pending'">Review submission</button>
-                                  <button x-show="row.submittedAmount <= 0 && canVerifyPayments()" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="openManualPaymentForPending(row)">Log payment</button>
-                                  <span x-show="row.submittedAmount <= 0 && !canVerifyPayments()" class="text-xs font-medium text-slate-500">View only</span>
+                                  <button x-show="row.submittedAmount <= 0 && !row.ended && canVerifyPayments()" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="openManualPaymentForPending(row)">Log payment</button>
+                                  <span x-show="row.submittedAmount <= 0 && (row.ended || !canVerifyPayments())" class="text-xs font-medium text-slate-500">View only</span>
                                 </td>
                               </tr>
                             </template>
@@ -7216,6 +7221,10 @@
           selectedSubmission: null,
           pendingSubmissions: [],
           verifiedPayments: [],
+          endedRows: [],
+          endedReview: [],
+          endedError: '',
+          endedRequest: 0,
           leases: [],
           manualForm: {
             leaseId: '',
@@ -14419,6 +14428,10 @@
         async loadPaymentsData() {
           if (!this.canViewPayments()) return;
 
+          const endedRequest = ++this.payments.endedRequest;
+          this.payments.endedRows = [];
+          this.payments.endedReview = [];
+          this.payments.endedError = 'Checking ended-lease balances…';
           this.beginDataLoad('payments', this.payments);
           this.payments.error = '';
 
@@ -14461,6 +14474,39 @@
           this.payments.verifiedPayments = (verifiedResult.data || []).map(payment => this.normalizePayment(payment, recordedByMap));
           this.payments.leases = (leasesResult.data || []).map(lease => this.normalizeLease(lease));
           this.finishDataLoad('payments', this.payments);
+          await this.loadEndedRent(endedRequest);
+        },
+
+        async loadEndedRent(request) {
+          const rows = [], review = [];
+          const profileId = this.profile?.id;
+          const current = () => request === this.payments.endedRequest && this.profile?.id === profileId;
+          try {
+            for (let offset = 0; current();) {
+              const { data, error } = await supabaseClient.rpc('get_ended_lease_rent')
+                .order('lease_id').order('period_start').range(offset, offset + 499);
+              if (error) throw error;
+              if (!data?.length) break;
+              for (const r of data) {
+                const tenantName = r.tenant_name || 'Former tenant', propertyName = r.property_name || 'Property', unitNumber = r.unit_number || '-';
+                if (r.review_reason) {
+                  review.push({ id: r.lease_id, label: tenantName + ' · ' + propertyName + ' / ' + unitNumber + ' — ' + r.review_reason });
+                  continue;
+                }
+                const amount = Number(r.amount_pending), submitted = Math.min(amount, Number(r.submitted));
+                rows.push({ id: r.lease_id + '-' + r.period_start, leaseId: r.lease_id,
+                  tenantId: r.tenant_id, tenantName, propertyName, unitNumber, ended: true,
+                  periodStart: r.period_start, periodLabel: this.rentPeriodBaseLabel(r.period_start) + ' rent',
+                  monthlyRent: Number(r.charged), verifiedPaid: Number(r.verified_paid),
+                  submittedAmount: submitted, amountPending: amount,
+                  status: submitted >= amount ? 'awaiting_review' : submitted > 0 ? 'partially_submitted' : 'overdue' });
+              }
+              offset += data.length;
+            }
+            if (current()) { this.payments.endedRows = rows; this.payments.endedReview = review; this.payments.endedError = ''; }
+          } catch {
+            if (current()) this.payments.endedError = 'Ended-lease balances could not be checked. Totals include active leases only.';
+          }
         },
 
         async loadFinanceData() {
@@ -15137,7 +15183,7 @@
         },
 
         pendingRentPayments() {
-          const rows = [];
+          const rows = [...this.payments.endedRows];
           const today = new Date();
           today.setHours(0, 0, 0, 0);
           const currentMonth = this.monthStart(today);
@@ -15492,7 +15538,7 @@
         },
 
         openManualPaymentForPending(row) {
-          if (!row?.leaseId || !this.canVerifyPayments()) return;
+          if (!row?.leaseId || row.ended || !this.canVerifyPayments()) return;
           this.openManualPaymentModal();
           this.payments.manualForm.leaseId = row.leaseId;
           this.payments.manualForm.rentPeriodKey = row.periodStart;

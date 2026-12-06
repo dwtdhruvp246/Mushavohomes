@@ -6803,6 +6803,83 @@ as $$
   )
 $$;
 
+-- Read-only ended-lease rent report. Never generate charges from this report.
+create or replace function public.get_ended_lease_rent()
+returns table (
+  lease_id uuid, tenant_id uuid, tenant_name text, property_name text, unit_number text,
+  period_start date, charged numeric, verified_paid numeric, submitted numeric,
+  amount_pending numeric, review_reason text
+)
+language sql stable security invoker set search_path = ''
+as $$
+  with ended as (
+    select l.id, l.tenant_id, l.landlord_id, l.start_date, l.end_date, l.status,
+           t.full_name as tenant_name, p.name as property_name, u.unit_number::text as unit_number
+    from public.leases l
+    left join public.tenants t on t.id=l.tenant_id
+    left join public.units u on u.id=l.unit_id
+    left join public.properties p on p.id=u.property_id
+    where l.status in ('expired','terminated') and public.current_user_can_access_lease_finance(l.id)
+  ), charges as (
+    select c.* from public.lease_charges c join ended e on e.id=c.lease_id
+    where c.charge_type='rent' and c.voided_at is null and c.charge_status <> 'void'
+  ), paid as (
+    select p.* from public.payments p join ended e on e.id=p.lease_id
+    where p.payment_purpose='rent' and coalesce(p.rent_period_label,'') !~* '^(deposit\y|other(:|$))'
+  ), allocations as (
+    select a.charge_id,a.payment_id,a.amount,c.lease_id as charge_lease,p.lease_id as payment_lease
+    from public.payment_allocations a
+    left join charges c on c.id=a.charge_id
+    left join paid p on p.id=a.payment_id
+    where c.id is not null or p.id is not null
+  ), allocated_payment as (
+    select payment_id,sum(amount) as total from allocations group by payment_id
+  ), allocated_charge as (
+    select charge_id,sum(amount) as total from allocations group by charge_id
+  ), unallocated as (
+    select p.*,p.amount_paid-coalesce(a.total,0) as remainder
+    from paid p left join allocated_payment a on a.payment_id=p.id
+  ), balances as (
+    select c.*, coalesce(a.total,0) as allocated,
+      coalesce(a.total,0) + coalesce((
+        select sum(u.remainder) from unallocated u where u.lease_id=c.lease_id
+          and u.remainder>0 and date_trunc('month',u.rent_period_start)=date_trunc('month',c.period_start)
+      ),0) as credited
+    from charges c left join allocated_charge a on a.charge_id=c.id
+  ), checked as (
+    select e.*,case
+      when e.status='terminated' then 'Actual termination date not recorded.'
+      when e.end_date>current_date then 'Lease end date is in the future.'
+      when exists(select 1 from allocations a where (a.charge_lease=e.id or a.payment_lease=e.id)
+        and a.charge_lease is distinct from a.payment_lease) then 'Payment allocation does not match a visible rent charge and payment.'
+      when exists(select 1 from unallocated u where u.lease_id=e.id and (u.remainder<0 or
+        (u.remainder>0 and (u.rent_period_start is null or date_trunc('month',u.rent_period_start) <>
+          date_trunc('month',coalesce(u.rent_period_end,u.rent_period_start)) or not exists(
+          select 1 from charges c where c.lease_id=e.id and date_trunc('month',c.period_start)=date_trunc('month',u.rent_period_start))))))
+        then 'Verified rent needs a matching period or allocation.'
+      when exists(select 1 from balances c where c.lease_id=e.id and
+        (c.tenant_id<>e.tenant_id or c.landlord_id<>e.landlord_id or c.period_start is null or
+         c.period_start not between e.start_date and e.end_date or c.amount_paid<>c.allocated or c.credited>c.amount))
+        then 'Recorded rent charges and payments do not reconcile.'
+      when exists(select 1 from generate_series(date_trunc('month',e.start_date),date_trunc('month',e.end_date),interval '1 month') m
+        where (select count(*) from charges c where c.lease_id=e.id and date_trunc('month',c.period_start)=m)<>1)
+        then 'Missing or ambiguous recorded rent period.'
+    end as reason from ended e
+  )
+  select e.id,e.tenant_id,e.tenant_name::text,e.property_name::text,e.unit_number,
+    null::date,null::numeric,null::numeric,null::numeric,null::numeric,e.reason
+    from checked e where e.reason is not null
+  union all
+  select e.id,e.tenant_id,e.tenant_name::text,e.property_name::text,e.unit_number,c.period_start,c.amount,c.credited,
+    coalesce((select sum(s.amount_claimed) from public.payment_submissions s where s.lease_id=e.id
+      and s.tenant_id=e.tenant_id and s.payment_purpose='rent' and s.status='pending'
+      and date_trunc('month',s.rent_period_start)=date_trunc('month',c.period_start)),0),
+    c.amount-c.credited,null::text
+    from checked e join balances c on c.lease_id=e.id where e.reason is null and c.amount>c.credited
+$$;
+revoke all on function public.get_ended_lease_rent() from public, anon;
+grant execute on function public.get_ended_lease_rent() to authenticated;
+
 create or replace function public.recalculate_charge_paid(p_charge_id uuid)
 returns public.lease_charges
 language plpgsql
