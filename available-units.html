@@ -120,6 +120,7 @@
     const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     const LISTING_PHOTO_BUCKET = 'listing-photos';
     const state = { listings: [], selectedListing: null };
+    let searchVersion = 0;
     const dependentFilterIds = ['areaFilter', 'minRentFilter', 'maxRentFilter', 'bedroomsFilter', 'availabilityFilter'];
 
     const el = (id) => document.getElementById(id);
@@ -158,6 +159,7 @@
     }
 
     function showCountryPrompt() {
+      ++searchVersion;
       state.listings = [];
       el('listings').innerHTML = '';
       showStatus('Select a country to view available properties. You can then narrow the results by city, area, rent, bedrooms, or availability.');
@@ -165,20 +167,25 @@
 
     async function loadCountryOptions() {
       showCountryPrompt();
-      const { data, error } = await supabaseClient.rpc('get_public_unit_listings', {
-        p_country_id: null,
-        p_area: null,
-        p_min_rent: null,
-        p_max_rent: null,
-        p_bedrooms: null,
-        p_availability: null
-      });
-      if (error) {
-        showStatus('Available countries could not be loaded. Please try again.', 'error');
-        return;
+      // Reuse the public eligibility rules, projecting only the two dropdown fields.
+      // Advance by country ID (not listing count), even if one country fills a page.
+      const countries = new Map();
+      let after = null;
+      for (;;) {
+        let query = supabaseClient.rpc('get_public_unit_listings', {}).select('country_id,country_name')
+          .not('country_id', 'is', null).order('country_id').limit(500);
+        if (after) query = query.gt('country_id', after);
+        const { data, error } = await query;
+        if (error) {
+          showStatus('Available countries could not be loaded. Please try again.', 'error');
+          return;
+        }
+        if (!data?.length) break;
+        data.forEach(row => countries.set(row.country_id, row));
+        after = data[data.length - 1].country_id;
       }
-      renderCountryOptions(data || []);
-      if (!(data || []).length) showStatus('No countries currently have published listings.');
+      renderCountryOptions([...countries.values()]);
+      if (!countries.size) showStatus('No countries currently have published listings.');
     }
 
     function listingPhotoUrls(listing) {
@@ -242,6 +249,7 @@
     }
 
     async function loadListings() {
+      const version = ++searchVersion;
       const countryId = el('countryFilter').value;
       if (!countryId) {
         setDependentFiltersEnabled(false);
@@ -259,6 +267,7 @@
         p_availability: el('availabilityFilter').value || null
       };
       const { data, error } = await supabaseClient.rpc('get_public_unit_listings', params);
+      if (version !== searchVersion || el('countryFilter').value !== countryId) return;
       if (error) {
         el('listings').innerHTML = '';
         showStatus('Available units could not be loaded. Please try again.', 'error');
