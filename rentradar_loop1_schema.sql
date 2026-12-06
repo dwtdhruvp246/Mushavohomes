@@ -13829,8 +13829,7 @@ grant usage on type
   public.notification_type
 to anon, authenticated;
 grant select, insert, update, delete on all tables in schema public to authenticated;
-revoke all on public.push_subscriptions from anon;
-revoke insert, update, delete on public.push_subscriptions from authenticated;
+revoke all on public.push_subscriptions from public, anon, authenticated;
 grant select on public.push_subscriptions to authenticated;
 grant insert on public.enquiries to anon;
 grant select, update, delete on public.enquiries to authenticated;

@@ -162,8 +162,7 @@ create policy "push subscriptions owner read"
 on public.push_subscriptions for select to authenticated
 using (user_id = auth.uid());
 
-revoke all on public.push_subscriptions from anon;
-revoke insert, update, delete on public.push_subscriptions from authenticated;
+revoke all on public.push_subscriptions from public, anon, authenticated;
 grant select on public.push_subscriptions to authenticated;
 
 revoke execute on function public.upsert_push_subscription(text, text, text, text, text, text, text) from public, anon;
