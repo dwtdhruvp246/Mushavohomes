@@ -120,6 +120,7 @@
     const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     const LISTING_PHOTO_BUCKET = 'listing-photos';
     const state = { listings: [], selectedListing: null };
+    let searchVersion = 0;
     const dependentFilterIds = ['areaFilter', 'minRentFilter', 'maxRentFilter', 'bedroomsFilter', 'availabilityFilter'];
 
     const el = (id) => document.getElementById(id);
@@ -141,10 +142,9 @@
       listings.forEach((listing) => {
         if (listing.country_id && listing.country_name) countries.set(listing.country_id, listing.country_name);
       });
-      select.innerHTML = '<option value="">Select country</option>' + [...countries.entries()]
+      select.replaceChildren(new Option('Select country', ''), ...[...countries.entries()]
         .sort((a, b) => a[1].localeCompare(b[1]))
-        .map(([id, name]) => `<option value="${id}">${name}</option>`)
-        .join('');
+        .map(([id, name]) => new Option(name, id)));
       select.value = previous;
     }
 
@@ -159,6 +159,7 @@
     }
 
     function showCountryPrompt() {
+      ++searchVersion;
       state.listings = [];
       el('listings').innerHTML = '';
       showStatus('Select a country to view available properties. You can then narrow the results by city, area, rent, bedrooms, or availability.');
@@ -166,55 +167,89 @@
 
     async function loadCountryOptions() {
       showCountryPrompt();
-      const { data, error } = await supabaseClient.rpc('get_public_unit_listings', {
-        p_country_id: null,
-        p_area: null,
-        p_min_rent: null,
-        p_max_rent: null,
-        p_bedrooms: null,
-        p_availability: null
-      });
-      if (error) {
-        showStatus('Available countries could not be loaded. Please try again.', 'error');
-        return;
+      // Reuse the public eligibility rules, projecting only the two dropdown fields.
+      // Advance by country ID (not listing count), even if one country fills a page.
+      const countries = new Map();
+      let after = null;
+      for (;;) {
+        let query = supabaseClient.rpc('get_public_unit_listings', {}).select('country_id,country_name')
+          .not('country_id', 'is', null).order('country_id').limit(500);
+        if (after) query = query.gt('country_id', after);
+        const { data, error } = await query;
+        if (error) {
+          showStatus('Available countries could not be loaded. Please try again.', 'error');
+          return;
+        }
+        if (!data?.length) break;
+        data.forEach(row => countries.set(row.country_id, row));
+        after = data[data.length - 1].country_id;
       }
-      renderCountryOptions(data || []);
-      if (!(data || []).length) showStatus('No countries currently have published listings.');
+      renderCountryOptions([...countries.values()]);
+      if (!countries.size) showStatus('No countries currently have published listings.');
     }
 
     function listingPhotoUrls(listing) {
+      if (listing.show_photos === false) return [];
       const storedPhotos = (Array.isArray(listing.photo_paths) ? listing.photo_paths : [])
+        .filter(path => typeof path === 'string' && path.trim())
         .map((objectPath) => supabaseClient.storage.from(LISTING_PHOTO_BUCKET).getPublicUrl(objectPath).data?.publicUrl || '')
         .filter(Boolean);
       const legacyPhotos = (Array.isArray(listing.photo_urls) ? listing.photo_urls : []).filter(Boolean);
-      return [...new Set([...storedPhotos, ...legacyPhotos])];
+      return [...new Set([...storedPhotos, ...legacyPhotos].filter(value => {
+        if (typeof value !== 'string') return false;
+        try {
+          const url = new URL(value);
+          return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password;
+        } catch { return false; }
+      }))];
     }
 
     function listingCard(listing) {
       const photo = listingPhotoUrls(listing)[0] || '';
       const availability = listing.availability_status === 'available_soon' ? 'Available soon' : 'Available now';
-      return `
+      const template = document.createElement('template');
+      template.innerHTML = `
         <article class="overflow-hidden rounded-3xl border border-white/70 bg-white/70 shadow-2xl shadow-emerald-950/10 backdrop-blur-xl">
-          ${photo ? `<img class="h-56 w-full object-cover" src="${photo}" alt="${text(listing.title, 'Available unit')}">` : `<div class="flex h-56 items-center justify-center bg-gradient-to-br from-emerald-100 to-cyan-100 text-sm font-bold text-emerald-700">Mushavo Homes Listing</div>`}
+          <div data-cover class="flex h-56 items-center justify-center bg-gradient-to-br from-emerald-100 to-cyan-100 text-sm font-bold text-emerald-700">Mushavo Homes Listing</div>
           <div class="p-5">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-700">${availability}</span>
-              <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600">${text(listing.country_name)}</span>
+              <span class="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-700" data-field="availability"></span>
+              <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600" data-field="country"></span>
             </div>
-            <h2 class="mt-4 text-xl font-black text-slate-950">${text(listing.title, listing.property_name || 'Available unit')}</h2>
-            <p class="mt-2 text-sm leading-6 text-slate-600">${text(listing.summary, `${text(listing.bedrooms, 0)} bedrooms, ${text(listing.bathrooms, 0)} bathrooms`)}</p>
+            <h2 class="mt-4 text-xl font-black text-slate-950" data-field="title"></h2>
+            <p class="mt-2 text-sm leading-6 text-slate-600" data-field="summary"></p>
             <dl class="mt-4 grid grid-cols-2 gap-3 text-sm">
-              <div class="rounded-2xl bg-white/75 p-3"><dt class="text-slate-500">Area</dt><dd class="mt-1 font-bold">${text(listing.public_area || listing.city)}</dd></div>
-              <div class="rounded-2xl bg-white/75 p-3"><dt class="text-slate-500">Rent</dt><dd class="mt-1 font-bold text-emerald-700">${listing.show_rent === false ? 'On request' : money(listing.monthly_rent, listing.currency_symbol)}</dd></div>
-              <div class="rounded-2xl bg-white/75 p-3"><dt class="text-slate-500">Beds</dt><dd class="mt-1 font-bold">${text(listing.bedrooms, 0)}</dd></div>
-              <div class="rounded-2xl bg-white/75 p-3"><dt class="text-slate-500">Available</dt><dd class="mt-1 font-bold">${date(listing.available_from)}</dd></div>
+              <div class="rounded-2xl bg-white/75 p-3"><dt class="text-slate-500">Area</dt><dd class="mt-1 font-bold" data-field="area"></dd></div>
+              <div class="rounded-2xl bg-white/75 p-3"><dt class="text-slate-500">Rent</dt><dd class="mt-1 font-bold text-emerald-700" data-field="rent"></dd></div>
+              <div class="rounded-2xl bg-white/75 p-3"><dt class="text-slate-500">Beds</dt><dd class="mt-1 font-bold" data-field="beds"></dd></div>
+              <div class="rounded-2xl bg-white/75 p-3"><dt class="text-slate-500">Available</dt><dd class="mt-1 font-bold" data-field="available"></dd></div>
             </dl>
-            <button class="mt-5 h-12 w-full rounded-xl bg-emerald-600 px-5 font-bold text-white shadow-lg shadow-emerald-900/15 transition hover:bg-emerald-700" type="button" data-lead="${listing.id}">Enquire / Request Viewing</button>
+            <button class="mt-5 h-12 w-full rounded-xl bg-emerald-600 px-5 font-bold text-white shadow-lg shadow-emerald-900/15 transition hover:bg-emerald-700" type="button" data-lead>Enquire / Request Viewing</button>
           </div>
         </article>`;
+      const card = template.content.firstElementChild;
+      const values = {
+        availability, country: text(listing.country_name), title: text(listing.title, listing.property_name || 'Available unit'),
+        summary: text(listing.summary, `${text(listing.bedrooms, 0)} bedrooms, ${text(listing.bathrooms, 0)} bathrooms`),
+        area: text(listing.public_area || listing.city), rent: listing.show_rent === false ? 'On request' : money(listing.monthly_rent, listing.currency_symbol),
+        beds: text(listing.bedrooms, 0), available: date(listing.available_from)
+      };
+      card.querySelectorAll('[data-field]').forEach(field => { field.textContent = values[field.dataset.field]; });
+      card.querySelector('button').dataset.lead = listing.id;
+      if (photo) {
+        const cover = card.querySelector('[data-cover]');
+        const image = document.createElement('img');
+        image.className = 'h-56 w-full object-cover';
+        image.alt = values.title;
+        image.addEventListener('error', () => image.replaceWith(cover), { once: true });
+        image.src = photo;
+        cover.replaceWith(image);
+      }
+      return card;
     }
 
     async function loadListings() {
+      const version = ++searchVersion;
       const countryId = el('countryFilter').value;
       if (!countryId) {
         setDependentFiltersEnabled(false);
@@ -232,15 +267,15 @@
         p_availability: el('availabilityFilter').value || null
       };
       const { data, error } = await supabaseClient.rpc('get_public_unit_listings', params);
+      if (version !== searchVersion || el('countryFilter').value !== countryId) return;
       if (error) {
         el('listings').innerHTML = '';
         showStatus('Available units could not be loaded. Please try again.', 'error');
         return;
       }
       state.listings = data || [];
-      el('listings').innerHTML = state.listings.length
-        ? state.listings.map(listingCard).join('')
-        : '<div class="rounded-3xl border border-white/70 bg-white/70 p-6 text-slate-600 shadow-xl backdrop-blur-xl md:col-span-2 xl:col-span-3">No public listings match your filters yet.</div>';
+      if (state.listings.length) el('listings').replaceChildren(...state.listings.map(listingCard));
+      else el('listings').innerHTML = '<div class="rounded-3xl border border-white/70 bg-white/70 p-6 text-slate-600 shadow-xl backdrop-blur-xl md:col-span-2 xl:col-span-3">No public listings match your filters yet.</div>';
     }
 
     function handleCountryChange() {
