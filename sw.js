@@ -3,6 +3,35 @@ const BUILD_VERSION = '__MUSHAVO_BUILD_VERSION__';
 const SHELL_CACHE = `${CACHE_PREFIX}shell-${BUILD_VERSION}`;
 const OFFLINE_URL = '/offline';
 
+// A lock screen can be shared: never render server-supplied text, links or account data.
+self.addEventListener('push', (event) => {
+  let id;
+  try { id = event.data?.json()?.notification_id; } catch { /* Generic fallback. */ }
+  const validId = typeof id === 'string' &&
+    /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id);
+  event.waitUntil(self.registration.showNotification('Mushavo Homes', {
+    body: 'You have a new notification.',
+    icon: '/icons/pwa-192.png',
+    ...(validId ? { tag: 'mushavo-' + id } : {})
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const launch = new URL('/client?source=pwa', self.location.origin);
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const client = windows.find((win) => {
+      const url = new URL(win.url);
+      return url.origin === launch.origin && /^\/client(?:\.html)?\/?$/.test(url.pathname);
+    });
+    if (client) {
+      try { await client.focus(); return; } catch { /* Window may have closed. */ }
+    }
+    await self.clients.openWindow(launch.href);
+  })());
+});
+
 const EMERGENCY_OFFLINE_HTML = `<!doctype html>
 <html lang="en">
 <head>
