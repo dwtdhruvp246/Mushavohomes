@@ -9,6 +9,71 @@
   let isRefreshing = false;
   let deferredInstallPrompt = null;
   let installBanner = null;
+  // Public application-server key. The matching private key stays in Supabase.
+  const applicationKey = 'BH12iYgwPwiaAdlD0lt91bInCUKo_eQsNZxzDeQLzVyhjLQFaWexuDAeG1O1MJA-GxeZnfzWcWEMOpz2IwVtPKQ';
+  let db = null, connected = false, busy = false, connectingError = false, generation = 0;
+  const keyBytes = () => Uint8Array.from(atob(applicationKey.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+  const matchingKey = sub => {
+    const actual = sub?.options?.applicationServerKey;
+    const expected = keyBytes();
+    return !!actual && actual.byteLength === expected.length &&
+      new Uint8Array(actual).every((value, i) => value === expected[i]);
+  };
+
+  // A reload can restore a verified status but may never opt a user in automatically.
+  async function inspectDevice() {
+    if (!db || !supportsServiceWorker || window.Notification?.permission !== 'granted' || busy) return;
+    const current = generation;
+    try {
+      const reg = await navigator.serviceWorker.getRegistration('/');
+      const sub = await reg?.pushManager?.getSubscription();
+      if (!matchingKey(sub)) return;
+      const { data: { session } } = await db.auth.getSession();
+      if (!session || current !== generation) return;
+      const { data, error } = await db.from('push_subscriptions').select('id')
+        .eq('user_id', session.user.id).eq('endpoint', sub.endpoint).maybeSingle();
+      if (!error && current === generation) {
+        connected = !!data;
+        syncNotificationPermissionUi();
+      }
+    } catch { /* Leave the explicit Connect button available. */ }
+  }
+
+  async function connectDevice(current) {
+    const reg = await navigator.serviceWorker.getRegistration('/');
+    if (!reg?.active || !reg.pushManager || !db) throw Error('Not ready');
+    const { data: { session } } = await db.auth.getSession();
+    if (!session || current !== generation) throw Error('Session changed');
+    let sub = await reg.pushManager.getSubscription();
+    if (sub && !matchingKey(sub)) {
+      if (!await sub.unsubscribe()) throw Error('Old subscription still active');
+      sub = null;
+    }
+    if (current !== generation) throw Error('Session changed');
+    sub ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes() });
+    if (current !== generation) { await sub.unsubscribe(); return; }
+    const {keys} = sub.toJSON();
+    if (!keys?.p256dh || !keys.auth) throw Error('Incomplete registration');
+    const {data, error} = await db.rpc('upsert_push_subscription', {
+      p_endpoint: sub.endpoint, p_p256dh_key: keys.p256dh, p_auth_key: keys.auth
+    });
+    if (error || !data) throw Error('Device not saved');
+    if (current === generation) connected = true;
+  }
+
+  async function disconnectDevice() {
+    generation++;
+    busy = connected = connectingError = false;
+    syncNotificationPermissionUi();
+    try {
+      const reg = await navigator.serviceWorker?.getRegistration('/');
+      const sub = await reg?.pushManager?.getSubscription();
+      if (!sub) return;
+      // Invalidate locally even if the database is unreachable, and vice versa.
+      await Promise.allSettled([sub.unsubscribe(),
+        db?.rpc('delete_push_subscription', {p_endpoint: sub.endpoint}).abortSignal(AbortSignal.timeout(4000))]);
+    } catch { /* Logout must remain available even when offline. */ }
+  }
 
   const notificationPermissionState = () => {
     if (isIos && !isStandalone) {
@@ -37,9 +102,11 @@
 
     if (Notification.permission === 'granted') {
       return {
-        buttonLabel: 'Notifications enabled',
-        disabled: true,
-        status: 'Notifications are enabled on this device.'
+        buttonLabel: busy ? 'Connecting…' : connected ? 'Device connected' : connectingError ? 'Retry connection' : 'Connect this device',
+        disabled: busy || connected,
+        status: connected ? 'This device is registered for Mushavo Homes notifications.' :
+          connectingError ? 'Device not connected. Check your connection and try again.' :
+          'Browser permission is granted. Connect this device to your account.'
       };
     }
 
@@ -90,7 +157,6 @@
     const beforeRequest = notificationPermissionState();
     if (beforeRequest.disabled) {
       syncNotificationPermissionUi(panel || document);
-      if (Notification.permission === 'granted') continueToPushSubscription();
       return Notification.permission;
     }
 
@@ -102,18 +168,24 @@
     }
     if (status) status.textContent = 'Use the browser prompt to allow or block notifications.';
 
+    if (busy) return Notification.permission;
+    const current = ++generation;
+    busy = true;
+    connectingError = false;
     try {
-      const permission = await Notification.requestPermission();
-      syncNotificationPermissionUi(document);
-      if (permission === 'granted') continueToPushSubscription();
+      const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+      if (permission === 'granted' && current === generation) {
+        syncNotificationPermissionUi();
+        await connectDevice(current);
+        if (current === generation && connected) continueToPushSubscription();
+      }
       return permission;
     } catch (error) {
-      if (status) status.textContent = 'The permission request could not be completed. The rest of Mushavo Homes is still available.';
-      if (button) {
-        button.disabled = false;
-        button.textContent = 'Try again';
-      }
+      if (current === generation) connectingError = true;
       return 'error';
+    } finally {
+      if (current === generation) busy = false;
+      syncNotificationPermissionUi();
     }
   };
 
@@ -147,13 +219,34 @@
       () => requestNotificationPermission(host)
     );
     syncNotificationPermissionUi(host);
+    void inspectDevice();
   };
 
   window.MushavoPwaNotifications = {
     mount: mountNotificationPermission,
+    bind(client) {
+      db = client;
+      let previous;
+      db.auth.onAuthStateChange((event, session) => {
+        if (previous === session?.user?.id && event !== 'SIGNED_OUT') return;
+        previous = session?.user?.id;
+        generation++;
+        busy = connected = connectingError = false;
+        syncNotificationPermissionUi();
+        // Never await Supabase calls inside its auth change callback.
+        if (session) setTimeout(inspectDevice, 0);
+      });
+    },
+    async disconnect() {
+      let timer;
+      try {
+        await Promise.race([disconnectDevice(), new Promise(resolve => { timer = setTimeout(resolve, 4500); })]);
+      } finally { clearTimeout(timer); }
+    },
     requestPermission: requestNotificationPermission,
     sync: syncNotificationPermissionUi
   };
+  document.dispatchEvent(new CustomEvent('mushavo:pwa-ready'));
 
   const removeInstallBanner = () => {
     installBanner?.remove();
