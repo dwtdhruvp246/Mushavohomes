@@ -15034,3 +15034,178 @@ commit;
 -- Create the initial super administrator only through a private, authenticated
 -- deployment process. Never store an administrator email or password in source
 -- control, SQL schema files, browser code, or deployment logs.
+
+-- Audit fixes: read-only active rent and atomic, lease-scoped payment review.
+create or replace function public.get_active_rent_periods(p_lease_id uuid default null)
+returns table(lease_id uuid, period_start date, charged numeric, verified_paid numeric, submitted numeric, review_reason text)
+language sql stable security invoker set search_path = ''
+as $$
+ with active as (
+   select l.* from public.leases l where l.status='active' and (p_lease_id is null or l.id=p_lease_id)
+     and public.current_user_can_access_lease_finance(l.id)
+ ), c as (
+   select c.* from public.lease_charges c join active l on l.id=c.lease_id
+   where c.charge_type='rent' and c.voided_at is null and c.charge_status<>'void'
+ ), p as (
+   select p.* from public.payments p join active l on l.id=p.lease_id
+   where p.payment_purpose='rent' and coalesce(p.rent_period_label,'') !~* '^(deposit\y|other(:|$))'
+ ), a as (
+   select a.*, c.lease_id charge_lease,p.lease_id pay_lease from public.payment_allocations a
+   left join c on c.id=a.charge_id left join p on p.id=a.payment_id
+   where p.id is not null or c.id is not null
+ ), cp as (
+   select charge_id,sum(amount) paid from a group by charge_id
+ ), remainder as (
+   select p.*,p.amount_paid-coalesce(ap.total,0) rest from p left join
+     (select payment_id,sum(amount) total from a group by payment_id) ap on ap.payment_id=p.id
+ ), direct as (
+   select lease_id,date_trunc('month',coalesce(rent_period_start,payment_date))::date m,sum(rest) paid
+   from remainder where rest>0 group by 1,2
+ ), proofs as (
+   select s.lease_id,date_trunc('month',coalesce(s.rent_period_start,s.payment_date))::date m,sum(s.amount_claimed) claimed
+   from public.payment_submissions s join active l on l.id=s.lease_id and l.tenant_id=s.tenant_id
+   where s.status='pending' and s.payment_purpose='rent' and coalesce(s.rent_period_label,'') !~* '^(deposit\y|other(:|$))' group by 1,2
+ ), periods as (
+   select l.id,m.d::date m,coalesce(c.amount,l.monthly_rent) due,coalesce(cp.paid,0)+coalesce(d.paid,0) paid,
+          coalesce(pr.claimed,0) claimed, coalesce(c.due_date,l.start_date)<=current_date is_due
+   from active l cross join lateral generate_series(date_trunc('month',l.start_date),date_trunc('month',least(current_date,l.end_date)),interval '1 month') m(d)
+   left join c on c.lease_id=l.id and date_trunc('month',c.period_start)=m.d
+   left join cp on cp.charge_id=c.id left join direct d on d.lease_id=l.id and d.m=m.d
+   left join proofs pr on pr.lease_id=l.id and pr.m=m.d
+   where c.id is not null or not exists(select 1 from public.lease_charges v where v.lease_id=l.id and v.charge_type='rent' and date_trunc('month',v.period_start)=m.d)
+ ), bad as (
+   select l.id from active l where
+     exists(select 1 from a where (a.charge_lease=l.id or a.pay_lease=l.id) and a.charge_lease is distinct from a.pay_lease)
+     or exists(select 1 from c left join cp on cp.charge_id=c.id where c.lease_id=l.id and
+       (c.tenant_id<>l.tenant_id or c.landlord_id<>l.landlord_id or c.period_start is null or c.amount_paid<>coalesce(cp.paid,0)))
+     or exists(select 1 from c where c.lease_id=l.id group by date_trunc('month',c.period_start) having count(*)>1)
+     or exists(select 1 from remainder r where r.lease_id=l.id and (r.rest<0 or (r.rest>0 and
+       (coalesce(r.rent_period_start,r.payment_date) is null or date_trunc('month',coalesce(r.rent_period_start,r.payment_date))<>date_trunc('month',coalesce(r.rent_period_end,r.rent_period_start,r.payment_date))))))
+     or exists(select 1 from direct d where d.lease_id=l.id and
+       (d.m < date_trunc('month',l.start_date) or d.m > date_trunc('month',l.end_date)
+        or (d.m <= date_trunc('month',current_date) and not exists(select 1 from periods x where x.id=l.id and x.m=d.m))))
+     or exists(select 1 from periods x where x.id=l.id and x.paid>x.due)
+ )
+ select x.id,x.m,x.due,x.paid,x.claimed,null::text from periods x where x.is_due and x.due>x.paid and not exists(select 1 from bad b where b.id=x.id)
+ union all select b.id,null::date,null::numeric,null::numeric,null::numeric,'Rent records need reconciliation.' from bad b
+$$;
+revoke all on function public.get_active_rent_periods(uuid) from public,anon;
+grant execute on function public.get_active_rent_periods(uuid) to authenticated;
+
+create schema if not exists mushavo_private;
+grant usage on schema mushavo_private to authenticated;
+create or replace function mushavo_private.can_review_rent(p_lease uuid, p_reject boolean)
+returns boolean language sql stable security definer set search_path=''
+as $$
+ select exists(select 1 from public.leases l join public.units u on u.id=l.unit_id
+   join public.profiles actor on actor.id=auth.uid()
+   where l.id=p_lease and (
+     (actor.role='landlord' and actor.id=l.landlord_id) or
+     (actor.role='staff' and actor.landlord_id=l.landlord_id and exists(
+       select 1 from public.staff_permissions s where s.landlord_id=l.landlord_id and s.staff_profile_id=actor.id and s.status='approved'
+       and (s.all_properties or u.property_id=any(s.property_ids)) and s.can_view_payments and
+       case when p_reject then s.can_reject_payments else s.can_verify_payments end)) or
+     (actor.role in ('management_leader','management_staff') and exists(
+       select 1 from public.management_landlord_permissions m where m.management_company_id=public.current_management_company_id()
+       and m.landlord_id=l.landlord_id and m.status='approved' and (m.all_properties or u.property_id=any(m.property_ids))
+       and m.can_view_payments and case when p_reject then m.can_reject_payments else m.can_verify_payments end
+       and (actor.role='management_leader' or (actor.landlord_id=l.landlord_id and exists(
+         select 1 from public.management_staff_permissions s where s.management_company_id=m.management_company_id
+         and s.staff_profile_id=actor.id and s.status='approved' and (s.all_properties or u.property_id=any(s.property_ids))
+         and s.can_view_payments and case when p_reject then s.can_reject_payments else s.can_verify_payments end)))))
+   ))
+$$;
+revoke all on function mushavo_private.can_review_rent(uuid,boolean) from public,anon,authenticated;
+
+create or replace function mushavo_private.reject_rent(p_submission_id uuid,p_reason text)
+returns void language plpgsql security definer set search_path=''
+as $$
+begin
+ if auth.uid() is null or nullif(btrim(p_reason),'') is null then raise exception 'A reviewer and rejection reason are required.'; end if;
+ update public.payment_submissions s set status='rejected',reviewed_by=auth.uid(),reviewed_at=now(),rejection_reason=btrim(p_reason)
+ where s.id=p_submission_id and s.status='pending' and mushavo_private.can_review_rent(s.lease_id,true);
+ if not found then raise exception 'Submission already reviewed or not available to this reviewer. Refresh the list.'; end if;
+end;
+$$;
+revoke all on function mushavo_private.reject_rent(uuid,text) from public,anon;
+grant execute on function mushavo_private.reject_rent(uuid,text) to authenticated;
+create or replace function public.reject_payment_submission(p_submission_id uuid,p_reason text)
+returns void language sql security invoker set search_path=''
+as $$ select mushavo_private.reject_rent(p_submission_id,p_reason) $$;
+revoke all on function public.reject_payment_submission(uuid,text) from public,anon;
+grant execute on function public.reject_payment_submission(uuid,text) to authenticated;
+-- Review and proof attachment use checked RPCs. Deny direct client updates, including older clients.
+revoke update on public.payment_submissions from public,anon,authenticated;
+
+create or replace function public.accept_payment_submission(p_submission_id uuid)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  submission_record public.payment_submissions%rowtype;
+  new_payment_id uuid;
+begin
+  select * into submission_record
+  from public.payment_submissions
+  where id = p_submission_id
+  for update;
+
+  if not found then
+    raise exception 'Payment submission not found.';
+  end if;
+
+  if submission_record.status <> 'pending' then
+    raise exception 'Only pending payment submissions can be approved.';
+  end if;
+
+  if not mushavo_private.can_review_rent(submission_record.lease_id,false) then
+    raise exception 'You are not allowed to approve this payment submission.';
+  end if;
+
+  insert into public.payments (
+    lease_id,
+    submission_id,
+    amount_paid,
+    payment_date,
+    payment_method,
+    rent_period_start,
+    rent_period_end,
+    rent_period_label,
+    payment_purpose,
+    purpose_description,
+    is_historical,
+    notes,
+    recorded_by
+  )
+  values (
+    submission_record.lease_id,
+    submission_record.id,
+    submission_record.amount_claimed,
+    submission_record.payment_date,
+    submission_record.payment_method,
+    submission_record.rent_period_start,
+    submission_record.rent_period_end,
+    submission_record.rent_period_label,
+    submission_record.payment_purpose,
+    submission_record.purpose_description,
+    submission_record.is_historical,
+    submission_record.reference_note,
+    auth.uid()
+  )
+  returning id into new_payment_id;
+
+  update public.payment_submissions
+  set status = 'approved',
+      reviewed_by = auth.uid(),
+      reviewed_at = now(),
+      rejection_reason = null
+  where id = submission_record.id;
+
+  return new_payment_id;
+end;
+$$;
+revoke all on function public.accept_payment_submission(uuid) from public,anon;
+grant execute on function public.accept_payment_submission(uuid) to authenticated;
+notify pgrst, 'reload schema';

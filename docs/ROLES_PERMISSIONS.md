@@ -42,6 +42,8 @@ Examples:
 
 If a button is hidden because permission is missing, the backend must also reject the same action. If the backend rejects an action, show a friendly message instead of raw Supabase text.
 
+Payment review: the owning landlord may approve or reject a pending submission. Delegated reviewers need view-payments access plus the specific Verify (approve) or Reject permission for that lease's landlord and property. For PMC staff, both company and staff grants must allow the action. A submitted decision cannot replace an earlier decision.
+
 ## Tenant Consent
 
 Landlords, IPMs, and PMCs do not automatically own a tenant account.

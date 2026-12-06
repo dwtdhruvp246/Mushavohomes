@@ -3040,9 +3040,9 @@
                                   <div x-show="payment.dashboardKind === 'pending'" class="flex flex-wrap gap-2">
                                     <button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="viewDashboardPayment(payment)">View</button>
                                     <button x-show="paymentProofPath(payment)" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openPaymentProof(payment)">View Proof</button>
-                                    <button x-show="canVerifyPayments()" class="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="button" @click="approvePaymentSubmission(payment)" :disabled="payments.saving">Approve</button>
-                                    <button x-show="canVerifyPayments()" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60" type="button" @click="openRejectPaymentModal(payment)" :disabled="payments.saving">Reject</button>
-                                    <span x-show="!canVerifyPayments()" class="text-xs font-medium text-slate-500">View only</span>
+                                    <button x-show="canReviewSubmission(payment, false)" class="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="button" @click="approvePaymentSubmission(payment)" :disabled="payments.saving">Approve</button>
+                                    <button x-show="canReviewSubmission(payment, true)" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60" type="button" @click="openRejectPaymentModal(payment)" :disabled="payments.saving">Reject</button>
+                                    <span x-show="!canReviewSubmission(payment, false) && !canReviewSubmission(payment, true)" class="text-xs font-medium text-slate-500">View only</span>
                                   </div>
                                   <button x-show="payment.dashboardKind === 'verified'" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="viewDashboardPayment(payment)">View</button>
                                 </td>
@@ -4449,6 +4449,7 @@
                   </section>
 
                   <section x-show="payments.activeTab === 'rent_due'" class="space-y-4">
+                    <p x-show="payments.activeReview.length" class="text-sm text-amber-700" x-text="'Active balances excluded from totals: ' + payments.activeReview.join('; ')"></p>
                     <p x-show="payments.endedError" x-text="payments.endedError" class="text-sm text-amber-700"></p>
                     <details x-show="payments.endedReview.length" class="rounded-xl bg-white p-3 text-sm">
                       <summary class="cursor-pointer font-semibold" x-text="'Ended leases needing review (' + payments.endedReview.length + ') — excluded from totals'"></summary>
@@ -4542,9 +4543,9 @@
                               <td class="px-4 py-3 text-slate-700" x-text="formatDate(submission.created_at)"></td>
                               <td class="px-4 py-3">
                                 <div class="flex flex-wrap gap-2">
-                                  <button x-show="canVerifyPayments()" class="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="button" @click="approvePaymentSubmission(submission)" :disabled="payments.saving">Approve</button>
-                                  <button x-show="canVerifyPayments()" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60" type="button" @click="openRejectPaymentModal(submission)" :disabled="payments.saving">Reject</button>
-                                  <span x-show="!canVerifyPayments()" class="text-xs font-medium text-slate-500">View only</span>
+                                  <button x-show="canReviewSubmission(submission, false)" class="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="button" @click="approvePaymentSubmission(submission)" :disabled="payments.saving">Approve</button>
+                                  <button x-show="canReviewSubmission(submission, true)" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60" type="button" @click="openRejectPaymentModal(submission)" :disabled="payments.saving">Reject</button>
+                                  <span x-show="!canReviewSubmission(submission, false) && !canReviewSubmission(submission, true)" class="text-xs font-medium text-slate-500">View only</span>
                                 </div>
                               </td>
                             </tr>
@@ -6201,7 +6202,7 @@
               <section class="grid gap-3 sm:grid-cols-2">
                 <article class="rounded-xl border border-slate-200 bg-white p-4 shadow-soft">
                   <p class="text-sm font-medium text-slate-500">Outstanding Rent</p>
-                  <p class="mt-2 text-3xl font-bold text-slate-900" x-text="formatCurrency(tenantCurrentBalance())"></p>
+                  <p class="mt-2 text-3xl font-bold text-slate-900" x-text="tenantBalanceLabel()"></p>
                   <p class="mt-1 text-xs text-slate-500">Based on outstanding rent periods and verified rent payments only.</p>
                 </article>
                 <article class="rounded-xl border border-slate-200 bg-white p-4 shadow-soft">
@@ -7222,6 +7223,8 @@
           pendingSubmissions: [],
           verifiedPayments: [],
           endedRows: [],
+          activeRows: [],
+          activeReview: [],
           endedReview: [],
           endedError: '',
           endedRequest: 0,
@@ -12539,7 +12542,7 @@
             paymentAccess
               ? supabaseClient
                 .from('payment_submissions')
-                .select('id, lease_id, tenant_id, amount_claimed, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, reference_note, proof_image_url, proof_image_path, proof_image_name, proof_image_size, proof_image_uploaded_by, proof_image_uploaded_at, status, rejection_reason, reviewed_by, reviewed_at, created_at, tenants(id, full_name, email), leases(id, monthly_rent, tenants(id, full_name, email), units(id, unit_number, property_id, properties(id, name, address, city)))', { count: 'exact' })
+                .select('id, lease_id, tenant_id, amount_claimed, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, reference_note, proof_image_url, proof_image_path, proof_image_name, proof_image_size, proof_image_uploaded_by, proof_image_uploaded_at, status, rejection_reason, reviewed_by, reviewed_at, created_at, tenants(id, full_name, email), leases(id, landlord_id, monthly_rent, tenants(id, full_name, email), units(id, unit_number, property_id, properties(id, name, address, city)))', { count: 'exact' })
                 .eq('status', 'pending')
                 .order('created_at', { ascending: false })
                 .limit(8)
@@ -13186,6 +13189,18 @@
 
         canArchiveTenants() {
           return this.canViewTenants() && (this.profile?.role === 'landlord' || Boolean(this.permissions.can_archive_tenants));
+        },
+
+        canReviewSubmission(row, reject) {
+          const lease = row?.lease || row?.leases;
+          if (!lease || lease.landlord_id !== this.currentLandlordId()) return false;
+          if (this.profile?.role === 'landlord') return this.profile.id === lease.landlord_id;
+          const flag = reject ? 'can_reject_payments' : 'can_verify_payments';
+          const propertyId = (lease.unit || lease.units)?.property_id;
+          const allows = p => p?.can_view_payments && p[flag] && (p.all_properties || p.property_ids?.includes(propertyId));
+          if (!allows(this.permissions)) return false;
+          if (this.profile?.role === 'management_staff') return allows(this.managementContext.relationships.find(r=>r.landlord_id===lease.landlord_id));
+          return ['staff','management_leader'].includes(this.profile?.role);
         },
 
         canVerifyPayments() {
@@ -14431,14 +14446,16 @@
           const endedRequest = ++this.payments.endedRequest;
           this.payments.endedRows = [];
           this.payments.endedReview = [];
+          this.payments.activeRows = [];
+          this.payments.activeReview = [];
           this.payments.endedError = 'Checking ended-lease balances…';
           this.beginDataLoad('payments', this.payments);
           this.payments.error = '';
 
-          const [pendingResult, verifiedResult, leasesResult] = await Promise.all([
+          const [pendingResult, verifiedResult, leasesResult, rentResult] = await Promise.all([
             supabaseClient
               .from('payment_submissions')
-              .select('id, lease_id, tenant_id, amount_claimed, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, reference_note, proof_image_url, proof_image_path, proof_image_name, proof_image_size, proof_image_uploaded_by, proof_image_uploaded_at, status, rejection_reason, reviewed_by, reviewed_at, created_at, tenants(id, full_name, email), leases(id, monthly_rent, tenants(id, full_name, email), units(id, unit_number, property_id, properties(id, name, address, city)))')
+              .select('id, lease_id, tenant_id, amount_claimed, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, reference_note, proof_image_url, proof_image_path, proof_image_name, proof_image_size, proof_image_uploaded_by, proof_image_uploaded_at, status, rejection_reason, reviewed_by, reviewed_at, created_at, tenants(id, full_name, email), leases(id, landlord_id, monthly_rent, tenants(id, full_name, email), units(id, unit_number, property_id, properties(id, name, address, city)))')
               .eq('status', 'pending')
               .order('created_at', { ascending: false }),
             supabaseClient
@@ -14449,7 +14466,8 @@
               .from('leases')
               .select('id, unit_id, tenant_id, landlord_id, start_date, end_date, monthly_rent, deposit_amount, deposit_paid, status, tenants(id, full_name, email), units(id, unit_number, property_id, properties(id, name, address, city))')
               .eq('status', 'active')
-              .order('created_at', { ascending: false })
+              .order('created_at', { ascending: false }),
+            this.rentPeriods('get_active_rent_periods').then(data => ({data}), error => ({error}))
           ]);
 
           const firstError = pendingResult.error || verifiedResult.error || leasesResult.error;
@@ -14470,9 +14488,26 @@
             recordedByMap = new Map((recorders || []).map(row => [row.id, row.full_name || row.email]));
           }
 
+          if (endedRequest !== this.payments.endedRequest) return;
           this.payments.pendingSubmissions = (pendingResult.data || []).map(submission => this.normalizeSubmission(submission));
           this.payments.verifiedPayments = (verifiedResult.data || []).map(payment => this.normalizePayment(payment, recordedByMap));
           this.payments.leases = (leasesResult.data || []).map(lease => this.normalizeLease(lease));
+          const byId = new Map(this.payments.leases.map(l => [l.id,l]));
+          if (rentResult.error) this.payments.activeReview = ['Balances unavailable; refresh to retry.'];
+          for (const r of rentResult.data || []) {
+            const l = byId.get(r.lease_id);
+            if (!l || l.landlord_id !== this.currentLandlordId()) continue;
+            const tenantName = l.tenant?.full_name || 'Tenant', unitNumber = l.unit?.unit_number || '-';
+            if (r.review_reason) { this.payments.activeReview.push(tenantName + ' / ' + unitNumber); continue; }
+            const due = Number(r.charged), paid = Number(r.verified_paid), remaining = due-paid;
+            const submitted = Math.min(remaining, Number(r.submitted));
+            const date = this.dateOnly(r.period_start);
+            this.payments.activeRows.push({id:l.id+'-'+r.period_start,leaseId:l.id,tenantId:l.tenant_id,tenantName,
+              tenantEmail:l.tenant?.email || '',unitNumber,propertyName:l.unit?.properties?.name || '-',
+              periodStart:r.period_start,periodLabel:this.rentPeriodBaseLabel(date)+' rent',monthlyRent:due,
+              verifiedPaid:paid,submittedAmount:submitted,amountPending:remaining,
+              status:submitted>=remaining?'awaiting_review':submitted>0?'partially_submitted':this.monthEnd(date)<new Date(new Date().setHours(0,0,0,0))?'overdue':'current'});
+          }
           this.finishDataLoad('payments', this.payments);
           await this.loadEndedRent(endedRequest);
         },
@@ -15151,107 +15186,21 @@
           return Math.max(depositAmount - paidDeposit - pendingDeposit, 0);
         },
 
-        rentOutstandingBalance(lease, payments = [], throughDate = new Date()) {
-          if (!lease?.id || !lease?.start_date) return 0;
-
-          const leaseStart = this.monthStart(lease.start_date);
-          const currentMonth = this.monthStart(throughDate);
-          const leaseEnd = lease.end_date ? this.monthStart(lease.end_date) : null;
-          if (!leaseStart || !currentMonth || leaseStart > currentMonth) return 0;
-
-          const lastDueMonth = leaseEnd && leaseEnd < currentMonth ? leaseEnd : currentMonth;
-          const monthlyRent = Number(lease.monthly_rent || 0);
-          if (monthlyRent <= 0) return 0;
-
-          const paidByMonth = new Map();
-          (payments || [])
-            .filter(payment => payment.lease_id === lease.id && this.isRentPayment(payment))
-            .forEach(payment => {
-              const key = this.monthKey(payment.rent_period_start || payment.payment_date);
-              if (!key) return;
-              paidByMonth.set(key, (paidByMonth.get(key) || 0) + Number(payment.amount_paid || 0));
-            });
-
-          let outstanding = 0;
-          for (let cursor = leaseStart; cursor <= lastDueMonth; cursor = this.addMonths(cursor, 1)) {
-            const key = this.monthKey(cursor);
-            const paid = paidByMonth.get(key) || 0;
-            outstanding += Math.max(monthlyRent - paid, 0);
+        async rentPeriods(name, leaseId = null) {
+          const rows = [];
+          for (let offset = 0; ; ) {
+            let query = supabaseClient.rpc(name, name === 'get_active_rent_periods' ? { p_lease_id: leaseId } : {});
+            if (leaseId) query = query.eq('lease_id', leaseId);
+            const {data, error} = await query.order('lease_id').order('period_start').range(offset, offset + 499);
+            if (error) throw error;
+            if (!data?.length) return rows;
+            rows.push(...data);
+            offset += data.length;
           }
-
-          return outstanding;
         },
 
         pendingRentPayments() {
-          const rows = [...this.payments.endedRows];
-          const today = new Date();
-          today.setHours(0, 0, 0, 0);
-          const currentMonth = this.monthStart(today);
-
-          (this.payments.leases || []).forEach((lease) => {
-            if (!lease?.id || !lease.start_date || !currentMonth) return;
-            const leaseStart = this.monthStart(lease.start_date);
-            const leaseEnd = lease.end_date ? this.monthStart(lease.end_date) : null;
-            const monthlyRent = Number(lease.monthly_rent || 0);
-            if (!leaseStart || leaseStart > currentMonth || monthlyRent <= 0) return;
-
-            const lastDueMonth = leaseEnd && leaseEnd < currentMonth ? leaseEnd : currentMonth;
-            const verifiedByMonth = new Map();
-            const submittedByMonth = new Map();
-
-            (this.payments.verifiedPayments || [])
-              .filter((payment) => payment.lease_id === lease.id && this.isRentPayment(payment))
-              .forEach((payment) => {
-                const key = this.monthKey(payment.rent_period_start || payment.payment_date);
-                if (!key) return;
-                verifiedByMonth.set(key, (verifiedByMonth.get(key) || 0) + this.paymentLikeAmount(payment));
-              });
-
-            (this.payments.pendingSubmissions || [])
-              .filter((submission) => submission.lease_id === lease.id && submission.status === 'pending' && this.isRentPayment(submission))
-              .forEach((submission) => {
-                const key = this.monthKey(submission.rent_period_start || submission.payment_date);
-                if (!key) return;
-                submittedByMonth.set(key, (submittedByMonth.get(key) || 0) + this.paymentLikeAmount(submission));
-              });
-
-            for (let cursor = leaseStart; cursor <= lastDueMonth; cursor = this.addMonths(cursor, 1)) {
-              const periodStart = this.toIsoDate(cursor);
-              const month = periodStart.slice(0, 7);
-              const verifiedPaid = Math.max(verifiedByMonth.get(month) || 0, 0);
-              const amountPending = Math.max(monthlyRent - verifiedPaid, 0);
-              if (amountPending < 0.005) continue;
-
-              const submittedAmount = Math.min(Math.max(submittedByMonth.get(month) || 0, 0), amountPending);
-              const isOverdue = this.monthEnd(cursor) < today;
-              const status = submittedAmount >= amountPending - 0.005
-                ? 'awaiting_review'
-                : submittedAmount > 0
-                  ? 'partially_submitted'
-                  : isOverdue ? 'overdue' : 'current';
-              const tenant = lease.tenant || lease.tenants || {};
-              const unit = lease.unit || lease.units || {};
-              const property = unit.properties || unit.property || {};
-
-              rows.push({
-                id: `${lease.id}-${month}`,
-                leaseId: lease.id,
-                tenantId: lease.tenant_id || tenant.id || '',
-                tenantName: tenant.full_name || 'Tenant',
-                tenantEmail: tenant.email || '',
-                propertyName: property.name || 'Property',
-                unitNumber: unit.unit_number || '-',
-                periodStart,
-                periodLabel: `${this.rentPeriodBaseLabel(cursor)} rent`,
-                monthlyRent,
-                verifiedPaid: Math.min(verifiedPaid, monthlyRent),
-                submittedAmount,
-                amountPending,
-                status
-              });
-            }
-          });
-
+          const rows = [...this.payments.endedRows, ...this.payments.activeRows];
           const statusRank = { overdue: 0, partially_submitted: 1, awaiting_review: 2, current: 3 };
           return rows.sort((a, b) => {
             const statusDifference = (statusRank[a.status] ?? 4) - (statusRank[b.status] ?? 4);
@@ -15643,7 +15592,7 @@
         },
 
         async approvePaymentSubmission(submission) {
-          if (!this.canVerifyPayments()) return;
+          if (!this.canReviewSubmission(submission, false)) return;
 
           this.payments.error = '';
           this.payments.saving = true;
@@ -15666,7 +15615,7 @@
         },
 
         openRejectPaymentModal(submission) {
-          if (!this.canVerifyPayments()) return;
+          if (!this.canReviewSubmission(submission, true)) return;
           this.payments.error = '';
           this.payments.selectedSubmission = submission;
           this.payments.rejectForm = { reason: '' };
@@ -15674,20 +15623,15 @@
         },
 
         async rejectPaymentSubmission() {
-          if (!this.canVerifyPayments() || !this.payments.selectedSubmission) return;
+          if (!this.canReviewSubmission(this.payments.selectedSubmission, true)) return;
 
           this.payments.error = '';
           this.payments.saving = true;
 
-          const { error } = await supabaseClient
-            .from('payment_submissions')
-            .update({
-              status: 'rejected',
-              rejection_reason: this.payments.rejectForm.reason,
-              reviewed_by: this.profile.id,
-              reviewed_at: new Date().toISOString()
-            })
-            .eq('id', this.payments.selectedSubmission.id);
+          const { error } = await supabaseClient.rpc('reject_payment_submission', {
+            p_submission_id: this.payments.selectedSubmission.id,
+            p_reason: this.payments.rejectForm.reason
+          });
 
           if (error) {
             this.payments.error = error.message;
@@ -17239,6 +17183,8 @@
 
           this.beginDataLoad('tenant', this.tenant);
           this.tenant.error = '';
+          this.tenant.rentBalanceId = null;
+          this.tenant.rentBalance = null;
 
           const { error: linkError } = await supabaseClient.rpc('link_current_tenant_account');
 
@@ -17323,7 +17269,8 @@
             return;
           }
 
-          const [chargesResult, paymentsResult, submissionsResult, maintenanceResult, inspectionsResult] = await Promise.all([
+          const balanceLease = this.tenant.activeLease;
+          const [chargesResult, paymentsResult, submissionsResult, maintenanceResult, inspectionsResult, balanceResult] = await Promise.all([
             supabaseClient
               .from('lease_charges')
               .select('id, lease_id, charge_type, charge_status, due_date, period_start, period_end, description, amount, amount_paid, created_at')
@@ -17345,7 +17292,9 @@
               .in('lease_id', leaseIds)
               .is('archived_at', null)
               .order('created_at', { ascending: false }),
-            supabaseClient.rpc('get_my_property_inspections')
+            supabaseClient.rpc('get_my_property_inspections'),
+            this.rentPeriods(balanceLease.status === 'active' ? 'get_active_rent_periods' : 'get_ended_lease_rent', balanceLease.id)
+              .then(data => ({data}), error => ({error}))
           ]);
 
           if (inspectionsResult.error) {
@@ -17362,6 +17311,10 @@
             return;
           }
 
+          if (!balanceResult.error && balanceLease.id === this.tenant.activeLease?.id && !balanceResult.data.some(r=>r.review_reason)) {
+            this.tenant.rentBalance = balanceResult.data.reduce((sum,r)=>sum+Number(r.charged)-Number(r.verified_paid),0);
+            this.tenant.rentBalanceId = balanceLease.id;
+          }
           this.tenant.charges = chargesResult.data || [];
           this.tenant.payments = (paymentsResult.data || []).map(payment => this.normalizePayment(payment));
           this.tenant.paymentSubmissions = submissionsResult.data || [];
@@ -17434,26 +17387,10 @@
           return this.tenant.landlord?.full_name || '-';
         },
 
-        tenantCurrentBalance() {
-          const activeLease = this.tenant.activeLease;
-          if (!activeLease) return 0;
-
-          const todayKey = this.toIsoDate(new Date());
-          const rentCharges = (this.tenant.charges || []).filter(charge =>
-            charge.lease_id === activeLease.id
-            && charge.charge_type === 'rent'
-            && charge.charge_status !== 'void'
-            && (!charge.due_date || charge.due_date <= todayKey)
-          );
-          if (rentCharges.length >= this.expectedDueRentPeriodCount(activeLease)) {
-            return rentCharges.reduce((sum, charge) => {
-              const amount = Number(charge.amount || 0);
-              const paid = Number(charge.amount_paid || 0);
-              return sum + Math.max(amount - paid, 0);
-            }, 0);
-          }
-
-          return this.rentOutstandingBalance(activeLease, this.tenant.payments);
+        tenantBalanceLabel() {
+          if (!this.tenant.activeLease) return this.formatCurrency(0);
+          if (this.tenant.rentBalanceId !== this.tenant.activeLease.id || this.tenant.rentBalance == null) return this.tenant.loading ? 'Checking…' : 'Needs review';
+          return this.formatCurrency(this.tenant.rentBalance);
         },
 
         async submitTenantPayment() {
@@ -20455,7 +20392,7 @@
 
           const { data: landlordPermission, error: landlordError } = await supabaseClient
             .from('management_landlord_permissions')
-            .select('id, management_company_id, leader_profile_id, landlord_id, all_properties, property_ids, status, landlord:profiles!management_landlord_permissions_landlord_id_fkey(id, full_name, email, landlord_code)')
+            .select('id, management_company_id, leader_profile_id, landlord_id, all_properties, property_ids, can_view_payments, can_verify_payments, can_reject_payments, status, landlord:profiles!management_landlord_permissions_landlord_id_fkey(id, full_name, email, landlord_code)')
             .eq('management_company_id', staffPermission.management_company_id)
             .eq('landlord_id', this.profile.landlord_id)
             .eq('status', 'approved')

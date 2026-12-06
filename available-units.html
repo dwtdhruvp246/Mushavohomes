@@ -83,18 +83,18 @@
     </section>
   </main>
 
-  <div id="leadModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/45 p-4 backdrop-blur-sm">
+  <dialog id="leadModal" aria-labelledby="leadHeading" class="m-auto w-[calc(100%_-_2rem)] max-w-2xl overflow-visible rounded-3xl border-0 bg-transparent p-0 backdrop:bg-slate-950/45 backdrop:backdrop-blur-sm">
     <form id="leadForm" class="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-white/70 bg-white/90 p-5 shadow-2xl backdrop-blur-xl sm:p-6">
       <div class="flex items-start justify-between gap-4">
         <div>
-          <h2 class="text-2xl font-black">Send Enquiry</h2>
+          <h2 id="leadHeading" class="text-2xl font-black">Send Enquiry</h2>
           <p id="leadListingTitle" class="mt-1 text-sm text-slate-600"></p>
         </div>
         <button class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-slate-600" type="button" id="closeLeadModal">Close</button>
       </div>
       <div class="mt-5 grid gap-4 sm:grid-cols-2">
         <label class="text-sm font-semibold text-slate-700">Full name
-          <input id="leadName" required class="mt-2 h-12 w-full rounded-xl border border-slate-200 bg-white px-3 outline-none focus:border-emerald-300 focus:ring-4 focus:ring-emerald-100">
+          <input id="leadName" autofocus required class="mt-2 h-12 w-full rounded-xl border border-slate-200 bg-white px-3 outline-none focus:border-emerald-300 focus:ring-4 focus:ring-emerald-100">
         </label>
         <label class="text-sm font-semibold text-slate-700">Email
           <input id="leadEmail" type="email" required class="mt-2 h-12 w-full rounded-xl border border-slate-200 bg-white px-3 outline-none focus:border-emerald-300 focus:ring-4 focus:ring-emerald-100">
@@ -112,7 +112,7 @@
       <button id="leadSubmitButton" class="mt-5 h-12 w-full rounded-xl bg-emerald-600 px-5 font-bold text-white shadow-lg shadow-emerald-900/15 transition hover:bg-emerald-700" type="submit">Submit Enquiry</button>
       <p id="leadMessageStatus" class="mt-4 hidden rounded-2xl p-4 text-sm font-semibold"></p>
     </form>
-  </div>
+  </dialog>
 
   <script>
     const SUPABASE_URL = 'https://rmbvgtaadkvbsasbvdmb.supabase.co';
@@ -286,20 +286,19 @@
       else showCountryPrompt();
     }
 
-    function openLeadModal(id) {
+    let leadTrigger = null;
+    function openLeadModal(id, trigger) {
       state.selectedListing = state.listings.find((listing) => listing.id === id);
       if (!state.selectedListing) return;
       el('leadListingTitle').textContent = state.selectedListing.title || state.selectedListing.property_name || 'Available unit';
       el('leadMessageStatus').classList.add('hidden');
       el('leadForm').reset();
-      el('leadModal').classList.remove('hidden');
-      el('leadModal').classList.add('flex');
+      leadTrigger = trigger || document.activeElement;
+      el('leadModal').showModal();
     }
 
     function closeLeadModal() {
-      el('leadModal').classList.add('hidden');
-      el('leadModal').classList.remove('flex');
-      state.selectedListing = null;
+      el('leadModal').close();
     }
 
     async function submitLead(event) {
@@ -338,11 +337,16 @@
     el('countryFilter').addEventListener('change', handleCountryChange);
     el('listings').addEventListener('click', (event) => {
       const button = event.target.closest('[data-lead]');
-      if (button) openLeadModal(button.dataset.lead);
+      if (button) openLeadModal(button.dataset.lead, button);
     });
     el('closeLeadModal').addEventListener('click', closeLeadModal);
     el('leadModal').addEventListener('click', (event) => {
       if (event.target.id === 'leadModal') closeLeadModal();
+    });
+    el('leadModal').addEventListener('close', () => {
+      state.selectedListing = null;
+      if (leadTrigger?.isConnected) leadTrigger.focus();
+      leadTrigger = null;
     });
     el('leadForm').addEventListener('submit', submitLead);
     setDependentFiltersEnabled(false);
