@@ -1,0 +1,6 @@
+{
+  "imports": {
+    "web-push": "npm:web-push@3.6.7",
+    "web-push-types": "npm:@types/web-push@3.6.4"
+  }
+}

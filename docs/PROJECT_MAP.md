@@ -27,6 +27,7 @@ Mushavo is currently a static multi-page HTML application backed by Supabase.
 | Tenant signup | `tenant-signup.html` | Tenant self-signup |
 | PWA runtime | `manifest.webmanifest`, `pwa-register.js`, `sw.js`, `offline.html` | Installation, updates, service worker, and offline shell |
 | PWA diagnostics | `pwa-diagnostics.html` | Developer status and safe PWA cache/update controls; available by direct URL |
+| PWA push sender | `supabase/functions/send-web-push/` | Server-only delivery for existing notification IDs; excluded from the public website build |
 | Translations | `i18n.js` | English, Bahasa Melayu, Chinese translation dictionary/helpers |
 | Database | `rentradar_loop1_schema.sql` | Supabase schema, RLS, RPC, storage, realtime |
 | AI lease proxy | `ai-lease-worker.js` | Cloudflare Worker style AI API proxy |
