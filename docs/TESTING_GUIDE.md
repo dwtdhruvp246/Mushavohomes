@@ -52,6 +52,17 @@ Use this guide to choose targeted tests. Do not run every test for every small c
 - Landlord finance is not visible to IPM/PMC as landlord private finance.
 - IPM/PMC personal finance tracks landlord payments to IPM/PMC.
 
+For the inspection, deposit, currency and rent controls, exercise these scenarios with test accounts before releasing:
+
+| Area | Expected result |
+| --- | --- |
+| Signed inspection | A signed record and its photos stay unchanged. A manager creates a linked revision; only the original tenant can sign it after reviewing the updated details. |
+| Deposit | On a deposit of 500, a verified 100 leaves 400 outstanding. Pending proof changes neither that figure nor the amount held for refund. Review contradictory legacy records instead of paying them out. |
+| Currency | USD and MYR appear on separate lines in Admin Finance. A legacy receipt with no currency does not join either subtotal. Public search labels a unit's rent with the market currency. |
+| Rent period | A partial payment leaves the remainder; a fully paid or void period has no payment prompt. Test advance payments, pending proof, a different tenant on the same unit and contradictory allocations. |
+
+The regression scripts run in Node with `@electric-sql/pglite` available. Run `node --test scripts/test-*.cjs` in a shell that expands the wildcard. Run `node scripts/rehearse-ledger-upgrade.cjs` for a clean in-memory database, or pass a path to the pre-upgrade schema SQL to rehearse preserving existing data. Neither uses hosted accounts or sends notifications.
+
 ## Maintenance
 
 - Create/log button respects create permission.

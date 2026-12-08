@@ -61,6 +61,8 @@ Storage policies should match feature rules:
 
 ## SQL Change Protocol
 
+Platform subscription payments retain their original `platform_payments.currency_code`. New entries require a currency; legacy entries stay unclassified unless a super admin verifies the original receipt. Reports show subtotals by recorded currency and a count of unclassified entries. Never infer historical currency from a current country or pricing plan.
+
 When the user asks for SQL changes:
 
 1. Update the full `rentradar_loop1_schema.sql`.

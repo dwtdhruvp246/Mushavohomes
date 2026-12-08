@@ -1437,6 +1437,129 @@ grant execute on function public.convert_listing_lead(uuid), public.set_listing_
 notify pgrst, 'reload schema';
 -- End lead conversion integrity.
 
+-- The public listings page looks up only its selected market's configured currency.
+-- Anonymous rows remain restricted by the existing active-country SELECT policy.
+grant select (id, currency_code, archived_at) on table public.countries to anon;
+
+-- Platform payment currency is a receipt snapshot; historical currencies are never inferred.
+alter table public.platform_payments add column if not exists currency_code text;
+do $$
+begin
+  if not exists (select 1 from pg_constraint
+                 where conrelid = 'public.platform_payments'::regclass
+                   and conname = 'platform_payments_currency_code_check') then
+    alter table public.platform_payments add constraint platform_payments_currency_code_check
+      check (currency_code is null or currency_code ~ '^[A-Z]{3}$');
+  end if;
+end;
+$$;
+
+create or replace function public.enforce_platform_payment_currency()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if tg_op = 'INSERT' and new.currency_code is null then
+    raise exception 'Record the original payment currency before saving.' using errcode = '23514';
+  elsif tg_op = 'UPDATE' then
+    if old.currency_code is not null and new.currency_code is distinct from old.currency_code then
+      raise exception 'The recorded payment currency cannot be changed.' using errcode = '23514';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.enforce_platform_payment_currency() from public;
+drop trigger if exists platform_payment_currency_guard on public.platform_payments;
+create trigger platform_payment_currency_guard before insert or update of currency_code on public.platform_payments
+for each row execute function public.enforce_platform_payment_currency();
+notify pgrst, 'reload schema';
+
+-- Deposit receipts must never turn a partially paid deposit into a paid lease flag.
+-- Retain existing lease attestations (including unverifiable historical flags).
+-- New verified receipts are derived at read time; pending proofs are never receipts.
+drop trigger if exists payments_mark_lease_deposit_paid on public.payments;
+drop function if exists public.mark_lease_deposit_paid_from_payment();
+
+create schema if not exists mushavo_private;
+grant usage on schema mushavo_private to authenticated;
+create or replace function mushavo_private.verified_deposit_total(p_lease_id uuid)
+returns numeric language sql stable security definer set search_path = ''
+as $deposit_total$
+  select case when public.current_user_can_access_lease_finance(p_lease_id) then (
+    select coalesce(sum(p.amount_paid), 0) from public.payments p
+    where p.lease_id = p_lease_id and (p.payment_purpose = 'deposit'
+      or (p.payment_purpose = 'rent' and btrim(p.rent_period_label) ~* '^deposit\y'))
+  ) end;
+$deposit_total$;
+revoke all on function mushavo_private.verified_deposit_total(uuid) from public, anon;
+grant execute on function mushavo_private.verified_deposit_total(uuid) to authenticated;
+
+-- PostgREST computed field, requested only on views that display lease finances.
+create or replace function public.verified_deposit_total(public.leases)
+returns numeric language sql stable security invoker set search_path = ''
+as $deposit_field$ select mushavo_private.verified_deposit_total($1.id) $deposit_field$;
+revoke all on function public.verified_deposit_total(public.leases) from public, anon;
+grant execute on function public.verified_deposit_total(public.leases) to authenticated;
+
+-- A separately named field prevents an unverified claim from becoming a receipt.
+create or replace function mushavo_private.pending_deposit_total(p_lease_id uuid)
+returns numeric language sql stable security definer set search_path = ''
+as $deposit_pending$
+  select case when public.current_user_can_access_lease_finance(p_lease_id) then (
+    select coalesce(sum(s.amount_claimed), 0) from public.payment_submissions s
+    join public.leases l on l.id = s.lease_id and l.tenant_id = s.tenant_id
+    where s.lease_id = p_lease_id and s.status = 'pending' and (s.payment_purpose = 'deposit'
+      or (s.payment_purpose = 'rent' and btrim(s.rent_period_label) ~* '^deposit\y'))
+  ) end;
+$deposit_pending$;
+revoke all on function mushavo_private.pending_deposit_total(uuid) from public, anon;
+grant execute on function mushavo_private.pending_deposit_total(uuid) to authenticated;
+create or replace function public.pending_deposit_total(public.leases)
+returns numeric language sql stable security invoker set search_path = ''
+as $deposit_field$ select mushavo_private.pending_deposit_total($1.id) $deposit_field$;
+revoke all on function public.pending_deposit_total(public.leases) from public, anon;
+grant execute on function public.pending_deposit_total(public.leases) to authenticated;
+
+-- Reject, rather than silently change, a financial settlement inconsistent with evidence.
+-- Existing settlement rows are not backfilled. Notes-only SQL updates are unaffected.
+create or replace function mushavo_private.check_deposit_settlement_funds()
+returns trigger language plpgsql security invoker set search_path = ''
+as $settlement$
+declare
+  l public.leases%rowtype;
+  verified numeric;
+  held numeric;
+begin
+  select * into l from public.leases where id = new.lease_id;
+  if not found or l.landlord_id is distinct from new.landlord_id or l.tenant_id is distinct from new.tenant_id then
+    raise exception 'Settlement must match the visible tenant, landlord and lease.';
+  end if;
+  if tg_op = 'UPDATE' and old.lease_id = new.lease_id and old.landlord_id = new.landlord_id
+     and old.tenant_id = new.tenant_id and old.status = new.status
+     and old.settled_at is not distinct from new.settled_at and old.deposit_amount = new.deposit_amount
+     and old.deductions_amount = new.deductions_amount and old.refund_amount = new.refund_amount then
+    return new;
+  end if;
+  verified := mushavo_private.verified_deposit_total(l.id);
+  if verified is null or verified > l.deposit_amount or (l.deposit_paid and verified > 0 and verified < l.deposit_amount) then
+    raise exception 'Review deposit receipts before changing settlement amounts or status.';
+  end if;
+  held := case when l.deposit_paid then l.deposit_amount else verified end;
+  if new.deposit_amount is distinct from held or new.deductions_amount not between 0 and held
+     or new.refund_amount is distinct from held - new.deductions_amount then
+    raise exception 'Refund and deductions must reconcile with the deposit actually collected. Refresh the lease before saving.';
+  end if;
+  return new;
+end;
+$settlement$;
+revoke all on function mushavo_private.check_deposit_settlement_funds() from public, anon, authenticated;
+drop trigger if exists deposit_settlements_check_funds on public.deposit_settlements;
+create trigger deposit_settlements_check_funds before insert or update on public.deposit_settlements
+for each row execute function mushavo_private.check_deposit_settlement_funds();
+notify pgrst, 'reload schema';
+
 -- Audit fixes: read-only active rent and atomic, lease-scoped payment review.
 create or replace function public.get_active_rent_periods(p_lease_id uuid default null)
 returns table(lease_id uuid, period_start date, charged numeric, verified_paid numeric, submitted numeric, review_reason text)
@@ -1610,4 +1733,500 @@ end;
 $$;
 revoke all on function public.accept_payment_submission(uuid) from public,anon;
 grant execute on function public.accept_payment_submission(uuid) to authenticated;
+notify pgrst, 'reload schema';
+
+-- Signed inspection revisions: preserve the signed record and its evidence.
+alter table public.property_inspections
+  add column if not exists revises_inspection_id uuid references public.property_inspections(id) on delete restrict,
+  add column if not exists revision_number integer not null default 1 check (revision_number >= 1);
+create unique index if not exists inspections_one_successor
+  on public.property_inspections(revises_inspection_id) where revises_inspection_id is not null;
+
+create or replace function public.prevent_locked_inspection_changes()
+returns trigger language plpgsql set search_path = public as $$
+begin
+  if old.status = 'locked' then
+    raise exception 'Locked inspection records cannot be changed.';
+  end if;
+  if tg_op = 'DELETE' then
+    if old.tenant_signed_at is not null then raise exception 'Signed inspection records cannot be deleted.'; end if;
+    return old;
+  end if;
+  if old.tenant_signed_at is not null then
+    -- Management may seal a signed record, but cannot change anything the tenant signed.
+    if new.status <> 'locked' or
+       (to_jsonb(new) - array['status','locked_by','locked_at','updated_at','updated_by']) is distinct from
+       (to_jsonb(old) - array['status','locked_by','locked_at','updated_at','updated_by']) then
+      raise exception 'Signed inspection records cannot be edited. Create a revision instead.';
+    end if;
+  end if;
+  if (old.revises_inspection_id, old.revision_number) is distinct from
+     (new.revises_inspection_id, new.revision_number) then
+    raise exception 'Inspection revision lineage cannot change.';
+  end if;
+  if old.revises_inspection_id is not null and old.tenant_signed_at is null and new.status='locked' then
+    raise exception 'A revised inspection requires a fresh tenant signature before locking.';
+  end if;
+  if new.status = 'locked' then
+    new.locked_at := coalesce(new.locked_at,now()); new.locked_by := coalesce(new.locked_by,auth.uid());
+  end if;
+  new.updated_at := greatest(clock_timestamp(), old.updated_at + interval '1 microsecond');
+  new.updated_by := coalesce(auth.uid(),new.updated_by);
+  return new;
+end;
+$$;
+drop trigger if exists property_inspections_lock_guard on public.property_inspections;
+create trigger property_inspections_lock_guard before update or delete on public.property_inspections
+  for each row execute function public.prevent_locked_inspection_changes();
+
+create or replace function public.create_inspection_revision(p_original_id uuid)
+returns public.property_inspections language plpgsql security definer set search_path = public as $$
+declare original public.property_inspections; draft public.property_inspections;
+begin
+  if auth.uid() is null or not public.can_manage_inspection(p_original_id) then
+    raise exception 'No permission to revise this inspection.';
+  end if;
+  select * into original from public.property_inspections where id=p_original_id for update;
+  if not found or original.tenant_signed_at is null then raise exception 'Only a signed inspection can be revised.'; end if;
+  if not exists (select 1 from public.leases l join public.tenants t on t.id=l.tenant_id
+       join public.units u on u.id=l.unit_id join public.properties p on p.id=u.property_id
+       where l.id=original.lease_id and l.tenant_id=original.tenant_id and l.unit_id=original.unit_id
+       and l.landlord_id=original.landlord_id and p.id=original.property_id and p.landlord_id=l.landlord_id
+       and t.landlord_id=l.landlord_id and t.profile_id is not null and t.archived_at is null) then
+    raise exception 'Original lease and tenant relationship are not available for a new signature.';
+  end if;
+  select * into draft from public.property_inspections where revises_inspection_id=original.id;
+  if found then
+    if draft.tenant_signed_at is not null or draft.status='locked' then
+      raise exception 'A newer signed inspection exists. Open the latest version.';
+    end if;
+    return draft;
+  end if;
+  insert into public.property_inspections
+    (landlord_id,property_id,unit_id,lease_id,tenant_id,maintenance_request_id,inspection_type,status,scheduled_for,
+     inspected_at,inspector_profile_id,meter_readings,room_conditions,summary_notes,deposit_deduction_amount,
+     deposit_deduction_notes,compared_to_inspection_id,revises_inspection_id,revision_number,created_by,updated_by)
+  values (original.landlord_id,original.property_id,original.unit_id,original.lease_id,original.tenant_id,
+    original.maintenance_request_id,original.inspection_type,'draft',original.scheduled_for,original.inspected_at,
+    auth.uid(),original.meter_readings,original.room_conditions,original.summary_notes,original.deposit_deduction_amount,
+    original.deposit_deduction_notes,original.compared_to_inspection_id,original.id,original.revision_number+1,auth.uid(),auth.uid())
+  returning * into draft;
+  return draft;
+end;
+$$;
+
+-- Delegate business validation to the existing save. A stale editor must reload, not overwrite.
+create or replace function public.save_inspection_version(
+  p_inspection_id uuid, p_unit_id uuid, p_inspection_type text, p_status text, p_scheduled_for date,
+  p_inspected_at timestamptz, p_compared_to_inspection_id uuid,p_meter_readings jsonb,p_room_conditions jsonb,
+  p_summary_notes text,p_deposit_deduction_amount numeric,p_deposit_deduction_notes text,p_expected_updated_at timestamptz
+) returns public.property_inspections language plpgsql security definer set search_path = public as $$
+declare old_row public.property_inspections;
+begin
+  if p_inspection_id is not null then
+    if auth.uid() is null or not public.can_manage_inspection(p_inspection_id) then raise exception 'No permission to edit this inspection.'; end if;
+    select * into old_row from public.property_inspections where id=p_inspection_id for update;
+    if not found or p_expected_updated_at is null or old_row.updated_at is distinct from p_expected_updated_at then
+      raise exception 'Inspection changed. Refresh and review the latest version.';
+    end if;
+  end if;
+  return public.save_property_inspection(p_inspection_id,p_unit_id,p_inspection_type,p_status,p_scheduled_for,p_inspected_at,
+    p_compared_to_inspection_id,p_meter_readings,p_room_conditions,p_summary_notes,p_deposit_deduction_amount,p_deposit_deduction_notes);
+end;
+$$;
+
+-- Leave the old signature installed, but it can only be called by the checked wrapper.
+revoke execute on function public.tenant_sign_inspection(uuid,text) from public, anon, authenticated;
+create or replace function public.sign_inspection_version(p_inspection_id uuid,p_signature_name text,p_expected_updated_at timestamptz)
+returns public.property_inspections language plpgsql security definer set search_path = public as $$
+declare inspected public.property_inspections;
+begin
+  if auth.uid() is null or not public.can_access_inspection(p_inspection_id) then raise exception 'Inspection could not be signed.'; end if;
+  select * into inspected from public.property_inspections where id=p_inspection_id for update;
+  if not found or p_expected_updated_at is null or inspected.updated_at is distinct from p_expected_updated_at then
+    raise exception 'Inspection changed. Refresh and review the latest version before signing.';
+  end if;
+  return public.tenant_sign_inspection(p_inspection_id,p_signature_name);
+end;
+$$;
+
+-- File registration/deletion and signing serialize on the same parent. Advance the review timestamp for evidence changes.
+create or replace function public.guard_inspection_evidence_changes()
+returns trigger language plpgsql security definer set search_path = public as $$
+declare target_id uuid; inspected public.property_inspections;
+begin
+  target_id := case when tg_op='DELETE' then old.inspection_id else new.inspection_id end;
+  if tg_op='UPDATE' and (new.inspection_id,new.object_path) is distinct from (old.inspection_id,old.object_path) then
+    raise exception 'Inspection evidence cannot be moved.';
+  end if;
+  select * into inspected from public.property_inspections where id=target_id for update;
+  -- Parent delete may cascade only for an unsigned, unlocked original (the parent guard enforces it).
+  if not found and tg_op='DELETE' then return old; end if;
+  if not found or inspected.status='locked' or inspected.tenant_signed_at is not null then
+    raise exception 'Signed or locked inspection evidence cannot change.';
+  end if;
+  update public.property_inspections set updated_at=clock_timestamp() where id=target_id;
+  if tg_op='DELETE' then return old; end if;
+  return new;
+end;
+$$;
+drop trigger if exists inspection_evidence_content_guard on public.inspection_files;
+create trigger inspection_evidence_content_guard before insert or update or delete on public.inspection_files
+  for each row execute function public.guard_inspection_evidence_changes();
+
+create or replace function public.register_inspection_version_file(p_inspection_id uuid,p_file_kind text,
+  p_room_name text,p_caption text,p_object_path text,p_mime_type text,p_file_size bigint,p_expected_updated_at timestamptz)
+returns public.property_inspections language plpgsql security definer set search_path = public as $$
+declare inspected public.property_inspections;
+begin
+  if auth.uid() is null or not public.can_manage_inspection(p_inspection_id) then raise exception 'No permission to add evidence.'; end if;
+  select * into inspected from public.property_inspections where id=p_inspection_id for update;
+  if not found or p_expected_updated_at is null or inspected.updated_at is distinct from p_expected_updated_at then
+    raise exception 'Inspection changed. Refresh and review the latest version.';
+  end if;
+  perform public.register_inspection_file(p_inspection_id,p_file_kind,p_room_name,p_caption,p_object_path,p_mime_type,p_file_size);
+  select * into inspected from public.property_inspections where id=p_inspection_id;
+  return inspected;
+end;
+$$;
+
+-- Storage uses this helper for INSERT, UPDATE and DELETE. Registered bytes are never overwritten:
+-- for unsigned evidence remove its metadata first (which advances the review timestamp).
+create or replace function public.can_manage_inspection_file(p_object_name text)
+returns boolean language plpgsql volatile security definer set search_path = public as $$
+declare target_id uuid := public.inspection_file_inspection_id(p_object_name); inspected public.property_inspections;
+begin
+  if auth.uid() is null or target_id is null or not public.can_manage_inspection(target_id) then return false; end if;
+  select * into inspected from public.property_inspections where id=target_id for update;
+  return found and inspected.landlord_id::text=split_part(p_object_name,'/',1)
+    and inspected.status<>'locked' and inspected.tenant_signed_at is null
+    and not exists(select 1 from public.inspection_files where object_path=p_object_name);
+end;
+$$;
+revoke all on function public.guard_inspection_evidence_changes() from public,anon,authenticated;
+-- Stale cached clients must refresh instead of writing through unversioned RPCs. Some earlier
+-- installations also have a lease-argument overload. Target only this inspection surface.
+do $inspection_acl$
+declare old_save regprocedure;
+begin
+  for old_save in select p.oid::regprocedure from pg_proc p
+    where p.pronamespace='public'::regnamespace and p.proname in ('save_property_inspection','register_inspection_file')
+  loop execute format('revoke execute on function %s from public, anon, authenticated',old_save); end loop;
+end;
+$inspection_acl$;
+revoke all on function public.register_inspection_version_file(uuid,text,text,text,text,text,bigint,timestamptz) from public,anon;
+grant execute on function public.register_inspection_version_file(uuid,text,text,text,text,text,bigint,timestamptz) to authenticated;
+revoke all on function public.create_inspection_revision(uuid),public.sign_inspection_version(uuid,text,timestamptz),
+  public.save_inspection_version(uuid,uuid,text,text,date,timestamptz,uuid,jsonb,jsonb,text,numeric,text,timestamptz) from public,anon;
+grant execute on function public.create_inspection_revision(uuid),public.sign_inspection_version(uuid,text,timestamptz),
+  public.save_inspection_version(uuid,uuid,text,text,date,timestamptz,uuid,jsonb,jsonb,text,numeric,text,timestamptz) to authenticated;
+notify pgrst, 'reload schema';
+-- End signed inspection revisions.
+
+-- Period-aware rent: read-only accounting shared by reports, forms, and the existing admin checks.
+create schema if not exists mushavo_private;
+
+-- Invoker (never definer): browser access retains both the finance predicate and underlying RLS.
+-- The existing admin-checked SECURITY DEFINER automation runner executes as its database owner.
+-- Identify that server execution role from pg_proc; a client cannot opt into it via a parameter.
+create or replace function mushavo_private.rent_period_balances(p_lease uuid, p_through date)
+returns table(lease_id uuid, period_start date, due_date date, charged numeric, verified_paid numeric,
+              submitted numeric, review_reason text)
+language sql stable security invoker set search_path = '' as $$
+ with active as (
+   select l.* from public.leases l where l.status='active' and l.id=p_lease and (
+     current_user = (select pg_get_userbyid(f.proowner) from pg_proc f
+                     where f.oid=to_regprocedure('public.run_automation_checks()'))
+     or (auth.uid() is not null and public.current_user_can_access_lease_finance(l.id)
+         and p_through <= (date_trunc('month',current_date) + interval '2 months - 1 day')::date)
+   )
+ ), c as (
+   select c.* from public.lease_charges c join active l on l.id=c.lease_id
+   where c.charge_type='rent' and c.voided_at is null and c.charge_status<>'void'
+ ), p as (
+   select p.* from public.payments p join active l on l.id=p.lease_id
+   where p.payment_purpose='rent' and coalesce(p.rent_period_label,'') !~* '^(deposit\y|other(:|$))'
+ ), a as (
+   select a.*, c.lease_id charge_lease,p.lease_id pay_lease from public.payment_allocations a
+   left join c on c.id=a.charge_id left join p on p.id=a.payment_id
+   where p.id is not null or c.id is not null
+ ), cp as (
+   select charge_id,sum(amount) paid from a group by charge_id
+ ), remainder as (
+   select p.*,p.amount_paid-coalesce(ap.total,0) rest from p left join
+     (select payment_id,sum(amount) total from a group by payment_id) ap on ap.payment_id=p.id
+ ), direct as (
+   select lease_id,date_trunc('month',coalesce(rent_period_start,payment_date))::date m,sum(rest) paid
+   from remainder where rest>0 group by 1,2
+ ), proofs as (
+   select s.lease_id,date_trunc('month',coalesce(s.rent_period_start,s.payment_date))::date m,sum(s.amount_claimed) claimed
+   from public.payment_submissions s join active l on l.id=s.lease_id and l.tenant_id=s.tenant_id
+   where s.status='pending' and s.payment_purpose='rent' and coalesce(s.rent_period_label,'') !~* '^(deposit\y|other(:|$))' group by 1,2
+ ), periods as (
+   select l.id,m.d::date m,coalesce(c.due_date,greatest(m.d::date,l.start_date)) due_on,
+          coalesce(c.amount,l.monthly_rent) due, coalesce(cp.paid,0)+coalesce(d.paid,0) paid, coalesce(pr.claimed,0) claimed
+   from active l cross join lateral generate_series(date_trunc('month',l.start_date),
+     date_trunc('month',least(p_through,l.end_date)),interval '1 month') m(d)
+   left join c on c.lease_id=l.id and date_trunc('month',c.period_start)=m.d
+   left join cp on cp.charge_id=c.id left join direct d on d.lease_id=l.id and d.m=m.d
+   left join proofs pr on pr.lease_id=l.id and pr.m=m.d
+   where c.id is not null or not exists(select 1 from public.lease_charges v where v.lease_id=l.id and v.charge_type='rent' and date_trunc('month',v.period_start)=m.d)
+ ), bad as (
+   select l.id from active l where
+     exists(select 1 from a where a.charge_lease is distinct from a.pay_lease)
+     or exists(select 1 from c left join cp on cp.charge_id=c.id where
+       c.tenant_id<>l.tenant_id or c.landlord_id<>l.landlord_id or c.period_start is null or c.amount_paid<>coalesce(cp.paid,0))
+     or exists(select 1 from c group by date_trunc('month',c.period_start) having count(*)>1)
+     or exists(select 1 from remainder r where r.rest<0 or (r.rest>0 and
+       (coalesce(r.rent_period_start,r.payment_date) is null or date_trunc('month',coalesce(r.rent_period_start,r.payment_date))<>date_trunc('month',coalesce(r.rent_period_end,r.rent_period_start,r.payment_date)))))
+     or exists(select 1 from direct d where d.m < date_trunc('month',l.start_date) or d.m > date_trunc('month',l.end_date)
+       or (d.m <= date_trunc('month',p_through) and not exists(select 1 from periods x where x.m=d.m)))
+     or exists(select 1 from periods x where x.paid>x.due)
+ )
+ select x.id,x.m,x.due_on,x.due,x.paid,x.claimed,null::text from periods x where x.due>x.paid and not exists(select 1 from bad)
+ union all select b.id,null::date,null::date,null::numeric,null::numeric,null::numeric,'Rent records need reconciliation.' from bad b
+$$;
+revoke all on function mushavo_private.rent_period_balances(uuid,date) from public, anon;
+grant execute on function mushavo_private.rent_period_balances(uuid,date) to authenticated;
+
+-- Like the report this replaces, the client runs both wrappers as invoker. No new table privileges.
+create or replace function mushavo_private.scoped_rent_periods(p_lease uuid, p_form boolean)
+returns table(lease_id uuid, period_start date, due_date date, charged numeric, verified_paid numeric,
+              submitted numeric, review_reason text)
+language plpgsql stable security invoker set search_path = '' as $$
+declare
+  scoped_lease uuid;
+  horizon date := case when p_form then (date_trunc('month',current_date) + interval '2 months - 1 day')::date else current_date end;
+begin
+  if auth.uid() is null or (p_form and p_lease is null) then return; end if;
+  for scoped_lease in select l.id from public.leases l where l.status='active' and (p_lease is null or l.id=p_lease)
+    and public.current_user_can_access_lease_finance(l.id)
+  loop
+    return query select x.* from mushavo_private.rent_period_balances(scoped_lease,horizon) x
+      where p_form or x.due_date <= current_date or x.review_reason is not null;
+  end loop;
+end;
+$$;
+revoke all on function mushavo_private.scoped_rent_periods(uuid,boolean) from public, anon;
+grant execute on function mushavo_private.scoped_rent_periods(uuid,boolean) to authenticated;
+
+create or replace function public.get_active_rent_periods(p_lease_id uuid default null)
+returns table(lease_id uuid, period_start date, charged numeric, verified_paid numeric, submitted numeric, review_reason text)
+language sql stable security invoker set search_path = '' as $$
+ select x.lease_id,x.period_start,x.charged,x.verified_paid,x.submitted,x.review_reason
+ from mushavo_private.scoped_rent_periods(p_lease_id,false) x
+$$;
+revoke all on function public.get_active_rent_periods(uuid) from public,anon;
+grant execute on function public.get_active_rent_periods(uuid) to authenticated;
+
+create or replace function public.get_payment_form_rent_periods(p_lease_id uuid)
+returns table(lease_id uuid, period_start date, due_date date, charged numeric, verified_paid numeric, submitted numeric, review_reason text)
+language sql stable security invoker set search_path = '' as $$
+ select * from mushavo_private.scoped_rent_periods(p_lease_id,true)
+$$;
+revoke all on function public.get_payment_form_rent_periods(uuid) from public,anon;
+grant execute on function public.get_payment_form_rent_periods(uuid) to authenticated;
+
+-- The outer admin guard and the existing preference/dedupe writer remain authoritative.
+-- No job, invocation, backfill or device delivery is installed by this migration.
+create or replace function mushavo_private.notify_rent_periods(p_rule text, p_today date, p_before int, p_after int)
+returns integer language plpgsql security invoker set search_path = '' as $$
+declare
+  item record;
+  recipient record;
+  msg text;
+  total integer := 0;
+  prefix text;
+  horizon date := case when p_rule='rent_due_reminder' then p_today+greatest(p_before,0) else p_today end;
+begin
+  for item in
+    select l.id,l.landlord_id,t.profile_id tenant_profile_id,u.unit_number,p.name property_name,
+           b.period_start,b.due_date,b.charged,b.verified_paid,b.submitted,
+           least((b.period_start+interval '1 month - 1 day')::date,
+                 b.period_start+(extract(day from l.start_date)::int-1)) legacy_due
+    from public.leases l join public.tenants t on t.id=l.tenant_id and t.landlord_id=l.landlord_id
+      and t.invite_accepted and t.archived_at is null
+    join public.units u on u.id=l.unit_id and u.archived_at is null
+    join public.properties p on p.id=u.property_id and p.landlord_id=l.landlord_id and p.archived_at is null
+    cross join lateral mushavo_private.rent_period_balances(l.id,horizon) b
+    where l.status='active' and l.end_date>=p_today and l.start_date<=horizon
+      and (public.is_super_admin() or public.admin_staff_can_access_lease(l.id))
+      and b.review_reason is null and b.charged>b.verified_paid+b.submitted
+      and ( (p_rule='rent_due_reminder' and b.period_start>=date_trunc('month',p_today)::date
+             and b.due_date between p_today and horizon)
+         or (p_rule='overdue_rent_alert' and b.period_start=date_trunc('month',p_today)::date
+             and p_today>b.due_date+greatest(p_after,0)) )
+  loop
+    msg := public.automation_template_message(p_rule,case when p_rule='rent_due_reminder'
+      then 'Your rent for {property} / Unit {unit} is due on {date}.'
+      else 'Rent for {property} / Unit {unit} is overdue.' end);
+    msg := replace(replace(replace(msg,'{property}',coalesce(item.property_name,'Property')),
+             '{unit}',coalesce(item.unit_number,'-')),'{date}',to_char(item.due_date,'Mon DD, YYYY'));
+    msg := msg || ' Rent period: ' || to_char(item.period_start,'Mon YYYY') || '.';
+    if item.submitted>0 then
+      msg := msg || ' Proof awaiting verification: ' || round(item.submitted,2)::text
+                 || '. Amount not covered by payment or pending proof: '
+                 || round(item.charged-item.verified_paid-item.submitted,2)::text || ' (lease currency).';
+    end if;
+    for recipient in
+      select item.tenant_profile_id profile_id,'tenant' kind
+      union all select item.landlord_id,'landlord' where p_rule='overdue_rent_alert'
+    loop
+      if recipient.profile_id is null then continue; end if;
+      prefix := (case when p_rule='rent_due_reminder' then 'rent_due:' else 'overdue_rent:'||recipient.kind||':' end)
+                ||item.id::text||':';
+      -- A previously attempted notice used a computed anniversary date; don't send it twice.
+      if exists(select 1 from public.automation_runs ar where ar.dedupe_key=prefix||item.legacy_due::text)
+        then continue; end if;
+      if public.create_automation_notification(p_rule,recipient.profile_id,item.landlord_id,
+         p_rule::public.notification_type,msg,item.id,'leases',item.id,prefix||item.period_start::text)
+        then total:=total+1; end if;
+    end loop;
+  end loop;
+  return total;
+end;
+$$;
+revoke all on function mushavo_private.notify_rent_periods(text,date,int,int) from public,anon,authenticated;
+
+create or replace function public.run_automation_checks()
+returns table(rule_key text, notifications_created integer)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  rule_record record;
+  item_record record;
+  created_count integer;
+  message_text text;
+begin
+  if not public.is_admin_or_admin_staff() then
+    raise exception 'Only Mushavo Homes admin accounts can run automation checks.';
+  end if;
+
+  for rule_record in select * from public.automation_rules where is_enabled = true order by public.automation_rules.rule_key loop
+    created_count := 0;
+
+    if rule_record.rule_key = 'subscription_expiry_reminder' then
+      for item_record in
+        select ls.id, ls.landlord_id as profile_id, ls.landlord_id, ls.expires_at::date as expires_on
+        from public.landlord_subscriptions ls
+        join public.profiles p on p.id = ls.landlord_id
+        where ls.access_suspended_at is null
+          and p.archived_at is null
+          and ls.status in ('trial', 'active')
+          and ls.expires_at::date between current_date and (current_date + rule_record.days_before)
+
+        union all
+
+        select p.id, p.id as profile_id, null::uuid as landlord_id, p.staff_subscription_expires_at as expires_on
+        from public.profiles p
+        where p.role = 'staff'
+          and p.staff_type = 'freelancer'
+          and p.archived_at is null
+          and p.access_suspended_at is null
+          and p.staff_subscription_status in ('trial', 'active')
+          and p.staff_subscription_expires_at between current_date and (current_date + rule_record.days_before)
+
+        union all
+
+        select mc.id, mc.leader_profile_id as profile_id, null::uuid as landlord_id, mc.subscription_expires_at as expires_on
+        from public.management_companies mc
+        join public.profiles p on p.id = mc.leader_profile_id
+        where mc.archived_at is null
+          and p.archived_at is null
+          and mc.access_suspended_at is null
+          and mc.subscription_status in ('trial', 'active')
+          and mc.subscription_expires_at between current_date and (current_date + rule_record.days_before)
+      loop
+        message_text := replace(
+          public.automation_template_message('subscription_expiry_reminder', 'Your Mushavo Homes subscription expires on {date}.'),
+          '{date}',
+          to_char(item_record.expires_on, 'Mon DD, YYYY')
+        );
+        if public.create_automation_notification(
+          'subscription_expiry_reminder',
+          item_record.profile_id,
+          item_record.landlord_id,
+          'subscription_expiry_reminder',
+          message_text,
+          item_record.id,
+          'subscriptions',
+          item_record.id,
+          'subscription_expiry:' || item_record.id::text || ':' || item_record.expires_on::text
+        ) then
+          created_count := created_count + 1;
+        end if;
+      end loop;
+
+    elsif rule_record.rule_key = 'lease_expiry_reminder' then
+      for item_record in
+        select
+          l.id,
+          l.landlord_id,
+          l.end_date,
+          t.profile_id as tenant_profile_id,
+          t.full_name as tenant_name,
+          u.unit_number,
+          p.name as property_name
+        from public.leases l
+        join public.tenants t on t.id = l.tenant_id
+        join public.units u on u.id = l.unit_id
+        join public.properties p on p.id = u.property_id
+        where l.status = 'active'
+          and l.end_date between current_date and (current_date + rule_record.days_before)
+      loop
+        message_text := public.automation_template_message('lease_expiry_reminder', 'The lease for {tenant} at {property} / Unit {unit} expires on {date}.');
+        message_text := replace(message_text, '{tenant}', coalesce(item_record.tenant_name, 'Tenant'));
+        message_text := replace(message_text, '{property}', coalesce(item_record.property_name, 'Property'));
+        message_text := replace(message_text, '{unit}', coalesce(item_record.unit_number, '-'));
+        message_text := replace(message_text, '{date}', to_char(item_record.end_date, 'Mon DD, YYYY'));
+
+        if public.create_automation_notification('lease_expiry_reminder', item_record.landlord_id, item_record.landlord_id, 'lease_expiry_reminder', message_text, item_record.id, 'leases', item_record.id, 'lease_expiry:landlord:' || item_record.id::text || ':' || item_record.end_date::text) then
+          created_count := created_count + 1;
+        end if;
+        if public.create_automation_notification('lease_expiry_reminder', item_record.tenant_profile_id, item_record.landlord_id, 'lease_expiry_reminder', message_text, item_record.id, 'leases', item_record.id, 'lease_expiry:tenant:' || item_record.id::text || ':' || item_record.end_date::text) then
+          created_count := created_count + 1;
+        end if;
+      end loop;
+
+    elsif rule_record.rule_key in ('rent_due_reminder','overdue_rent_alert') then
+      created_count := mushavo_private.notify_rent_periods(
+        rule_record.rule_key,current_date,rule_record.days_before,rule_record.days_after
+      );
+
+    elsif rule_record.rule_key = 'maintenance_escalation' then
+      for item_record in
+        select
+          mr.id,
+          mr.landlord_id,
+          mr.assigned_to_staff_id,
+          mr.created_at,
+          u.unit_number,
+          p.name as property_name
+        from public.maintenance_requests mr
+        left join public.units u on u.id = mr.unit_id
+        left join public.properties p on p.id = u.property_id
+        where mr.status in ('open', 'quote_requested', 'quote_sent', 'approved', 'scheduled', 'in_progress')
+          and mr.created_at::date <= (current_date - rule_record.threshold_days)
+      loop
+        message_text := public.automation_template_message('maintenance_escalation', 'Maintenance request for {property} / Unit {unit} has been open for {days} days and needs attention.');
+        message_text := replace(message_text, '{property}', coalesce(item_record.property_name, 'Property'));
+        message_text := replace(message_text, '{unit}', coalesce(item_record.unit_number, '-'));
+        message_text := replace(message_text, '{days}', greatest(0, current_date - item_record.created_at::date)::text);
+        if public.create_automation_notification('maintenance_escalation', item_record.landlord_id, item_record.landlord_id, 'maintenance_escalation', message_text, item_record.id, 'maintenance_requests', item_record.id, 'maintenance_escalation:landlord:' || item_record.id::text || ':' || current_date::text) then
+          created_count := created_count + 1;
+        end if;
+        if public.create_automation_notification('maintenance_escalation', item_record.assigned_to_staff_id, item_record.landlord_id, 'maintenance_escalation', message_text, item_record.id, 'maintenance_requests', item_record.id, 'maintenance_escalation:staff:' || item_record.id::text || ':' || current_date::text) then
+          created_count := created_count + 1;
+        end if;
+      end loop;
+    end if;
+
+    rule_key := rule_record.rule_key;
+    notifications_created := created_count;
+    return next;
+  end loop;
+end;
+$$;
 notify pgrst, 'reload schema';

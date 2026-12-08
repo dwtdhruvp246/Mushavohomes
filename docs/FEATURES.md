@@ -43,6 +43,7 @@ New landlords created directly or invited by IPM/PMC should default to:
 - Other payments do not affect rent balance.
 - Maintenance payments do not affect rent balance.
 - Deposits are refundable/non-revenue and should not count as rent revenue.
+- A pending deposit proof is not a verified receipt. Show verified amounts against the lease deposit; preserve historical paid declarations and flag contradictions for review. Refunds and deductions must reconcile to money actually held.
 - Payment receipts should be downloadable where payment records appear.
 - Manual rent logging should require a lease where rent is involved.
 
@@ -52,6 +53,7 @@ New landlords created directly or invited by IPM/PMC should default to:
 - IPM/PMC should not view a landlord's private rental finance page.
 - IPM/PMC personal finance tracks payments they receive from landlords.
 - Admin finance tracks platform payments from landlords, IPMs, and PMCs.
+- Platform receipts retain the currency of the transaction. Show separate revenue subtotals by recorded currency; keep receipts with no recorded currency visible and outside those totals.
 - Admin staff can view/record according to scope but must not edit/delete payment history.
 
 ## Permissions
@@ -85,11 +87,16 @@ Inspections include move-in, routine, and move-out records, photos/videos, meter
 
 Inspection actions should require the correct property/unit/tenant/lease context. Do not allow inspection workflows to create implicit leases.
 
+- A tenant signature seals the reviewed content and its evidence immediately, even before management uses Lock Record.
+- To correct a signed inspection, management uses **Create revision** on the latest signed version. This opens one unsigned draft for the original tenant and lease; it never assigns the replacement occupant. An ended lease is eligible while the original relationship remains available. The previous signed record and files remain viewable.
+- Save the revised record as completed for a fresh tenant review and signature. A stale review or edit must be refreshed. Evidence is uploaded while the record is a draft, before it is submitted for signing.
+
 ## CRM And Public Listings
 
 Public listing flow is enquiry/viewing first, not full document application.
 
 - Public users see only published listings.
+- Public asking rents use the selected country's configured currency. If no currency is available, label it explicitly rather than assuming USD.
 - Exact address stays hidden.
 - Listing leads are separate from general contact enquiries.
 - Converted leads create tenant-link requests first, not automatic leases.
@@ -99,3 +106,5 @@ Public listing flow is enquiry/viewing first, not full document application.
 Automation covers rent due reminders, lease expiry reminders, subscription expiry reminders, maintenance escalation, payment received notifications, overdue rent alerts, and message templates.
 
 Automation status messages must clear when the user navigates to another page.
+
+Rent reminders and suggested rent payments use the same lease-period charges and verified allocations as the outstanding-rent view. Pending proof is separate from cash received. A void or ambiguous period must not result in a guessed amount or a demand for payment. This does not turn on any automation schedule.

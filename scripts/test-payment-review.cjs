@@ -2,7 +2,15 @@
 const {PGlite}=require('@electric-sql/pglite');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const root=path.join(__dirname,'..'), marker='-- Audit fixes:';
-const block=f=>fs.readFileSync(path.join(root,f),'utf8').replaceAll('\r','').split(marker)[1];
+// Exercise this original isolated migration only; later migrations have their own fixtures.
+const block=f=>{
+ const source=fs.readFileSync(path.join(root,f),'utf8').replaceAll('\r','');
+ const start=source.indexOf(marker), endStatement="notify pgrst, 'reload schema';";
+ const grant=source.indexOf("grant execute on function public.accept_payment_submission(uuid) to authenticated;",start);
+ const end=source.indexOf(endStatement,grant);
+ assert.ok(start>=0 && grant>start && end>grant,'missing payment-review migration bounds');
+ return source.slice(start,end+endStatement.length);
+};
 const migration=block('existing_database_patch.sql');
 assert.equal(block('rentradar_loop1_schema.sql'),migration);
 async function main(){
