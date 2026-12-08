@@ -4,8 +4,14 @@
 
 begin;
 
--- Internal writer: only the owner-backed payment trigger and automation runner call it.
-revoke execute on function public.create_automation_notification(text, uuid, uuid, public.notification_type, text, uuid, text, uuid, text) from public, anon, authenticated;
+-- Older databases may not have the automation writer. Harden it if installed.
+do $notification_writer_acl$
+begin
+  if to_regprocedure('public.create_automation_notification(text, uuid, uuid, public.notification_type, text, uuid, text, uuid, text)') is not null then
+    revoke execute on function public.create_automation_notification(text, uuid, uuid, public.notification_type, text, uuid, text, uuid, text) from public, anon, authenticated;
+  end if;
+end;
+$notification_writer_acl$;
 
 -- Stage 15: store one secure Web Push subscription per browser endpoint.
 -- A signed-in user may own multiple endpoints, while all ownership is derived

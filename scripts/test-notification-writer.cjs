@@ -10,6 +10,8 @@ const schema = load('rentradar_loop1_schema.sql');
 const patch = load('existing_database_patch.sql');
 const signature = 'public.create_automation_notification(text, uuid, uuid, public.notification_type, text, uuid, text, uuid, text)';
 const revoke = `revoke execute on function ${signature} from public, anon, authenticated;`;
+const guard = patch.match(/do \$notification_writer_acl\$[\s\S]*?\$notification_writer_acl\$;/)?.[0];
+assert.ok(guard, 'missing installed-database upgrade block');
 assert.ok(schema.includes(revoke) && patch.includes(revoke), 'fresh schema and patch must both restrict the writer');
 assert.doesNotMatch(schema + patch, /grant\s+(?:execute|all)\s+on\s+function\s+public\.create_automation_notification/i);
 
@@ -23,6 +25,8 @@ function definition(name) {
 async function main() {
   const db = new PGlite();
   try {
+    // Only the new upgrade block is under test; the cumulative patch has separate prerequisites.
+    await db.exec(guard); // older baseline without the enum or helper
     await db.exec(`
       create role anon; create role authenticated;
       create type notification_type as enum ('payment_received','maintenance_escalation');
@@ -43,6 +47,7 @@ async function main() {
       create function automation_template_message(text,text) returns text language sql as 'select $2';
       create function is_admin_or_admin_staff() returns boolean language sql as 'select true';
     `);
+    await db.exec(guard); // baseline with notification type but not the automation writer
     for (const name of ['create_automation_notification', 'notify_payment_recorded', 'run_automation_checks']) {
       await db.exec(definition(name));
     }
@@ -51,8 +56,8 @@ async function main() {
     await db.exec(trigger[0]);
     // Recreate historical explicit grants as well as PostgreSQL's default PUBLIC access.
     await db.exec(`grant execute on function ${signature} to anon, authenticated;`);
-    await db.exec(revoke);
-    await db.exec(revoke);
+    await db.exec(guard);
+    await db.exec(guard);
     const { rows: [acl] } = await db.query(`select
       has_function_privilege('anon', $1, 'execute') as anonymous,
       has_function_privilege('authenticated', $1, 'execute') as signed_in,
