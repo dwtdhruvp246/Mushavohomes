@@ -1259,6 +1259,184 @@ select id, public, file_size_limit, allowed_mime_types
 from storage.buckets
 where id = 'listing-photos';
 
+-- Lead conversion integrity: definitions only; does not change prior leads or send invitations.
+create or replace function public.set_listing_lead_status(p_lead_id uuid, p_status text, p_lost_reason text default null)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if p_status is null or p_status not in ('new', 'viewing_requested', 'viewing_scheduled', 'follow_up', 'lost') then
+    raise exception 'Use the Convert action to convert a lead; otherwise select a valid status.';
+  end if;
+
+  if auth.uid() is null or not public.crm_can_access_lead(p_lead_id, 'can_manage_leads') then
+    raise exception 'You do not have permission to manage leads.';
+  end if;
+
+  update public.listing_leads
+  set status = p_status,
+      lost_reason = case when p_status = 'lost' then nullif(trim(coalesce(p_lost_reason, '')), '') else lost_reason end
+  where id = p_lead_id and status <> 'converted';
+  if not found then
+    raise exception 'This lead is missing or already converted. Refresh to see its current status.';
+  end if;
+
+  insert into public.lead_activity (lead_id, actor_profile_id, activity_type, details)
+  values (p_lead_id, auth.uid(), 'status_changed', 'Lead marked as ' || replace(p_status, '_', ' ') || '.');
+end;
+$$;
+
+create or replace function public.schedule_listing_viewing(p_lead_id uuid, p_scheduled_for timestamptz, p_notes text default null)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  lead_record public.listing_leads%rowtype;
+begin
+  if p_scheduled_for is null then
+    raise exception 'Choose a viewing date and time.';
+  end if;
+
+  if not public.crm_can_access_lead(p_lead_id, 'can_schedule_viewings') then
+    raise exception 'You do not have permission to schedule viewings.';
+  end if;
+
+  select * into lead_record from public.listing_leads where id = p_lead_id;
+
+  insert into public.viewing_requests (
+    lead_id, listing_id, unit_id, property_id, landlord_id, country_id, scheduled_for, status, notes, created_by
+  )
+  values (
+    lead_record.id, lead_record.listing_id, lead_record.unit_id, lead_record.property_id, lead_record.landlord_id, lead_record.country_id, p_scheduled_for, 'scheduled', nullif(trim(coalesce(p_notes, '')), ''), auth.uid()
+  );
+
+  update public.listing_leads set status = 'viewing_scheduled' where id = p_lead_id and status <> 'converted';
+
+  insert into public.lead_activity (lead_id, actor_profile_id, activity_type, details)
+  values (p_lead_id, auth.uid(), 'viewing_scheduled', 'Viewing scheduled.');
+end;
+$$;
+
+create or replace function public.add_listing_lead_followup(p_lead_id uuid, p_due_at timestamptz, p_note text, p_assigned_to uuid default null)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  followup_id uuid;
+  lead_record public.listing_leads%rowtype;
+begin
+  if p_due_at is null or nullif(trim(coalesce(p_note, '')), '') is null then
+    raise exception 'Enter a follow-up date and note.';
+  end if;
+
+  if not public.crm_can_access_lead(p_lead_id, 'can_manage_leads') then
+    raise exception 'You do not have permission to manage leads.';
+  end if;
+
+  select * into lead_record from public.listing_leads where id = p_lead_id;
+
+  insert into public.lead_followups (lead_id, due_at, assigned_to, note, created_by)
+  values (p_lead_id, p_due_at, coalesce(p_assigned_to, auth.uid()), trim(p_note), auth.uid())
+  returning id into followup_id;
+
+  update public.listing_leads set status = 'follow_up' where id = p_lead_id and status <> 'converted';
+
+  insert into public.lead_activity (lead_id, actor_profile_id, activity_type, details)
+  values (p_lead_id, auth.uid(), 'followup_added', 'Follow-up reminder added.');
+
+  insert into public.notifications (profile_id, landlord_id, type, message, related_id)
+  values (coalesce(p_assigned_to, auth.uid()), lead_record.landlord_id, 'lead_followup_due'::public.notification_type, 'Lead follow-up reminder created.', followup_id);
+
+  return followup_id;
+end;
+$$;
+
+create or replace function public.convert_listing_lead(p_lead_id uuid)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  lead_record public.listing_leads%rowtype;
+  tenant_request_id uuid;
+begin
+  if auth.uid() is null or not public.crm_can_access_lead(p_lead_id, 'can_manage_leads') then
+    raise exception 'You do not have permission to convert leads.';
+  end if;
+
+  select * into lead_record from public.listing_leads where id = p_lead_id for update;
+  if not found then
+    raise exception 'Lead not found.';
+  end if;
+
+  if lead_record.status = 'converted' or lead_record.converted_at is not null
+     or lead_record.converted_by is not null or lead_record.converted_tenant_request_id is not null then
+    if lead_record.status = 'converted' and exists (
+      select 1 from public.tenants t
+      where t.id = lead_record.converted_tenant_request_id and t.landlord_id = lead_record.landlord_id
+        and lower(btrim(t.email)) = lower(btrim(lead_record.lead_email))
+    ) then
+      return lead_record.converted_tenant_request_id;
+    end if;
+    raise exception 'This lead has an earlier conversion that needs manual review. No new invitation was sent.';
+  end if;
+
+  -- The invite RPC enforces the separate tenant-invitation permission and consent flow.
+  select i.tenant_id into strict tenant_request_id
+  from public.create_tenant_invite(
+    lead_record.landlord_id, lead_record.lead_name, lead_record.lead_phone, lead_record.lead_email, ''
+  ) as i;
+  if tenant_request_id is null then
+    raise exception 'No tenant request was created.';
+  end if;
+
+  update public.listing_leads
+  set status = 'converted', converted_by = auth.uid(), converted_at = now(),
+      converted_tenant_request_id = tenant_request_id
+  where id = p_lead_id;
+  insert into public.lead_activity (lead_id, actor_profile_id, activity_type, details)
+  values (p_lead_id, auth.uid(), 'converted', 'Lead converted to tenant-link request.');
+
+  return tenant_request_id;
+end;
+$$;
+
+-- Direct client writes must not forge conversion fields; normal saves and RPCs keep their existing grants.
+create or replace function public.guard_listing_lead_conversion()
+returns trigger language plpgsql security invoker set search_path = '' as $$
+begin
+  if current_user in ('anon', 'authenticated') then
+    if tg_op = 'INSERT' then
+      if new.status = 'converted' or new.converted_tenant_request_id is not null
+         or new.converted_at is not null or new.converted_by is not null then
+        raise exception 'Use the Convert action to convert a lead.';
+      end if;
+    elsif (old.status is distinct from new.status and 'converted' in (old.status, new.status))
+       or old.converted_tenant_request_id is distinct from new.converted_tenant_request_id
+       or old.converted_at is distinct from new.converted_at or old.converted_by is distinct from new.converted_by then
+      raise exception 'Use the Convert action; existing conversions cannot be reopened here.';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists listing_lead_conversion_guard on public.listing_leads;
+create trigger listing_lead_conversion_guard before insert or update on public.listing_leads
+for each row execute function public.guard_listing_lead_conversion();
+
+revoke execute on function public.convert_listing_lead(uuid), public.set_listing_lead_status(uuid, text, text) from public, anon;
+grant execute on function public.convert_listing_lead(uuid), public.set_listing_lead_status(uuid, text, text) to authenticated;
+
+notify pgrst, 'reload schema';
+-- End lead conversion integrity.
+
 -- Audit fixes: read-only active rent and atomic, lease-scoped payment review.
 create or replace function public.get_active_rent_periods(p_lease_id uuid default null)
 returns table(lease_id uuid, period_start date, charged numeric, verified_paid numeric, submitted numeric, review_reason text)

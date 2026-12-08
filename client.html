@@ -2256,8 +2256,8 @@
                       <td class="px-4 py-3">
                         <div class="flex flex-wrap gap-2">
                           <button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="toggleLeadSaved(lead)" x-text="lead.saved ? 'Unsave' : 'Save'"></button>
-                          <select class="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-700" :value="lead.status" @change="updateLeadStatus(lead, $event.target.value)">
-                            <template x-for="status in leadStatusOptions()" :key="`lead-status-${lead.lead_id}-${status.value}`"><option :value="status.value" x-text="status.label"></option></template>
+                          <select class="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-700" :disabled="lead.status === 'converted'" :value="lead.status" @change="updateLeadStatus(lead, $event.target)">
+                            <template x-for="status in leadStatusOptions().filter(option => option.value !== 'converted' || lead.status === 'converted')" :key="`lead-status-${lead.lead_id}-${status.value}`"><option :value="status.value" x-text="status.label"></option></template>
                           </select>
                           <button class="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100" type="button" @click="promptScheduleLead(lead)">Schedule</button>
                           <button class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-100" type="button" @click="promptLeadFollowup(lead)">Follow Up</button>
@@ -5128,8 +5128,8 @@
                               <td class="px-4 py-3">
                                 <div class="flex flex-wrap gap-2">
                                   <button x-show="canManageLeads()" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="toggleLeadSaved(lead)" x-text="lead.saved ? 'Unsave' : 'Save'"></button>
-                                  <select x-show="canManageLeads()" class="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-700" :value="lead.status" @change="updateLeadStatus(lead, $event.target.value)">
-                                    <template x-for="status in leadStatusOptions()" :key="`app-lead-status-${lead.lead_id}-${status.value}`"><option :value="status.value" x-text="status.label"></option></template>
+                                  <select x-show="canManageLeads()" class="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-700" :disabled="lead.status === 'converted'" :value="lead.status" @change="updateLeadStatus(lead, $event.target)">
+                                    <template x-for="status in leadStatusOptions().filter(option => option.value !== 'converted' || lead.status === 'converted')" :key="`app-lead-status-${lead.lead_id}-${status.value}`"><option :value="status.value" x-text="status.label"></option></template>
                                   </select>
                                   <button x-show="canScheduleViewings()" class="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100" type="button" @click="promptScheduleLead(lead)">Schedule</button>
                                   <button x-show="canManageLeads()" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-100" type="button" @click="promptLeadFollowup(lead)">Follow Up</button>
@@ -20745,13 +20745,15 @@
           }
         },
 
-        async updateLeadStatus(lead, status) {
+        async updateLeadStatus(lead, select) {
+          const status = select.value;
+          select.value = lead.status;
           this.leads.error = '';
           try {
             const { error } = await supabaseClient.rpc('set_listing_lead_status', {
               p_lead_id: lead.lead_id,
               p_status: status,
-              p_note: null
+              p_lost_reason: null
             });
             if (error) throw error;
             await this.loadLeadsPage();
@@ -20821,8 +20823,9 @@
           if (!confirmed) return;
           this.leads.error = '';
           try {
-            const { error } = await supabaseClient.rpc('convert_listing_lead', { p_lead_id: lead.lead_id });
+            const { data: tenantId, error } = await supabaseClient.rpc('convert_listing_lead', { p_lead_id: lead.lead_id });
             if (error) throw error;
+            if (!tenantId) throw new Error('No tenant request was confirmed. Ask support to review this lead before retrying.');
             await this.loadLeadsPage();
           } catch (error) {
             this.leads.error = this.friendlyDatabaseError(error, 'Lead could not be converted.');
