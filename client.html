@@ -2474,7 +2474,7 @@
                 </label>
                 <label class="block">
                   <span class="mb-2 block text-sm font-medium text-slate-700">Landlord limit</span>
-                  <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="number" min="1" step="1" x-model.number="admin.freelancerForm.maxLandlords" required>
+                  <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="number" min="0" step="1" x-model.number="admin.freelancerForm.maxLandlords" required>
                 </label>
                 <label class="block">
                   <span class="mb-2 block text-sm font-medium text-slate-700">Properties per landlord</span>
@@ -7861,7 +7861,7 @@
             email: inviteEmail,
             role: tokenRow.role,
             staff_type: tokenRow.role === 'staff' ? (metadata.staff_type === 'freelancer' ? 'freelancer' : 'landlord') : 'landlord',
-            staff_max_landlords: tokenRow.role === 'staff' ? Number(metadata.staff_max_landlords || (metadata.staff_type === 'freelancer' ? 2 : 1)) : 2,
+            staff_max_landlords: tokenRow.role !== 'staff' ? 2 : Number(metadata.staff_type === 'freelancer' ? (metadata.staff_max_landlords ?? 2) : (metadata.staff_max_landlords || 1)),
             staff_max_properties_per_landlord: tokenRow.role === 'staff' ? Number(metadata.staff_max_properties_per_landlord ?? (metadata.staff_type === 'freelancer' ? 5 : 0)) : 0,
             staff_subscription_status: tokenRow.role === 'staff' ? (metadata.staff_subscription_status || (metadata.staff_type === 'freelancer' ? 'free' : 'active')) : 'free',
             staff_subscription_expires_at: tokenRow.role === 'staff' ? (metadata.staff_subscription_expires_at || null) : null
@@ -9908,7 +9908,7 @@
             email: staffRow.email || '',
             phone: staffRow.phone || '',
             countryId: this.adminStaffCountryId(staffRow) || '',
-            maxLandlords: Number(staffRow.staff_max_landlords || 2),
+            maxLandlords: Number(staffRow.staff_max_landlords ?? 2),
             maxPropertiesPerLandlord: Number(staffRow.staff_max_properties_per_landlord ?? 5),
             planStatus,
             subscriptionStatus: planStatus.split(':')[1] || 'active',
@@ -9931,7 +9931,7 @@
             phone: this.admin.freelancerForm.phone || '',
             country_id: countryId,
             staff_type: 'freelancer',
-            staff_max_landlords: Number(this.admin.freelancerForm.maxLandlords || 2),
+            staff_max_landlords: Number(this.admin.freelancerForm.maxLandlords ?? 2),
             staff_max_properties_per_landlord: Number(this.admin.freelancerForm.maxPropertiesPerLandlord ?? 5),
             staff_subscription_status: this.admin.freelancerForm.subscriptionStatus || 'free',
             staff_subscription_expires_at: this.admin.freelancerForm.expiresAt || null
@@ -10841,7 +10841,7 @@
             full_name: this.admin.freelancerForm.fullName,
             phone: this.admin.freelancerForm.phone || '',
             country_id: countryId,
-            staff_max_landlords: Number(this.admin.freelancerForm.maxLandlords || 2),
+            staff_max_landlords: Number(this.admin.freelancerForm.maxLandlords ?? 2),
             staff_max_properties_per_landlord: Number(this.admin.freelancerForm.maxPropertiesPerLandlord ?? 5),
             staff_subscription_status: this.admin.freelancerForm.subscriptionStatus || 'free',
             staff_subscription_expires_at: this.admin.freelancerForm.expiresAt || null
@@ -11233,7 +11233,7 @@
           this.admin.selectedRow = staffRow;
           const planStatus = this.inferIpmPlanStatus(staffRow);
           this.admin.staffLimitForm = {
-            maxLandlords: Number(staffRow.staff_max_landlords || 2),
+            maxLandlords: Number(staffRow.staff_max_landlords ?? 2),
             maxPropertiesPerLandlord: Number(staffRow.staff_max_properties_per_landlord ?? 5),
             planStatus,
             subscriptionStatus: planStatus.split(':')[1] || 'active',
@@ -12251,7 +12251,7 @@
             staff_subscription_status: this.profile?.staff_subscription_status || 'free',
             staff_subscription_expires_at: this.profile?.staff_subscription_expires_at || null,
             access_suspended_at: this.profile?.access_suspended_at || null,
-            staff_max_landlords: this.profile?.staff_max_landlords || 2
+            staff_max_landlords: this.profile?.staff_max_landlords ?? 2
           });
         },
 
@@ -12260,7 +12260,7 @@
             staff_subscription_status: this.profile?.staff_subscription_status || 'free',
             staff_subscription_expires_at: this.profile?.staff_subscription_expires_at || null,
             access_suspended_at: this.profile?.access_suspended_at || null,
-            staff_max_landlords: this.profile?.staff_max_landlords || 2
+            staff_max_landlords: this.profile?.staff_max_landlords ?? 2
           });
         },
 
@@ -19081,7 +19081,7 @@
               status: this.profile.staff_subscription_status || 'free',
               expires_at: this.profile.staff_subscription_expires_at || null,
               access_suspended_at: this.profile.access_suspended_at || null,
-              landlord_limit: Number(this.profile.staff_max_landlords || 2),
+              landlord_limit: Number(this.profile.staff_max_landlords ?? 2),
               notes: 'IPMs can request access to landlords using their landlord code. Extra landlord access depends on the subscription limit set by admin.',
               created_at: this.profile.created_at,
               updated_at: null
