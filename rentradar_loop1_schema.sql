@@ -14963,7 +14963,8 @@ grant insert, update on table public.automation_runs, public.notification_prefer
 grant execute on function public.is_admin_or_admin_staff() to authenticated;
 grant execute on function public.automation_template_message(text, text) to authenticated;
 grant execute on function public.automation_preference_enabled(uuid, text) to authenticated;
-grant execute on function public.create_automation_notification(text, uuid, uuid, public.notification_type, text, uuid, text, uuid, text) to authenticated;
+-- Internal writer: only the owner-backed payment trigger and automation runner call it.
+revoke execute on function public.create_automation_notification(text, uuid, uuid, public.notification_type, text, uuid, text, uuid, text) from public, anon, authenticated;
 grant execute on function public.run_automation_checks() to authenticated;
 
 do $$
