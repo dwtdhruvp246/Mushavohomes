@@ -124,7 +124,23 @@
     const dependentFilterIds = ['areaFilter', 'minRentFilter', 'maxRentFilter', 'bedroomsFilter', 'availabilityFilter'];
 
     const el = (id) => document.getElementById(id);
-    const money = (amount, currency) => amount == null ? 'Rent on request' : `${currency || '$'}${Number(amount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    function listingRent(amount, currencyCode) {
+      if (amount == null || String(amount).trim() === '' || !Number.isFinite(Number(amount))) return 'Rent on request';
+      const code = String(currencyCode || '').trim().toUpperCase();
+      const digits = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+      if (!/^[A-Z]{3}$/.test(code) || code === 'XXX') {
+        return `${Number(amount).toLocaleString(undefined, digits)} (currency not specified)`;
+      }
+      return Number(amount).toLocaleString(undefined, { ...digits, style: 'currency', currency: code, currencyDisplay: 'code' });
+    }
+
+    async function loadCountryCurrency(countryId) {
+      try {
+        const { data, error } = await supabaseClient.from('countries')
+          .select('currency_code').eq('id', countryId).is('archived_at', null).maybeSingle();
+        return error ? null : data?.currency_code;
+      } catch { return null; } // A failed lookup must not hide listings or guess a currency.
+    }
     const text = (value, fallback = '-') => value || fallback;
     const date = (value) => value ? new Date(value).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '-';
 
@@ -204,7 +220,7 @@
       }))];
     }
 
-    function listingCard(listing) {
+    function listingCard(listing, currencyCode) {
       const photo = listingPhotoUrls(listing)[0] || '';
       const availability = listing.availability_status === 'available_soon' ? 'Available soon' : 'Available now';
       const template = document.createElement('template');
@@ -231,7 +247,7 @@
       const values = {
         availability, country: text(listing.country_name), title: text(listing.title, listing.property_name || 'Available unit'),
         summary: text(listing.summary, `${text(listing.bedrooms, 0)} bedrooms, ${text(listing.bathrooms, 0)} bathrooms`),
-        area: text(listing.public_area || listing.city), rent: listing.show_rent === false ? 'On request' : money(listing.monthly_rent, listing.currency_symbol),
+        area: text(listing.public_area || listing.city), rent: listing.show_rent === false ? 'On request' : listingRent(listing.monthly_rent, currencyCode),
         beds: text(listing.bedrooms, 0), available: date(listing.available_from)
       };
       card.querySelectorAll('[data-field]').forEach(field => { field.textContent = values[field.dataset.field]; });
@@ -266,15 +282,17 @@
         p_bedrooms: el('bedroomsFilter').value ? Number(el('bedroomsFilter').value) : null,
         p_availability: el('availabilityFilter').value || null
       };
-      const { data, error } = await supabaseClient.rpc('get_public_unit_listings', params);
+      const [{ data, error }, currencyCode] = await Promise.all([
+        supabaseClient.rpc('get_public_unit_listings', params), loadCountryCurrency(countryId)
+      ]);
       if (version !== searchVersion || el('countryFilter').value !== countryId) return;
       if (error) {
         el('listings').innerHTML = '';
         showStatus('Available units could not be loaded. Please try again.', 'error');
         return;
       }
-      state.listings = data || [];
-      if (state.listings.length) el('listings').replaceChildren(...state.listings.map(listingCard));
+      state.listings = (data || []).filter(listing => listing.country_id === countryId);
+      if (state.listings.length) el('listings').replaceChildren(...state.listings.map(listing => listingCard(listing, currencyCode)));
       else el('listings').innerHTML = '<div class="rounded-3xl border border-white/70 bg-white/70 p-6 text-slate-600 shadow-xl backdrop-blur-xl md:col-span-2 xl:col-span-3">No public listings match your filters yet.</div>';
     }
 
