@@ -6646,6 +6646,7 @@
     const SUPABASE_URL = 'https://rmbvgtaadkvbsasbvdmb.supabase.co';
     const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJtYnZndGFhZGt2YnNhc2J2ZG1iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2NTQ1NjIsImV4cCI6MjA5ODIzMDU2Mn0.kMhXDI85TVAsw_Mb-PO5iaSHipG3vLFmM7DF3TUnf00';
     const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    document.addEventListener('mushavo:pwa-ready', () => window.MushavoPwaNotifications.bind(supabaseClient), {once:true});
     const LEASE_DOCUMENT_BUCKET = 'lease-documents';
     const MAX_LEASE_DOCUMENT_SIZE = 20 * 1024 * 1024;
     const TENANT_DOCUMENT_BUCKET = 'tenant-documents';
@@ -21375,6 +21376,7 @@
 
         async logout() {
           this.clearStoredPage();
+          await window.MushavoPwaNotifications?.disconnect();
           await supabaseClient.auth.signOut();
           this.resetSessionState();
         },
