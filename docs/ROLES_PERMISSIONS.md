@@ -13,6 +13,14 @@
 | PMC leader | Property Management Company leader | Own company and approved landlord/property scope |
 | PMC staff | Staff under PMC | One PMC only, assigned by PMC leader |
 
+## Profile and invitation controls
+
+People can edit their own name and phone number in Settings. The signed-in invitation handler verifies the invitation token and account email, then applies the role, market, staff limits and property permissions stored by the inviter. Repeating an accepted invitation with the same account preserves the original assignment.
+
+A whole-portfolio grant covers one landlord. A PMC employee needs both the company's grant and their own property assignment. The database checks the action against the contract for the property's owner. A landlord must have an accepted tenant relationship before assigning a lease. Tenant lookup returns the supplied email and whether a link request can be sent.
+
+Platform administrators can archive a landlord relationship once its leases are closed. They can restore an accepted relationship that a platform administrator archived. A tenant's withdrawal requires a new invitation. A portfolio manager's archive action checks the landlord, properties and termination permissions for every active lease. An archive retains the tenant login, lease history, receipts and evidence files.
+
 ## Admin Staff Limits
 
 Admin staff may help manage assigned countries but should not:

@@ -1061,7 +1061,7 @@ insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
 values (
   'listing-photos',
   'listing-photos',
-  true,
+  false,
   10485760,
   array['image/jpeg', 'image/png', 'image/webp']::text[]
 )
@@ -1071,9 +1071,6 @@ set public = excluded.public,
     allowed_mime_types = excluded.allowed_mime_types;
 
 drop policy if exists "listing photos public read" on storage.objects;
-create policy "listing photos public read"
-on storage.objects for select to anon, authenticated
-using (bucket_id = 'listing-photos');
 
 drop policy if exists "listing photos insert own" on storage.objects;
 create policy "listing photos insert own"
@@ -2230,3 +2227,4005 @@ begin
 end;
 $$;
 notify pgrst, 'reload schema';
+
+-- 20261208160002_private_signup.sql
+-- Direct registration validates private identity details inside the authenticated transaction.
+
+begin;
+
+create or replace function public.clear_completed_tenant_signup_id()
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  actor uuid := auth.uid();
+begin
+  if actor is null or not exists (
+    select 1 from auth.users u join public.profiles p on p.id = u.id
+    where u.id = actor and u.email_confirmed_at is not null
+      and u.raw_user_meta_data ->> 'mushavo_signup' = 'tenant_direct'
+      and p.role = 'tenant' and p.archived_at is null and p.access_suspended_at is null
+    for update of u
+  ) then
+    return;
+  end if;
+
+  update auth.users u set raw_user_meta_data = u.raw_user_meta_data - 'id_number'
+  where u.id = actor and exists (
+    select 1 from public.tenants t where t.profile_id = actor and t.archived_at is null
+      and nullif(lower(btrim(t.id_number)), '') = lower(btrim(u.raw_user_meta_data ->> 'id_number'))
+  );
+  update auth.identities i set identity_data = i.identity_data - 'id_number'
+  where i.user_id = actor and i.provider = 'email' and exists (
+    select 1 from public.tenants t where t.profile_id = actor and t.archived_at is null
+      and nullif(lower(btrim(t.id_number)), '') = lower(btrim(i.identity_data ->> 'id_number'))
+  );
+end;
+$$;
+
+create or replace function public.register_tenant_account(
+  p_full_name text,
+  p_phone text,
+  p_id_number text,
+  p_country_id uuid default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  user_id uuid := auth.uid();
+  user_email text;
+  normalized_email text;
+  normalized_name text := trim(coalesce(p_full_name, ''));
+  normalized_phone text := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
+  raw_phone text := trim(coalesce(p_phone, ''));
+  normalized_id text := lower(trim(coalesce(p_id_number, '')));
+  tenant_id uuid;
+  existing_profile public.profiles%rowtype;
+begin
+  if user_id is null then
+    raise exception 'You must be signed in to create a tenant account.';
+  end if;
+
+  select lower(coalesce(u.email, '')) into user_email
+  from auth.users u where u.id = user_id for update;
+
+  select p.* into existing_profile from public.profiles p where p.id = user_id for update;
+  if found then
+    if existing_profile.role <> 'tenant' or existing_profile.archived_at is not null
+       or existing_profile.access_suspended_at is not null then
+      raise exception 'This account is not eligible for tenant signup.';
+    end if;
+    select t.id into tenant_id from public.tenants t
+    where t.profile_id = user_id and t.archived_at is null
+    order by (t.landlord_id is null) desc, t.created_at, t.id limit 1;
+    if found then
+      perform public.clear_completed_tenant_signup_id();
+      return tenant_id;
+    end if;
+    if exists (select 1 from public.tenants t where t.profile_id = user_id) then
+      raise exception 'Contact support to review the existing tenant record.';
+    end if;
+  end if;
+
+  normalized_email := lower(trim(coalesce(user_email, '')));
+
+  if normalized_name = '' or normalized_email = '' or length(normalized_phone) < 6 or normalized_id = '' or p_country_id is null then
+    raise exception 'Name, country, email, phone number, and national ID number are required.';
+  end if;
+
+  if not exists (
+    select 1
+    from public.countries c
+    where c.id = p_country_id
+      and c.archived_at is null
+  ) then
+    raise exception 'Select a valid country before creating the tenant account.';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtextextended('mushavo-signup-email:' || normalized_email, 0));
+  perform pg_advisory_xact_lock(hashtextextended('mushavo-signup-phone:' || normalized_phone, 0));
+  perform pg_advisory_xact_lock(hashtextextended('mushavo-signup-id:' || normalized_id, 0));
+
+  if exists (
+    select 1
+    from public.profiles p
+    where p.id <> user_id
+      and lower(coalesce(p.email, '')) = normalized_email
+  ) then
+    raise exception 'Your account already exists. Please contact Mushavo Homes support.';
+  end if;
+
+  if exists (
+    select 1
+    from public.profiles p
+    where p.id <> user_id
+      and regexp_replace(coalesce(p.phone, ''), '\D', '', 'g') = normalized_phone
+  ) then
+    raise exception 'Your account already exists. Please contact Mushavo Homes support.';
+  end if;
+
+  if exists (
+    select 1
+    from public.tenants t
+    where t.profile_id is not null
+      and t.profile_id <> user_id
+      and lower(coalesce(t.email, '')) = normalized_email
+  ) then
+    raise exception 'Your account already exists. Please contact Mushavo Homes support.';
+  end if;
+
+  if exists (
+    select 1
+    from public.tenants t
+    where t.profile_id is not null
+      and t.profile_id <> user_id
+      and regexp_replace(coalesce(t.phone, ''), '\D', '', 'g') = normalized_phone
+  ) then
+    raise exception 'Your account already exists. Please contact Mushavo Homes support.';
+  end if;
+
+  if exists (
+    select 1
+    from public.tenants t
+    where t.profile_id is not null
+      and t.profile_id <> user_id
+      and lower(trim(coalesce(t.id_number, ''))) = normalized_id
+  ) then
+    raise exception 'Your account already exists. Please contact Mushavo Homes support.';
+  end if;
+
+  insert into public.profiles (
+    id,
+    landlord_id,
+    full_name,
+    phone,
+    email,
+    role,
+    country_id
+  )
+  values (
+    user_id,
+    null,
+    normalized_name,
+    raw_phone,
+    normalized_email,
+    'tenant',
+    p_country_id
+  ) on conflict (id) do nothing;
+
+  perform set_config('request.mushavo_tenant_self_write', 'true', true);
+
+  insert into public.tenants (
+    landlord_id,
+    profile_id,
+    full_name,
+    phone,
+    email,
+    id_number,
+    country_id,
+    invite_accepted
+  )
+  values (
+    null,
+    user_id,
+    normalized_name,
+    raw_phone,
+    normalized_email,
+    p_id_number,
+    p_country_id,
+    true
+  )
+  returning id into tenant_id;
+
+  perform public.clear_completed_tenant_signup_id();
+  return tenant_id;
+end;
+$$;
+
+create or replace function public.register_free_landlord(
+  p_full_name text,
+  p_phone text default '',
+  p_country_id uuid default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  user_email text;
+  normalized_phone text := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
+begin
+  if auth.uid() is null then
+    raise exception 'You must be signed in to create a landlord account.';
+  end if;
+
+  select lower(trim(coalesce(u.email, ''))) into user_email from auth.users u where u.id = auth.uid() for update;
+
+  if trim(coalesce(p_full_name, '')) = '' then
+    raise exception 'Full name is required.';
+  end if;
+
+  if p_country_id is null then
+    raise exception 'Country is required.';
+  end if;
+
+  if not exists (
+    select 1
+    from public.countries c
+    where c.id = p_country_id
+      and c.archived_at is null
+  ) then
+    raise exception 'Select a valid country before creating the landlord account.';
+  end if;
+
+  if user_email = '' then
+    raise exception 'Email could not be read from the signed in user.';
+  end if;
+
+  if length(normalized_phone) < 6 then
+    raise exception 'Enter a valid phone number.';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('mushavo-signup-email:' || user_email, 0));
+  perform pg_advisory_xact_lock(hashtextextended('mushavo-signup-phone:' || normalized_phone, 0));
+
+  if exists (select 1 from public.profiles p where p.id = auth.uid()) then
+    raise exception 'This login already has a Mushavo Homes profile.';
+  end if;
+
+  if exists (select 1 from public.profiles p where lower(p.email) = user_email and p.archived_at is null) then
+    raise exception 'A Mushavo Homes account already exists for this email.';
+  end if;
+
+  if exists (select 1 from public.tenants t where lower(t.email) = user_email and t.archived_at is null) then
+    raise exception 'A Mushavo Homes account already exists for this email.';
+  end if;
+
+  if exists (
+    select 1
+    from public.invite_tokens it
+    where lower(it.email) = user_email
+      and it.used = false
+      and it.expires_at > now()
+  ) then
+    raise exception 'A Mushavo Homes account already exists for this email.';
+  end if;
+
+  if length(normalized_phone) >= 6 and exists (
+    select 1
+    from public.profiles p
+    where regexp_replace(coalesce(p.phone, ''), '\D', '', 'g') = normalized_phone
+      and p.archived_at is null
+  ) then
+    raise exception 'A Mushavo Homes account already exists for this phone number.';
+  end if;
+
+  if length(normalized_phone) >= 6 and exists (
+    select 1
+    from public.tenants t
+    where regexp_replace(coalesce(t.phone, ''), '\D', '', 'g') = normalized_phone
+      and t.archived_at is null
+  ) then
+    raise exception 'A Mushavo Homes account already exists for this phone number.';
+  end if;
+
+  if exists (
+    select 1 from public.invite_tokens it
+    where not it.used and it.expires_at > now()
+      and regexp_replace(coalesce(it.metadata ->> 'phone', ''), '\D', '', 'g') = normalized_phone
+  ) then
+    raise exception 'An account could not be registered with those details.';
+  end if;
+
+  insert into public.profiles (
+    id,
+    landlord_id,
+    full_name,
+    phone,
+    email,
+    role,
+    country_id,
+    email_verified,
+    verified_at
+  )
+  values (
+    auth.uid(),
+    null,
+    trim(p_full_name),
+    coalesce(trim(p_phone), ''),
+    user_email,
+    'landlord',
+    p_country_id,
+    true,
+    now()
+  );
+
+  update public.landlord_subscriptions
+  set
+    subscription_plan = 'free',
+    property_limit = 1,
+    unit_limit = 1,
+    personal_staff_limit = 0,
+    partner_connection_limit = 1,
+    status = 'active',
+    expires_at = '2099-12-31 23:59:59+00',
+    country_id = p_country_id,
+    notes = 'Free landlord plan: 1 property, 1 unit, 0 personal staff, and 1 IPM or PMC connection.',
+    updated_at = now()
+  where landlord_id = auth.uid();
+
+  if not found then
+    insert into public.landlord_subscriptions (
+      landlord_id,
+      subscription_plan,
+      property_limit,
+      unit_limit,
+      personal_staff_limit,
+      partner_connection_limit,
+      status,
+      expires_at,
+      country_id,
+      notes
+    )
+    values (
+      auth.uid(),
+      'free',
+      1,
+      1,
+      0,
+      1,
+      'active',
+      '2099-12-31 23:59:59+00',
+      p_country_id,
+      'Free landlord plan: 1 property, 1 unit, 0 personal staff, and 1 IPM or PMC connection.'
+    );
+  end if;
+
+  return auth.uid();
+end;
+$$;
+
+revoke execute on function public.signup_identity_exists(text, text) from public, anon, authenticated;
+revoke execute on function public.tenant_signup_identity_exists(text, text, text) from public, anon, authenticated;
+revoke execute on function public.register_tenant_account(text, text, text, uuid) from public, anon;
+revoke execute on function public.register_free_landlord(text, text, uuid) from public, anon;
+revoke execute on function public.clear_completed_tenant_signup_id() from public, anon;
+grant execute on function public.register_tenant_account(text, text, text, uuid), public.register_free_landlord(text, text, uuid), public.clear_completed_tenant_signup_id() to authenticated;
+grant select (name, code) on public.countries to anon;
+
+commit;
+
+-- 20261208162319_profile_and_invite_authorization.sql
+-- Authorize profile edits and derive invite grants from the server's stored invitation.
+create schema if not exists mushavo_private;
+
+create or replace function mushavo_private.guard_profile_fields()
+returns trigger language plpgsql security invoker set search_path = '' as $$
+begin
+  -- Internal onboarding/management functions run under their owner and check the actor themselves.
+  if current_user not in ('anon', 'authenticated') or public.is_super_admin() then
+    return new;
+  end if;
+  if old.id = auth.uid() then
+    if old.archived_at is not null or old.access_suspended_at is not null
+       or old.staff_subscription_status = 'suspended'
+       or (to_jsonb(new) - array['full_name','phone'])
+            is distinct from (to_jsonb(old) - array['full_name','phone']) then
+      raise exception 'Only your name and phone number can be edited here.' using errcode = '42501';
+    end if;
+  elsif new.id is distinct from old.id or new.role is distinct from old.role
+        or new.landlord_id is distinct from old.landlord_id
+        or new.staff_type is distinct from old.staff_type
+        or new.email_verified is distinct from old.email_verified
+        or new.verified_at is distinct from old.verified_at then
+    raise exception 'This account identity or assignment is managed by the platform.' using errcode = '42501';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function mushavo_private.guard_profile_fields() from public, anon, authenticated;
+drop trigger if exists profiles_guard_api_fields on public.profiles;
+create trigger profiles_guard_api_fields before update on public.profiles
+for each row execute function mushavo_private.guard_profile_fields();
+
+drop policy if exists "profiles landlord manages owned users" on public.profiles;
+drop policy if exists "profiles landlord reads owned users" on public.profiles;
+create policy "profiles landlord reads owned users" on public.profiles for select to authenticated
+using (landlord_id = (select auth.uid()) and public.is_landlord());
+
+-- The browser presents the token. It may not assign an operational role, staff grants or country.
+drop policy if exists "profiles invited users insert own profile" on public.profiles;
+drop policy if exists "staff permissions invited staff insert own" on public.staff_permissions;
+drop policy if exists "management staff permissions invited staff insert own" on public.management_staff_permissions;
+drop policy if exists "invite tokens invited user mark used" on public.invite_tokens;
+drop policy if exists "tenants invited tenant link own row" on public.tenants;
+alter table public.invite_tokens add column if not exists accepted_by uuid references auth.users(id) on delete set null;
+
+create or replace function public.accept_profile_invitation(
+  p_token text, p_full_name text, p_phone text default null, p_id_number text default null
+) returns void language plpgsql security definer set search_path = '' as $$
+declare
+  actor uuid := auth.uid();
+  account_email text;
+  invite public.invite_tokens%rowtype;
+  profile public.profiles%rowtype;
+  is_ipm boolean;
+  grant_table regclass;
+  scope_column text;
+  scope_id uuid;
+  flag_columns text;
+  flag_values text;
+begin
+  -- Lock the identity as well as the invitation so two invitations cannot create competing profiles.
+  select lower(u.email) into account_email from auth.users u where u.id = actor for update;
+  if account_email is null or nullif(trim(p_token), '') is null then
+    raise exception 'Sign in with the email on this invitation.' using errcode = '42501';
+  end if;
+  select * into invite from public.invite_tokens
+    where token = p_token and lower(email) = account_email for update;
+  if not found then
+    raise exception 'This invitation is unavailable for this account.' using errcode = '42501';
+  end if;
+  if invite.used and invite.accepted_by = actor then return; end if;
+  if invite.used or invite.expires_at <= now() then
+    raise exception 'This invitation is no longer active.' using errcode = '42501';
+  end if;
+  select * into profile from public.profiles where id = actor for update;
+  if found and (invite.role <> 'tenant' or profile.role <> 'tenant'
+      or profile.archived_at is not null or profile.access_suspended_at is not null) then
+    raise exception 'This invitation cannot change an existing account.' using errcode = '42501';
+  end if;
+  if nullif(trim(p_full_name), '') is null then raise exception 'Enter your name.'; end if;
+  if invite.role = 'tenant' and (nullif(trim(p_phone), '') is null or nullif(trim(p_id_number), '') is null) then
+    raise exception 'A phone number and national ID are required for this tenant invitation.';
+  end if;
+  is_ipm := invite.role = 'staff' and invite.metadata ->> 'staff_type' = 'freelancer';
+  if profile.id is null then
+    -- Account/subscription triggers must select the very invitation verified here.
+    perform set_config('request.mushavo_accepted_invite_id', invite.id::text, true);
+    insert into public.profiles
+      (id, email, full_name, phone, role, landlord_id, country_id, staff_type, staff_max_landlords,
+       staff_max_properties_per_landlord, staff_subscription_status, staff_subscription_expires_at)
+    values
+      (actor, account_email, trim(p_full_name),
+       case when invite.role = 'tenant' then nullif(trim(p_phone),'') else nullif(invite.metadata ->> 'phone','') end,
+       invite.role, case when invite.role in ('staff','management_staff') then invite.landlord_id end,
+       case when invite.role in ('landlord','management_leader','admin_staff') or is_ipm
+         then coalesce(invite.country_id, nullif(invite.metadata ->> 'country_id','')::uuid) end,
+       case when is_ipm then 'freelancer' else 'landlord' end,
+       case when invite.role <> 'staff' then 2 else coalesce((invite.metadata ->> 'staff_max_landlords')::int, case when is_ipm then 2 else 1 end) end,
+       case when invite.role <> 'staff' then 0 else coalesce((invite.metadata ->> 'staff_max_properties_per_landlord')::int, case when is_ipm then 5 else 0 end) end,
+       case when invite.role = 'staff' then coalesce(invite.metadata ->> 'staff_subscription_status', case when is_ipm then 'free' else 'active' end) else 'free' end,
+       case when invite.role = 'staff' then nullif(invite.metadata ->> 'staff_subscription_expires_at','')::date end);
+  end if;
+
+  if invite.role = 'tenant' then
+    perform public.accept_tenant_invite(invite.id, p_full_name, p_phone, p_id_number);
+  elsif invite.role = 'management_staff' or (invite.role = 'staff' and invite.landlord_id is not null) then
+    if invite.role = 'management_staff' then
+      grant_table := 'public.management_staff_permissions'::regclass;
+      scope_column := 'management_company_id';
+      scope_id := (invite.metadata ->> 'management_company_id')::uuid;
+    else
+      grant_table := 'public.staff_permissions'::regclass;
+      scope_column := 'landlord_id';
+      scope_id := invite.landlord_id;
+    end if;
+    -- Only existing boolean can_* columns may come from the invite. All omitted
+    -- flags use the table defaults. Scope and the assignee are supplied separately.
+    select string_agg(format(', %I', a.attname), '' order by a.attnum),
+           string_agg(format(', ($5 ->> %L)::boolean', a.attname), '' order by a.attnum)
+      into flag_columns, flag_values
+      from pg_catalog.pg_attribute a where a.attrelid = grant_table and a.attnum > 0
+        and not a.attisdropped and a.atttypid = 'boolean'::regtype
+        and left(a.attname::text,4) = 'can_' and invite.metadata ? a.attname::text;
+    execute format('insert into %s (%I, staff_profile_id, all_properties, property_ids, accepted_at%s)
+                    values ($1, $2, $3, $4, now()%s)', grant_table, scope_column,
+                    coalesce(flag_columns,''), coalesce(flag_values,''))
+      using scope_id, actor, coalesce((invite.metadata ->> 'all_properties')::boolean, false),
+            public.uuid_array_from_jsonb(invite.metadata -> 'property_ids'), invite.metadata;
+  end if;
+  update public.invite_tokens set used = true, accepted_by = actor where id = invite.id;
+end;
+$$;
+revoke all on function public.accept_profile_invitation(text,text,text,text) from public, anon, authenticated;
+grant execute on function public.accept_profile_invitation(text,text,text,text) to authenticated;
+-- Internal callers retain their function-owner privileges. These routines expose
+-- unrestricted ledger rows or global notification work if called directly.
+revoke execute on function public.recalculate_charge_paid(uuid), public.check_lease_expiries(),
+  public.accept_tenant_invite(uuid), public.accept_tenant_invite(uuid,text,text,text)
+  from public, anon, authenticated;
+grant execute on function public.check_lease_expiries() to service_role;
+
+create or replace function public.handle_landlord_subscription_link()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  matching_invite public.invite_tokens%rowtype;
+  requester_type text;
+  staff_request_id uuid;
+begin
+  if new.role <> 'landlord' then
+    return new;
+  end if;
+
+  select *
+  into matching_invite
+  from public.invite_tokens it
+  where it.id = nullif(current_setting('request.mushavo_accepted_invite_id', true), '')::uuid
+    and not it.used and it.expires_at > now()
+    and lower(it.email) = lower(new.email)
+    and it.role = 'landlord';
+
+  if matching_invite.id is not null then
+    update public.profiles p
+    set country_id = coalesce(p.country_id, matching_invite.country_id, nullif(matching_invite.metadata ->> 'country_id', '')::uuid)
+    where p.id = new.id
+      and p.country_id is null;
+
+    if exists (select 1 from public.landlord_subscriptions ls where ls.invite_token_id = matching_invite.id) then
+      update public.landlord_subscriptions ls
+      set landlord_id = new.id,
+          country_id = coalesce(ls.country_id, new.country_id, matching_invite.country_id, nullif(matching_invite.metadata ->> 'country_id', '')::uuid),
+          subscription_plan = coalesce(nullif(matching_invite.metadata ->> 'subscription_plan', ''), ls.subscription_plan, 'free'),
+          property_limit = coalesce(nullif(matching_invite.metadata ->> 'property_limit', '')::integer, ls.property_limit, 1),
+          unit_limit = coalesce(nullif(matching_invite.metadata ->> 'unit_limit', '')::integer, ls.unit_limit, 1),
+          personal_staff_limit = coalesce(nullif(matching_invite.metadata ->> 'personal_staff_limit', '')::integer, ls.personal_staff_limit, 0),
+          partner_connection_limit = coalesce(nullif(matching_invite.metadata ->> 'partner_connection_limit', '')::integer, ls.partner_connection_limit, 1),
+          status = coalesce(nullif(matching_invite.metadata ->> 'subscription_status', '')::public.subscription_status, ls.status, 'active'),
+          expires_at = coalesce(nullif(matching_invite.metadata ->> 'subscription_expires_at', '')::timestamptz, ls.expires_at, '2099-12-31 23:59:59+00'),
+          updated_at = now()
+      where ls.invite_token_id = matching_invite.id
+        and ls.landlord_id is null;
+    else
+      update public.landlord_subscriptions ls
+      set country_id = coalesce(ls.country_id, new.country_id, matching_invite.country_id, nullif(matching_invite.metadata ->> 'country_id', '')::uuid),
+          subscription_plan = coalesce(nullif(matching_invite.metadata ->> 'subscription_plan', ''), ls.subscription_plan, 'free'),
+          property_limit = coalesce(nullif(matching_invite.metadata ->> 'property_limit', '')::integer, ls.property_limit, 1),
+          unit_limit = coalesce(nullif(matching_invite.metadata ->> 'unit_limit', '')::integer, ls.unit_limit, 1),
+          personal_staff_limit = coalesce(nullif(matching_invite.metadata ->> 'personal_staff_limit', '')::integer, ls.personal_staff_limit, 0),
+          partner_connection_limit = coalesce(nullif(matching_invite.metadata ->> 'partner_connection_limit', '')::integer, ls.partner_connection_limit, 1),
+          status = coalesce(nullif(matching_invite.metadata ->> 'subscription_status', '')::public.subscription_status, ls.status, 'active'),
+          expires_at = coalesce(nullif(matching_invite.metadata ->> 'subscription_expires_at', '')::timestamptz, ls.expires_at, '2099-12-31 23:59:59+00'),
+          invite_token_id = coalesce(ls.invite_token_id, matching_invite.id),
+          updated_at = now()
+      where ls.landlord_id = new.id;
+
+      if not found then
+        insert into public.landlord_subscriptions (
+          landlord_id,
+          country_id,
+          subscription_plan,
+          property_limit,
+          unit_limit,
+          personal_staff_limit,
+          partner_connection_limit,
+          status,
+          expires_at,
+          invite_token_id,
+          notes
+        )
+        values (
+          new.id,
+          coalesce(new.country_id, matching_invite.country_id, nullif(matching_invite.metadata ->> 'country_id', '')::uuid),
+          coalesce(nullif(matching_invite.metadata ->> 'subscription_plan', ''), 'free'),
+          coalesce(nullif(matching_invite.metadata ->> 'property_limit', '')::integer, 1),
+          coalesce(nullif(matching_invite.metadata ->> 'unit_limit', '')::integer, 1),
+          coalesce(nullif(matching_invite.metadata ->> 'personal_staff_limit', '')::integer, 0),
+          coalesce(nullif(matching_invite.metadata ->> 'partner_connection_limit', '')::integer, 1),
+          coalesce(nullif(matching_invite.metadata ->> 'subscription_status', '')::public.subscription_status, 'active'),
+          coalesce(nullif(matching_invite.metadata ->> 'subscription_expires_at', '')::timestamptz, '2099-12-31 23:59:59+00'),
+          matching_invite.id,
+          'Free landlord plan created from partner invitation.'
+        );
+      end if;
+    end if;
+
+    requester_type := matching_invite.metadata ->> 'requested_by_type';
+
+    if requester_type = 'ipm' and nullif(matching_invite.metadata ->> 'staff_profile_id', '') is not null then
+      update public.staff_landlord_requests
+      set requested_at = now(),
+          landlord_code = new.landlord_code
+      where staff_profile_id = (matching_invite.metadata ->> 'staff_profile_id')::uuid
+        and landlord_id = new.id
+        and status = 'pending'
+      returning id into staff_request_id;
+
+      if staff_request_id is null then
+        insert into public.staff_landlord_requests (staff_profile_id, landlord_id, landlord_code, status)
+        values ((matching_invite.metadata ->> 'staff_profile_id')::uuid, new.id, new.landlord_code, 'pending')
+        returning id into staff_request_id;
+      end if;
+    elsif requester_type = 'management' and nullif(matching_invite.metadata ->> 'management_company_id', '') is not null then
+      update public.management_landlord_requests
+      set requested_at = now(),
+          landlord_code = new.landlord_code,
+          reviewed_at = null,
+          reviewed_by = null
+      where management_company_id = (matching_invite.metadata ->> 'management_company_id')::uuid
+        and landlord_id = new.id
+        and status = 'pending';
+
+      if not found then
+        insert into public.management_landlord_requests (
+          management_company_id,
+          leader_profile_id,
+          landlord_id,
+          landlord_code,
+          status
+        )
+        values (
+          (matching_invite.metadata ->> 'management_company_id')::uuid,
+          (matching_invite.metadata ->> 'leader_profile_id')::uuid,
+          new.id,
+          new.landlord_code,
+          'pending'
+        );
+      end if;
+    end if;
+
+    update public.invite_tokens
+    set used = true
+    where id = matching_invite.id;
+  end if;
+
+  return new;
+end;
+$$;
+
+create or replace function public.handle_management_company_link()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  matching_invite public.invite_tokens%rowtype;
+begin
+  if new.role <> 'management_leader' then
+    return new;
+  end if;
+
+  select *
+  into matching_invite
+  from public.invite_tokens it
+  where it.id = nullif(current_setting('request.mushavo_accepted_invite_id', true), '')::uuid
+    and not it.used and it.expires_at > now()
+    and lower(it.email) = lower(new.email)
+    and it.role = 'management_leader';
+
+  insert into public.management_companies (
+    leader_profile_id,
+    country_id,
+    company_name,
+    phone,
+    max_landlords,
+    max_properties,
+    max_staff,
+    subscription_status,
+    subscription_expires_at,
+    notes
+  )
+  values (
+    new.id,
+    coalesce(new.country_id, matching_invite.country_id, nullif(matching_invite.metadata ->> 'country_id', '')::uuid),
+    coalesce(nullif(matching_invite.metadata ->> 'company_name', ''), new.full_name),
+    coalesce(new.phone, matching_invite.metadata ->> 'phone'),
+    coalesce((matching_invite.metadata ->> 'max_landlords')::integer, 2),
+    coalesce((matching_invite.metadata ->> 'max_properties')::integer, 10),
+    coalesce((matching_invite.metadata ->> 'max_staff')::integer, 3),
+    coalesce(nullif(matching_invite.metadata ->> 'subscription_status', ''), 'trial'),
+    nullif(matching_invite.metadata ->> 'subscription_expires_at', '')::date,
+    coalesce(matching_invite.metadata ->> 'notes', '')
+  )
+  on conflict (leader_profile_id)
+  do update set
+    country_id = coalesce(excluded.country_id, public.management_companies.country_id),
+    company_name = excluded.company_name,
+    phone = excluded.phone,
+    max_landlords = excluded.max_landlords,
+    max_properties = excluded.max_properties,
+    max_staff = excluded.max_staff,
+    subscription_status = excluded.subscription_status,
+    subscription_expires_at = excluded.subscription_expires_at,
+    notes = excluded.notes;
+
+  update public.profiles p
+  set country_id = coalesce(p.country_id, matching_invite.country_id, nullif(matching_invite.metadata ->> 'country_id', '')::uuid)
+  where p.id = new.id
+    and p.country_id is null;
+
+  return new;
+end;
+$$;
+
+create or replace function public.handle_admin_staff_country_assignments()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  matching_invite public.invite_tokens%rowtype;
+  country_text text;
+  country_uuid uuid;
+begin
+  if new.role <> 'admin_staff' then
+    return new;
+  end if;
+
+  select *
+  into matching_invite
+  from public.invite_tokens it
+  where it.id = nullif(current_setting('request.mushavo_accepted_invite_id', true), '')::uuid
+    and not it.used and it.expires_at > now()
+    and lower(it.email) = lower(new.email)
+    and it.role = 'admin_staff';
+
+  if new.country_id is not null then
+    insert into public.admin_staff_country_assignments (staff_profile_id, country_id)
+    values (new.id, new.country_id)
+    on conflict do nothing;
+  end if;
+
+  if matching_invite.id is not null and jsonb_typeof(matching_invite.metadata -> 'country_ids') = 'array' then
+    for country_text in
+      select jsonb_array_elements_text(matching_invite.metadata -> 'country_ids')
+    loop
+      begin
+        country_uuid := nullif(country_text, '')::uuid;
+        insert into public.admin_staff_country_assignments (staff_profile_id, country_id)
+        values (new.id, country_uuid)
+        on conflict do nothing;
+      exception when invalid_text_representation then
+        country_uuid := null;
+      end;
+    end loop;
+  end if;
+
+  return new;
+end;
+$$;
+
+-- Keep the mutation trail without retaining another copy of IDs, enquiries and other field values.
+create or replace function public.audit_table_change()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  actor_row public.profiles%rowtype;
+  row_data jsonb;
+  old_data jsonb;
+  new_data jsonb;
+  action_name text;
+  target_uuid uuid;
+  landlord_uuid uuid;
+  country_uuid uuid;
+begin
+  select * into actor_row from public.profiles where id = auth.uid();
+
+  if tg_op = 'DELETE' then
+    row_data := to_jsonb(old);
+    old_data := to_jsonb(old);
+    new_data := null;
+    action_name := 'delete';
+  elsif tg_op = 'INSERT' then
+    row_data := to_jsonb(new);
+    old_data := null;
+    new_data := to_jsonb(new);
+    action_name := 'insert';
+  else
+    row_data := to_jsonb(new);
+    old_data := to_jsonb(old);
+    new_data := to_jsonb(new);
+
+    if coalesce(old_data->>'archived_at','') is distinct from coalesce(new_data->>'archived_at','') and coalesce(new_data->>'archived_at','') <> '' then
+      action_name := 'archive';
+    elsif coalesce(old_data->>'status','') is distinct from coalesce(new_data->>'status','')
+      and lower(coalesce(new_data->>'status','')) in ('accepted','approved','active','verified') then
+      action_name := 'approve';
+    else
+      action_name := 'update';
+    end if;
+  end if;
+
+  begin target_uuid := nullif(row_data->>'id','')::uuid; exception when others then target_uuid := null; end;
+  begin landlord_uuid := nullif(row_data->>'landlord_id','')::uuid; exception when others then landlord_uuid := null; end;
+
+  if landlord_uuid is null and tg_table_name = 'profiles' and row_data->>'role' = 'landlord' then
+    landlord_uuid := target_uuid;
+  end if;
+
+  begin country_uuid := nullif(row_data->>'country_id','')::uuid; exception when others then country_uuid := null; end;
+
+  if country_uuid is null and landlord_uuid is not null then
+    select country_id into country_uuid from public.profiles where id = landlord_uuid;
+  end if;
+
+  insert into public.audit_logs (
+    actor_profile_id, actor_role, action, target_table, target_id, landlord_id, country_id, details
+  ) values (
+    actor_row.id,
+    actor_row.role::text,
+    action_name,
+    tg_table_name,
+    target_uuid,
+    landlord_uuid,
+    country_uuid,
+    jsonb_build_object('changed_fields', coalesce((
+      select jsonb_agg(field order by field)
+      from jsonb_object_keys(coalesce(old_data, '{}'::jsonb) || coalesce(new_data, '{}'::jsonb)) as keys(field)
+      where old_data -> field is distinct from new_data -> field
+    ), '[]'::jsonb))
+  );
+
+  if tg_op = 'DELETE' then
+    return old;
+  end if;
+  return new;
+end;
+$$;
+
+-- The pre-login invite preview only needs a display name.
+create or replace function public.validate_invite_token(p_token text)
+returns table (
+  id uuid,
+  token text,
+  email text,
+  role public.user_role,
+  landlord_id uuid,
+  metadata jsonb,
+  used boolean,
+  expires_at timestamptz,
+  created_at timestamptz
+)
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  return query
+  select it.id, it.token, it.email, it.role, it.landlord_id,
+         jsonb_strip_nulls(jsonb_build_object('full_name', coalesce(it.metadata ->> 'full_name', it.metadata ->> 'fullName'))),
+         it.used, it.expires_at, it.created_at
+  from public.invite_tokens it
+  where it.token = p_token
+    and it.used = false
+    and it.expires_at > now();
+
+  if not found then
+    if not exists (select 1 from public.invite_tokens it where it.token = p_token) then
+      raise exception 'Invite token not found.';
+    elsif exists (select 1 from public.invite_tokens it where it.token = p_token and it.used = true) then
+      raise exception 'Invite token has already been used.';
+    else
+      raise exception 'Invite token has expired.';
+    end if;
+  end if;
+end;
+$$;
+
+-- Browser-reported views and exports are distinct from mutations recorded by database triggers.
+create or replace function public.record_audit_event(
+  p_action text, p_target_table text, p_target_id uuid default null,
+  p_landlord_id uuid default null, p_country_id uuid default null, p_details jsonb default '{}'::jsonb
+) returns void language plpgsql security definer set search_path = '' as $$
+declare
+  actor public.profiles%rowtype;
+  event_source text := p_details ->> 'source';
+begin
+  select * into actor from public.profiles where id = auth.uid() and archived_at is null;
+  if not found or p_action is null or p_action not in ('export','view_financial_record')
+     or p_target_table is null or p_target_table not in ('payments','platform_payments','partner_payments','payment_submissions') then
+    raise exception 'This audit event is unavailable.' using errcode = '42501';
+  end if;
+  if event_source is null or event_source not in
+      ('dashboard_recent_payments','finance_csv','payment_receipt_pdf','platform_receipt_pdf','payment_proof') then
+    event_source := null;
+  end if;
+  insert into public.audit_logs(actor_profile_id, actor_role, action, target_table, target_id, landlord_id, country_id, details)
+  values (actor.id, actor.role::text, p_action, p_target_table, p_target_id, p_landlord_id, p_country_id,
+          jsonb_strip_nulls(jsonb_build_object('reported_by','client','source',event_source)));
+end;
+$$;
+revoke execute on function public.record_audit_event(text,text,uuid,uuid,uuid,jsonb) from public, anon;
+grant execute on function public.record_audit_event(text,text,uuid,uuid,uuid,jsonb) to authenticated;
+
+revoke execute on function public.profile_insert_allowed(text,public.user_role,uuid),
+  public.staff_permission_insert_allowed(uuid,boolean,uuid[],boolean,boolean,boolean,boolean,boolean),
+  public.management_staff_permission_insert_allowed(uuid,uuid,boolean,uuid[],boolean,boolean,boolean,boolean,boolean)
+  from public, anon, authenticated;
+
+-- 20261208163001_account_requests_and_account_lifecycle.sql
+begin;
+
+create schema if not exists mushavo_private;
+revoke all on schema mushavo_private from public, anon;
+-- Existing row policies call narrowly granted helper functions.
+grant usage on schema mushavo_private to authenticated;
+
+create or replace function public.is_super_admin()
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.profiles p where p.id = auth.uid()
+    and p.role = 'super_admin' and p.archived_at is null and p.access_suspended_at is null
+    and p.staff_subscription_status <> 'suspended')
+$$;
+
+create or replace function mushavo_private.require_active_super_admin()
+returns void language plpgsql volatile security definer set search_path = '' as $$
+begin
+  perform 1 from public.profiles p where p.id=auth.uid() and p.role='super_admin'
+    and p.archived_at is null and p.access_suspended_at is null and p.staff_subscription_status<>'suspended'
+    for share;
+  if not found then
+    raise insufficient_privilege using message = 'An active super administrator is required.';
+  end if;
+end;
+$$;
+revoke all on function mushavo_private.require_active_super_admin() from public, anon, authenticated;
+
+-- A private request enters the existing admin enquiry inbox. A submitted email
+-- identifies a contact address only. Intake never changes an account or a plan.
+create or replace function public.submit_account_request(
+  p_kind text, p_email text, p_name text default '', p_country text default '', p_message text default ''
+) returns void language plpgsql security definer set search_path = '' as $$
+declare
+  k text := lower(btrim(coalesce(p_kind, '')));
+  email_address text := lower(btrim(coalesce(p_email, '')));
+  contact_name text := coalesce(nullif(btrim(p_name), ''), 'Not provided');
+  contact_country text := coalesce(nullif(btrim(p_country), ''), 'Not provided');
+  details text := coalesce(nullif(btrim(p_message), ''), 'Review requested.');
+begin
+  if k not in ('privacy','deletion','cancellation') or length(email_address) > 254
+    or email_address !~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$'
+    or length(contact_name) > 200 or length(contact_country) > 150 or length(details) > 4000 then
+    raise invalid_parameter_value using message = 'Check the request type, email and message.';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended(k || '|' || email_address, 0));
+  if exists (select 1 from public.enquiries e where e.source='account_request' and e.enquiry_type=k
+    and e.email=email_address and e.full_name=contact_name and e.country_name=contact_country
+    and e.message=details and e.created_at >= now() - interval '5 minutes') then return; end if;
+  insert into public.enquiries(enquiry_type, email, full_name, country_name, message, source)
+    values(k, email_address, contact_name, contact_country, details, 'account_request');
+end;
+$$;
+revoke all on function public.submit_account_request(text,text,text,text,text) from public, anon, authenticated;
+grant execute on function public.submit_account_request(text,text,text,text,text) to anon, authenticated;
+
+drop policy if exists "enquiries public insert" on public.enquiries;
+create policy "enquiries public insert" on public.enquiries for insert to anon, authenticated with check (
+  source = 'website' and lower(trim(enquiry_type)) not in ('privacy', 'deletion', 'cancellation')
+  and length(trim(full_name)) > 0 and length(trim(email)) > 0
+  and length(trim(country_name)) > 0 and length(trim(message)) > 0
+  and status = 'new' and handled_by is null and handled_at is null
+);
+drop policy if exists mushavo_private_request_read on public.enquiries;
+create policy mushavo_private_request_read on public.enquiries as restrictive for select to authenticated
+  using (source <> 'account_request' or public.is_super_admin());
+drop policy if exists mushavo_private_request_update on public.enquiries;
+create policy mushavo_private_request_update on public.enquiries as restrictive for update to authenticated
+  using (source <> 'account_request' or public.is_super_admin()) with check (source <> 'account_request' or public.is_super_admin());
+drop policy if exists mushavo_private_request_delete on public.enquiries;
+create policy mushavo_private_request_delete on public.enquiries as restrictive for delete to authenticated
+  using (source <> 'account_request' or public.is_super_admin());
+
+-- Only the lifecycle RPCs can remove these rows. They protect related accounts
+-- and retained records, including FKs inherited from older installations.
+revoke delete on public.profiles, public.tenants, public.management_companies from public, anon, authenticated;
+
+-- Country-assigned staff may maintain the allowed account details in scope.
+-- Changing archive status for an independent profile is a platform decision.
+create or replace function mushavo_private.guard_profile_archive_role()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  if current_user in ('anon','authenticated') and
+     (new.archived_at,new.archived_by) is distinct from (old.archived_at,old.archived_by)
+     and not public.is_super_admin() then
+    raise insufficient_privilege using message = 'Platform archive permission is required.';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function mushavo_private.guard_profile_archive_role() from public, anon, authenticated;
+drop trigger if exists mushavo_guard_profile_archive_role on public.profiles;
+create trigger mushavo_guard_profile_archive_role before update of archived_at, archived_by on public.profiles
+for each row execute function mushavo_private.guard_profile_archive_role();
+-- Included inside the account lifecycle migration after require_active_super_admin().
+-- Landlord archive is reversible without rewriting tenancy, plan or suspension history.
+
+create or replace function mushavo_private.lock_landlord_target(p_profile_id uuid, p_invite_id uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  invitation public.invite_tokens;
+  linked_landlord uuid;
+begin
+  perform mushavo_private.require_active_super_admin();
+  if p_profile_id is null and p_invite_id is null then
+    raise exception 'Select a landlord or an invitation.' using errcode='22023';
+  end if;
+  if p_profile_id is not null then
+    perform 1 from auth.users where id=p_profile_id for update;
+    perform 1 from public.profiles where id=p_profile_id and role='landlord' for update;
+    if not found then raise exception 'Landlord account not found.' using errcode='22023'; end if;
+    perform 1 from public.landlord_subscriptions where landlord_id=p_profile_id for update;
+  end if;
+  if p_invite_id is null then return; end if;
+  select * into invitation from public.invite_tokens where id=p_invite_id and role='landlord' for update;
+  if not found then raise exception 'Landlord invitation not found.' using errcode='22023'; end if;
+  select landlord_id into linked_landlord from public.landlord_subscriptions where invite_token_id=p_invite_id for update;
+  if invitation.used and invitation.accepted_by is null and linked_landlord is null and exists(
+      select 1 from public.profiles p where p.role='landlord' and lower(p.email)=lower(invitation.email)) then
+    raise exception 'Review the original account link for this historical invitation.' using errcode='22023';
+  end if;
+  if (invitation.accepted_by is not null and invitation.accepted_by is distinct from p_profile_id)
+     or (linked_landlord is not null and linked_landlord is distinct from p_profile_id)
+     or (p_profile_id is not null and linked_landlord is distinct from p_profile_id
+                               and invitation.accepted_by is distinct from p_profile_id) then
+    raise exception 'Select the account belonging to this invitation.' using errcode='22023';
+  end if;
+end;
+$$;
+revoke all on function mushavo_private.lock_landlord_target(uuid,uuid) from public,anon,authenticated;
+
+-- Retained business tables can refer to the same person as tenant, payer, signer,
+-- reviewer, uploader or property owner. Check every ordinary single-column FK into
+-- the target, including SET NULL links that would silently detach evidence.
+create or replace function mushavo_private.has_lifecycle_records(p_parent regclass, p_id uuid)
+returns boolean language plpgsql security definer set search_path = '' as $$
+declare
+  link record;
+  present boolean;
+begin
+  if p_parent not in ('public.profiles'::regclass,'public.tenants'::regclass) or p_id is null then
+    raise exception 'A valid lifecycle target is required.' using errcode='22023';
+  end if;
+  for link in
+    select distinct child.relname, col.attname
+    from pg_catalog.pg_constraint fk
+    join pg_catalog.pg_class child on child.oid=fk.conrelid
+    join pg_catalog.pg_namespace ns on ns.oid=child.relnamespace
+    join pg_catalog.pg_attribute col on col.attrelid=child.oid and col.attnum=fk.conkey[1]
+    where fk.contype='f' and fk.confrelid=p_parent and cardinality(fk.conkey)=1 and ns.nspname='public'
+      and child.relname in ('properties','units','tenants','leases','payments','payment_submissions',
+        'lease_charges','payment_allocations','lease_ledger_entries','finance_audit_events','platform_payments',
+        'partner_payments','partner_reconciliations','tenant_applications','tenant_documents','lease_lifecycle_items',
+        'deposit_settlements','tenant_reference_requests','property_inspections','inspection_files','maintenance_requests',
+        'maintenance_quotes','maintenance_activity','unit_listings','listing_leads','viewing_requests','lead_followups','lead_activity')
+  loop
+    execute format('select exists(select 1 from public.%I where %I=$1)',link.relname,link.attname) into present using p_id;
+    if present then return true; end if;
+  end loop;
+  return false;
+end;
+$$;
+revoke all on function mushavo_private.has_lifecycle_records(regclass,uuid) from public,anon,authenticated;
+
+create or replace function mushavo_private.has_lifecycle_files(p_record_id uuid,p_account_id uuid)
+returns boolean language plpgsql security definer set search_path = '' as $$
+begin
+  -- Unattached upload keys need not have a database FK. Avoid a check/delete race
+  -- with Storage metadata writes, and let the administrator retry if Storage is busy.
+  lock table storage.objects in share mode nowait;
+  return exists(
+    select 1 from storage.objects o
+    where (p_account_id is not null and (to_jsonb(o)->>'owner_id'=p_account_id::text or to_jsonb(o)->>'owner'=p_account_id::text))
+       or (o.bucket_id in ('inspection-files','lease-documents','tenant-documents','listing-photos','maintenance-photos','payment-proofs')
+          and (split_part(o.name,'/',1) in (p_record_id::text,p_account_id::text)
+            or split_part(o.name,'/',2)=p_record_id::text))
+  );
+exception when lock_not_available then
+  raise exception 'File records are being updated. Retry the review.' using errcode='55P03';
+end;
+$$;
+revoke all on function mushavo_private.has_lifecycle_files(uuid,uuid) from public,anon,authenticated;
+
+create or replace function public.delete_landlord_account(p_profile_id uuid,p_invite_id uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  perform mushavo_private.lock_landlord_target(p_profile_id,p_invite_id);
+  update public.profiles set archived_at=now(), archived_by=auth.uid()
+    where id=p_profile_id and archived_at is null;
+  -- Keep the original invitation/subscription link as evidence. A restored account
+  -- can issue a new invitation. Old registration credentials must remain retired.
+  update public.invite_tokens set used=true, expires_at=least(expires_at,now())
+    where used=false and (id=p_invite_id or (p_profile_id is not null and (
+      (role='landlord' and accepted_by=p_profile_id)
+      or (landlord_id=p_profile_id and (role='tenant' or
+          (role='staff' and coalesce(metadata->>'staff_type','landlord')='landlord'))))));
+end;
+$$;
+
+create or replace function public.unarchive_landlord_account(p_profile_id uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  perform mushavo_private.lock_landlord_target(p_profile_id,null);
+  update public.profiles set archived_at=null,archived_by=null
+    where id=p_profile_id and archived_at is not null;
+end;
+$$;
+
+create or replace function public.permanently_delete_landlord_account(p_profile_id uuid,p_invite_id uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  perform mushavo_private.lock_landlord_target(p_profile_id,p_invite_id);
+  if p_profile_id is not null then
+    if mushavo_private.has_lifecycle_records('public.profiles'::regclass,p_profile_id)
+       or exists(select 1 from public.landlord_subscriptions where landlord_id=p_profile_id and subscription_plan<>'free')
+       or exists(select 1 from public.landlord_subscription_admin_notes where landlord_id=p_profile_id and nullif(btrim(notes),'') is not null)
+       or mushavo_private.has_lifecycle_files(p_profile_id,p_profile_id) then
+      raise exception 'Retained rental, financial, document or file records need review. Use archive to pause this account.' using errcode='23503';
+    end if;
+    if exists(select 1 from public.invite_tokens where landlord_id=p_profile_id and
+        (role not in ('tenant','staff','management_staff') or
+         (role='management_staff' and nullif(metadata->>'management_company_id','') is null))) then
+      raise exception 'Review linked invitations before removing this account.' using errcode='23503';
+    end if;
+    -- Old schemas cascade profiles.landlord_id when the landlord profile disappears.
+    -- Release the pointer on EVERY other profile, leaving Auth, role, portfolio and
+    -- suspension metadata intact, including independent tenants, IPMs and PMC staff.
+    update public.profiles set landlord_id=null where landlord_id=p_profile_id and id<>p_profile_id;
+    update public.invite_tokens set landlord_id=null where landlord_id=p_profile_id and
+      ((role='staff' and metadata->>'staff_type'='freelancer') or role='management_staff');
+    delete from auth.users where id=p_profile_id;
+  end if;
+  if p_invite_id is not null then
+    delete from public.landlord_subscriptions where invite_token_id=p_invite_id and landlord_id is null;
+    delete from public.invite_tokens where id=p_invite_id and role='landlord';
+  end if;
+end;
+$$;
+
+create or replace function public.permanently_delete_tenant_account(p_tenant_id uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  tenant public.tenants;
+begin
+  perform mushavo_private.require_active_super_admin();
+  select * into tenant from public.tenants where id=p_tenant_id for update;
+  if not found then raise exception 'Tenant record not found.' using errcode='22023'; end if;
+  if tenant.landlord_id is null and tenant.profile_id is not null then
+    raise exception 'This is an independent tenant account. Use the verified account request process.' using errcode='23503';
+  end if;
+  if mushavo_private.has_lifecycle_records('public.tenants'::regclass,p_tenant_id)
+     or mushavo_private.has_lifecycle_files(p_tenant_id,tenant.profile_id) then
+    raise exception 'Retained tenancy, financial, document or file records need review.' using errcode='23503';
+  end if;
+  -- Match the relationship itself. An email address or a shared account alone
+  -- cannot identify which landlord's invitation to retire.
+  update public.invite_tokens set used=true,expires_at=least(expires_at,now())
+    where role='tenant' and landlord_id=tenant.landlord_id and used=false
+      and (accepted_by is null or accepted_by=tenant.profile_id)
+      and (metadata->>'tenant_id'=p_tenant_id::text or
+        (nullif(metadata->>'tenant_id','') is null and token=tenant.invite_token));
+  delete from public.tenants where id=p_tenant_id;
+end;
+$$;
+revoke all on function public.delete_landlord_account(uuid,uuid), public.unarchive_landlord_account(uuid),
+  public.permanently_delete_landlord_account(uuid,uuid), public.permanently_delete_tenant_account(uuid)
+  from public,anon,authenticated;
+grant execute on function public.delete_landlord_account(uuid,uuid), public.unarchive_landlord_account(uuid),
+  public.permanently_delete_landlord_account(uuid,uuid), public.permanently_delete_tenant_account(uuid)
+  to authenticated;
+
+-- A public listing may reappear after restore only when the original plan and
+-- publication controls still allow it. This does not modify anyone's lease.
+create or replace function mushavo_private.listing_landlord_available(p_landlord_id uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists(
+    select 1 from public.profiles p join public.landlord_subscriptions s on s.landlord_id=p.id
+    where p.id=p_landlord_id and p.role='landlord' and p.archived_at is null and p.access_suspended_at is null
+      and p.staff_subscription_status<>'suspended' and s.access_suspended_at is null and s.status in ('trial','active')
+      and ((s.subscription_plan='free' and s.status='active') or
+        (s.expires_at at time zone 'UTC')::date >= (now() at time zone 'UTC')::date)
+  )
+$$;
+revoke all on function mushavo_private.listing_landlord_available(uuid) from public,anon,authenticated;
+
+create or replace function public.submit_listing_lead(
+  p_listing_id uuid,
+  p_name text,
+  p_email text,
+  p_phone text,
+  p_message text default null,
+  p_preferred_viewing timestamptz default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  listing_record public.unit_listings%rowtype;
+  new_lead_id uuid;
+  lead_status text;
+  notify_message text;
+begin
+  if nullif(trim(p_name), '') is null or nullif(trim(p_email), '') is null or nullif(trim(p_phone), '') is null then
+    raise exception 'Please enter your name, email, and phone number.';
+  end if;
+
+  select l.* into listing_record
+  from public.unit_listings l
+  join public.units u on u.id=l.unit_id and u.archived_at is null
+  join public.properties p on p.id=u.property_id and p.id=l.property_id and p.landlord_id=l.landlord_id and p.archived_at is null
+  join public.profiles owner on owner.id=l.landlord_id
+  join public.landlord_subscriptions s on s.landlord_id=owner.id
+  where l.id=p_listing_id and l.status='published' and l.archived_at is null
+    and (u.status='vacant' or l.availability_status='available_soon')
+  for share of owner,s,l,p,u;
+
+  if listing_record.id is null or not mushavo_private.listing_landlord_available(listing_record.landlord_id) then
+    raise exception 'This listing is no longer available.';
+  end if;
+
+  lead_status := case when p_preferred_viewing is null then 'new' else 'viewing_requested' end;
+
+  insert into public.listing_leads (
+    listing_id, unit_id, property_id, landlord_id, country_id,
+    manager_profile_id, management_company_id,
+    lead_name, lead_email, lead_phone, message, status
+  )
+  values (
+    listing_record.id, listing_record.unit_id, listing_record.property_id, listing_record.landlord_id, listing_record.country_id,
+    listing_record.manager_profile_id, listing_record.management_company_id,
+    trim(p_name), lower(trim(p_email)), trim(p_phone), nullif(trim(coalesce(p_message, '')), ''), lead_status
+  )
+  returning id into new_lead_id;
+
+  if p_preferred_viewing is not null then
+    insert into public.viewing_requests (
+      lead_id, listing_id, unit_id, property_id, landlord_id, country_id, requested_for, status
+    )
+    values (
+      new_lead_id, listing_record.id, listing_record.unit_id, listing_record.property_id, listing_record.landlord_id, listing_record.country_id, p_preferred_viewing, 'requested'
+    );
+  end if;
+
+  insert into public.lead_activity (lead_id, activity_type, details)
+  values (new_lead_id, 'created', case when p_preferred_viewing is null then 'Public enquiry submitted.' else 'Public viewing request submitted.' end);
+
+  notify_message := case when p_preferred_viewing is null
+    then 'A new listing enquiry is available in the property inbox.'
+    else 'A new viewing request is available in the property inbox.'
+  end;
+
+  -- The saved manager may be a former publisher. Current partners read the
+  -- property inbox under their present assignment. Only notify the owner here.
+  insert into public.notifications (profile_id, landlord_id, type, message, related_id)
+  values (listing_record.landlord_id, listing_record.landlord_id, case when p_preferred_viewing is null then 'listing_lead_created'::public.notification_type else 'viewing_requested'::public.notification_type end, notify_message, new_lead_id);
+
+  return new_lead_id;
+end;
+$$;
+-- The operator can archive a management company and its leader atomically.
+create or replace function mushavo_private.set_company_archived(p_company_id uuid, p_archive boolean)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  company public.management_companies;
+  stamp timestamptz;
+begin
+  perform mushavo_private.require_active_super_admin();
+  select mc.* into strict company from public.management_companies mc where mc.id=p_company_id for update;
+  perform 1 from public.profiles where id=company.leader_profile_id and role='management_leader' for update;
+  if not found then raise exception 'Review the leader account before changing this company.'; end if;
+  if p_archive then
+    if company.archived_at is not null then return; end if;
+    stamp := clock_timestamp();
+    update public.management_companies set archived_at=stamp, archived_by=auth.uid() where id=company.id;
+    update public.profiles set archived_at=stamp, archived_by=auth.uid()
+      where id=company.leader_profile_id and archived_at is null;
+  elsif company.archived_at is not null then
+    -- Only reverse the leader change made by this same archive operation.
+    update public.profiles set archived_at=null, archived_by=null where id=company.leader_profile_id
+      and archived_at=company.archived_at and archived_by is not distinct from company.archived_by;
+    update public.management_companies set archived_at=null, archived_by=null where id=company.id;
+  end if;
+end;
+$$;
+revoke all on function mushavo_private.set_company_archived(uuid,boolean) from public, anon, authenticated;
+
+create or replace function public.archive_management_company(p_management_company_id uuid)
+returns void language sql security definer set search_path = '' as $$
+  select mushavo_private.set_company_archived(p_management_company_id, true)
+$$;
+create or replace function public.unarchive_management_company(p_management_company_id uuid)
+returns void language sql security definer set search_path = '' as $$
+  select mushavo_private.set_company_archived(p_management_company_id, false)
+$$;
+
+create or replace function mushavo_private.guard_company_archive()
+returns trigger language plpgsql set search_path = '' as $$
+begin
+  if current_user in ('anon','authenticated') and
+    (new.archived_at,new.archived_by) is distinct from (old.archived_at,old.archived_by) then
+    raise insufficient_privilege using message = 'Use the company archive action.';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function mushavo_private.guard_company_archive() from public, anon, authenticated;
+drop trigger if exists mushavo_guard_company_archive on public.management_companies;
+create trigger mushavo_guard_company_archive before update of archived_at, archived_by on public.management_companies
+for each row execute function mushavo_private.guard_company_archive();
+
+create or replace function public.unarchive_staff_account(p_profile_id uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  perform mushavo_private.require_active_super_admin();
+  update public.profiles set archived_at=null, archived_by=null where id=p_profile_id and role='staff';
+  if not found then raise exception 'Staff account not found.'; end if;
+end;
+$$;
+
+create or replace function public.permanently_delete_staff_account(p_profile_id uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+begin
+  perform mushavo_private.require_active_super_admin();
+  perform 1 from public.profiles p where p.id=p_profile_id and p.role='staff' for update;
+  if not found then raise exception 'Staff account not found.'; end if;
+  if mushavo_private.has_lifecycle_records('public.profiles'::regclass,p_profile_id)
+    or mushavo_private.has_lifecycle_files(p_profile_id,p_profile_id) then
+    raise exception 'Financial or file records require a retention review.';
+  end if;
+  if exists (select from public.profiles where landlord_id=p_profile_id)
+    or exists (select from public.tenants where profile_id=p_profile_id) then
+    raise exception 'Review linked accounts before removing this login.';
+  end if;
+  delete from auth.users where id=p_profile_id;
+end;
+$$;
+
+create or replace function public.permanently_delete_management_company(p_management_company_id uuid, p_invite_id uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  company public.management_companies;
+  invite public.invite_tokens;
+begin
+  perform mushavo_private.require_active_super_admin();
+  if p_management_company_id is null and p_invite_id is null then raise exception 'Choose a company or invitation.'; end if;
+  if p_management_company_id is not null then
+    select * into strict company from public.management_companies where id=p_management_company_id for update;
+    perform 1 from public.profiles where id=company.leader_profile_id and role='management_leader' for update;
+    if not found then raise exception 'Review the company login before deleting this record.'; end if;
+  end if;
+  if p_invite_id is not null then
+    select * into strict invite from public.invite_tokens where id=p_invite_id and role='management_leader' for update;
+    if company.id is null and (invite.used or invite.accepted_by is not null) then
+      raise exception 'An accepted invitation requires its matching company.';
+    end if;
+    if company.id is not null and (invite.accepted_by is not null and invite.accepted_by <> company.leader_profile_id
+      or invite.accepted_by is null and lower(btrim(invite.email)) is distinct from
+        (select lower(btrim(p.email)) from public.profiles p where p.id=company.leader_profile_id)) then
+      raise exception 'This invitation belongs to another account.';
+    end if;
+  end if;
+  if company.id is not null then
+    if exists (select from public.platform_payments where management_company_id=company.id)
+      or exists (select from public.partner_payments where management_company_id=company.id)
+      or exists (select from public.partner_reconciliations where management_company_id=company.id)
+      or exists (select from public.unit_listings where management_company_id=company.id)
+      or exists (select from public.listing_leads where management_company_id=company.id)
+      or mushavo_private.has_lifecycle_records('public.profiles'::regclass,company.leader_profile_id)
+      or mushavo_private.has_lifecycle_files(company.id,company.leader_profile_id) then
+      raise exception 'Company history or files require a retention review.';
+    end if;
+    if exists (select from public.profiles where landlord_id=company.leader_profile_id)
+       or exists (select from public.tenants where profile_id=company.leader_profile_id) then
+      raise exception 'Review linked accounts before removing the company login.';
+    end if;
+    -- Removing membership with the company leaves every staff login intact.
+    delete from public.management_companies where id=company.id;
+    delete from auth.users where id=company.leader_profile_id;
+  end if;
+  if p_invite_id is not null then delete from public.invite_tokens where id=p_invite_id; end if;
+end;
+$$;
+
+create or replace function public.permanently_delete_management_staff_account(p_profile_id uuid)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  company_id uuid;
+begin
+  select mc.id into company_id from public.management_companies mc join public.profiles p on p.id=mc.leader_profile_id
+    where p.id=auth.uid() and p.role='management_leader' and p.archived_at is null and p.access_suspended_at is null
+    and p.staff_subscription_status <> 'suspended' and mc.archived_at is null and mc.access_suspended_at is null
+    and mc.subscription_status <> 'suspended' and (mc.subscription_expires_at is null or
+    mc.subscription_expires_at >= (now() at time zone 'UTC')::date) for update of mc;
+  if company_id is null then raise insufficient_privilege using message='Company access is required.'; end if;
+  delete from public.management_staff_permissions msp
+  where msp.management_company_id=company_id and msp.staff_profile_id=p_profile_id and
+    exists (select from public.profiles p where p.id=p_profile_id and p.role='management_staff');
+  if not found then raise exception 'Staff membership not found.'; end if;
+end;
+$$;
+revoke all on function public.archive_management_company(uuid), public.unarchive_management_company(uuid),
+  public.unarchive_staff_account(uuid), public.permanently_delete_staff_account(uuid),
+  public.permanently_delete_management_company(uuid,uuid), public.permanently_delete_management_staff_account(uuid)
+  from public, anon, authenticated;
+grant execute on function public.archive_management_company(uuid), public.unarchive_management_company(uuid),
+  public.unarchive_staff_account(uuid), public.permanently_delete_staff_account(uuid),
+  public.permanently_delete_management_company(uuid,uuid), public.permanently_delete_management_staff_account(uuid)
+  to authenticated;
+notify pgrst, 'reload schema';
+commit;
+
+-- 20261208163017_portfolio_scope.sql
+-- Resolve the real property's owner before accepting a delegated property grant.
+create schema if not exists mushavo_private;
+
+create or replace function public.staff_can_access_property(p_property_id uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.properties p
+    join public.staff_permissions sp on sp.landlord_id = p.landlord_id
+    join public.profiles actor on actor.id = sp.staff_profile_id
+    where p.id = p_property_id and actor.id = auth.uid() and actor.role = 'staff'
+      and actor.archived_at is null and actor.access_suspended_at is null
+      and actor.landlord_id = p.landlord_id and sp.status = 'approved'
+      and (sp.all_properties or p.id = any(sp.property_ids))
+  )
+$$;
+
+create or replace function public.management_can_access_property(p_property_id uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.properties p
+    join public.management_landlord_permissions mlp on mlp.landlord_id = p.landlord_id
+    join public.management_companies mc on mc.id = mlp.management_company_id
+    join public.profiles actor on actor.id = auth.uid()
+    where p.id = p_property_id and mc.archived_at is null and mlp.status = 'approved'
+      and actor.archived_at is null and actor.access_suspended_at is null
+      and (mlp.all_properties or p.id = any(mlp.property_ids))
+      and ((actor.role = 'management_leader' and mc.leader_profile_id = actor.id)
+        or (actor.role = 'management_staff' and actor.landlord_id = p.landlord_id and exists (
+          select 1 from public.management_staff_permissions msp
+          where msp.management_company_id = mc.id and msp.staff_profile_id = actor.id
+            and msp.status = 'approved' and (msp.all_properties or p.id = any(msp.property_ids))
+        )))
+  )
+$$;
+
+-- An unassigned tenant belongs to a whole-portfolio assignment. For a limited
+-- assignment, the tenant must have a lease at one of the permitted properties.
+create or replace function public.staff_can_access_tenant(p_tenant_id uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.tenants t
+    join public.staff_permissions sp on sp.landlord_id = t.landlord_id
+    join public.profiles actor on actor.id = sp.staff_profile_id
+    where t.id = p_tenant_id and actor.id = auth.uid() and actor.role = 'staff'
+      and actor.landlord_id = t.landlord_id and sp.status = 'approved'
+      and actor.archived_at is null and actor.access_suspended_at is null
+      and (sp.all_properties or exists (
+        select 1 from public.leases l where l.tenant_id = t.id and l.landlord_id = t.landlord_id
+          and public.staff_can_access_unit(l.unit_id)))
+  )
+$$;
+
+create or replace function public.management_can_access_tenant(p_tenant_id uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from public.tenants t
+    join public.management_landlord_permissions mlp on mlp.landlord_id = t.landlord_id and mlp.status = 'approved'
+    join public.management_companies mc on mc.id = mlp.management_company_id and mc.archived_at is null
+    join public.profiles actor on actor.id = auth.uid() and actor.archived_at is null and actor.access_suspended_at is null
+    where t.id = p_tenant_id and (
+      (mlp.all_properties and ((actor.role = 'management_leader' and mc.leader_profile_id = actor.id)
+        or (actor.role = 'management_staff' and actor.landlord_id = t.landlord_id and exists (
+          select 1 from public.management_staff_permissions msp where msp.management_company_id = mc.id
+            and msp.staff_profile_id = actor.id and msp.status = 'approved' and msp.all_properties))))
+      or exists (select 1 from public.leases l where l.tenant_id = t.id and l.landlord_id = t.landlord_id
+                 and public.management_can_access_unit(l.unit_id)))
+  )
+$$;
+
+-- Private owner lookups avoid RLS recursion when two related tables have policies
+-- referring to one another. They are never exposed as public RPCs.
+create or replace function mushavo_private.property_owner(p_property uuid) returns uuid
+language sql stable security definer set search_path = '' as $$
+  select p.landlord_id from public.properties p where p.id = p_property
+$$;
+create or replace function mushavo_private.unit_owner(p_unit uuid) returns uuid
+language sql stable security definer set search_path = '' as $$
+  select p.landlord_id from public.units u join public.properties p on p.id = u.property_id where u.id = p_unit
+$$;
+create or replace function mushavo_private.lease_owner(p_lease uuid) returns uuid
+language sql stable security definer set search_path = '' as $$
+  select l.landlord_id from public.leases l where l.id = p_lease
+    and l.landlord_id = mushavo_private.unit_owner(l.unit_id)
+$$;
+revoke all on function mushavo_private.property_owner(uuid), mushavo_private.unit_owner(uuid), mushavo_private.lease_owner(uuid) from public, anon;
+grant usage on schema mushavo_private to authenticated;
+grant execute on function mushavo_private.property_owner(uuid), mushavo_private.unit_owner(uuid), mushavo_private.lease_owner(uuid) to authenticated;
+
+create or replace function mushavo_private.guard_tenant_relationship()
+returns trigger language plpgsql security invoker set search_path = '' as $$
+begin
+  if current_user not in ('anon','authenticated') then return new; end if;
+  if tg_op = 'INSERT' then
+    if new.profile_id is null and not new.invite_accepted then return new; end if;
+  elsif new.profile_id is not distinct from old.profile_id
+        and new.invite_accepted is not distinct from old.invite_accepted
+        and new.landlord_id is not distinct from old.landlord_id then
+    return new;
+  end if;
+  raise exception 'Tenant relationships must be changed through the invitation or account workflow.' using errcode = '42501';
+end;
+$$;
+revoke all on function mushavo_private.guard_tenant_relationship() from public, anon, authenticated;
+drop trigger if exists tenants_guard_api_relationship on public.tenants;
+create trigger tenants_guard_api_relationship before insert or update of profile_id, invite_accepted, landlord_id
+on public.tenants for each row execute function mushavo_private.guard_tenant_relationship();
+
+create or replace function mushavo_private.guard_lease_relationship()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_op = 'UPDATE' and (old.unit_id, old.landlord_id, old.tenant_id) is not distinct from
+                           (new.unit_id, new.landlord_id, new.tenant_id) then return new; end if;
+  if new.landlord_id is distinct from mushavo_private.unit_owner(new.unit_id) or not exists (
+    select 1 from public.tenants t where t.id = new.tenant_id and t.landlord_id = new.landlord_id
+      and t.profile_id is not null and t.invite_accepted and t.archived_at is null
+  ) then
+    raise exception 'Choose a unit you manage and a tenant who accepted this landlord relationship.' using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function mushavo_private.guard_lease_relationship() from public, anon, authenticated;
+drop trigger if exists leases_guard_relationship on public.leases;
+create trigger leases_guard_relationship before insert or update of tenant_id, landlord_id, unit_id
+on public.leases for each row execute function mushavo_private.guard_lease_relationship();
+
+-- Check one landlord contract and its parent permission flags together.
+create or replace function public.management_permission_flag(flag_name text, p_landlord_id uuid)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  allowed boolean;
+  profile_role public.user_role;
+begin
+  profile_role := public.current_profile_role();
+
+  select bool_or((
+    case flag_name
+    when 'can_view_properties' then mlp.can_view_properties
+    when 'can_add_properties' then mlp.can_add_properties
+    when 'can_edit_properties' then mlp.can_edit_properties
+    when 'can_archive_properties' then mlp.can_archive_properties
+    when 'can_view_units' then mlp.can_view_units
+    when 'can_add_units' then mlp.can_add_units
+    when 'can_edit_units' then mlp.can_edit_units
+    when 'can_archive_units' then mlp.can_archive_units
+    when 'can_mark_units_vacant' then mlp.can_mark_units_vacant
+    when 'can_view_tenants' then mlp.can_view_tenants
+    when 'can_add_tenants' then mlp.can_add_tenants
+    when 'can_edit_tenants' then mlp.can_edit_tenants
+    when 'can_archive_tenants' then mlp.can_archive_tenants
+    when 'can_view_leases' then mlp.can_view_leases or mlp.can_manage_leases
+    when 'can_create_leases' then mlp.can_create_leases or mlp.can_manage_leases
+    when 'can_edit_leases' then mlp.can_edit_leases or mlp.can_manage_leases
+    when 'can_terminate_leases' then mlp.can_terminate_leases or mlp.can_manage_leases
+    when 'can_view_lease_documents' then mlp.can_view_lease_documents or mlp.can_manage_leases
+    when 'can_upload_lease_documents' then mlp.can_upload_lease_documents or mlp.can_manage_leases
+    when 'can_log_payments' then mlp.can_log_payments
+    when 'can_reject_payments' then mlp.can_reject_payments
+    when 'can_view_payment_proofs' then mlp.can_view_payment_proofs
+    when 'can_manage_maintenance' then mlp.can_manage_maintenance
+    when 'can_create_maintenance' then mlp.can_create_maintenance
+    when 'can_assign_maintenance' then mlp.can_assign_maintenance
+    when 'can_add_resolution_notes' then mlp.can_add_resolution_notes
+    when 'can_view_payments' then mlp.can_view_payments
+    when 'can_verify_payments' then mlp.can_verify_payments
+    when 'can_manage_staff' then mlp.can_manage_staff
+    when 'can_view_finance' then mlp.can_view_finance
+    when 'can_publish_listings' then mlp.can_publish_listings
+    when 'can_manage_leads' then mlp.can_manage_leads
+    when 'can_schedule_viewings' then mlp.can_schedule_viewings
+    else false
+    end
+  )
+  and (
+    profile_role <> 'management_staff'
+    or case flag_name
+      when 'can_view_properties' then msp.can_view_properties
+      when 'can_add_properties' then msp.can_add_properties
+      when 'can_edit_properties' then msp.can_edit_properties
+      when 'can_archive_properties' then msp.can_archive_properties
+      when 'can_view_units' then msp.can_view_units
+      when 'can_add_units' then msp.can_add_units
+      when 'can_edit_units' then msp.can_edit_units
+      when 'can_archive_units' then msp.can_archive_units
+      when 'can_mark_units_vacant' then msp.can_mark_units_vacant
+      when 'can_view_tenants' then msp.can_view_tenants
+      when 'can_add_tenants' then msp.can_add_tenants
+      when 'can_edit_tenants' then msp.can_edit_tenants
+      when 'can_archive_tenants' then msp.can_archive_tenants
+      when 'can_view_leases' then msp.can_view_leases or msp.can_manage_leases
+      when 'can_create_leases' then msp.can_create_leases or msp.can_manage_leases
+      when 'can_edit_leases' then msp.can_edit_leases or msp.can_manage_leases
+      when 'can_terminate_leases' then msp.can_terminate_leases or msp.can_manage_leases
+      when 'can_view_lease_documents' then msp.can_view_lease_documents or msp.can_manage_leases
+      when 'can_upload_lease_documents' then msp.can_upload_lease_documents or msp.can_manage_leases
+      when 'can_log_payments' then msp.can_log_payments
+      when 'can_reject_payments' then msp.can_reject_payments
+      when 'can_view_payment_proofs' then msp.can_view_payment_proofs
+      when 'can_manage_maintenance' then msp.can_manage_maintenance
+      when 'can_create_maintenance' then msp.can_create_maintenance
+      when 'can_assign_maintenance' then msp.can_assign_maintenance
+      when 'can_add_resolution_notes' then msp.can_add_resolution_notes
+      when 'can_view_payments' then msp.can_view_payments
+      when 'can_verify_payments' then msp.can_verify_payments
+      when 'can_manage_staff' then msp.can_manage_staff
+      when 'can_view_finance' then msp.can_view_finance
+      when 'can_publish_listings' then msp.can_publish_listings
+      when 'can_manage_leads' then msp.can_manage_leads
+      when 'can_schedule_viewings' then msp.can_schedule_viewings
+      else false
+    end
+  ))
+  into allowed
+  from public.management_landlord_permissions mlp
+  left join public.management_staff_permissions msp
+    on msp.management_company_id = mlp.management_company_id
+    and msp.staff_profile_id = auth.uid()
+    and msp.status = 'approved'
+  where mlp.landlord_id = p_landlord_id
+    and mlp.management_company_id = public.current_management_company_id()
+    and mlp.status = 'approved'
+    and (
+      profile_role <> 'management_staff'
+      or mlp.landlord_id = (select p.landlord_id from public.profiles p where p.id = auth.uid())
+    )
+  ;
+
+  if not coalesce(allowed, false) then
+    return false;
+  end if;
+
+  if flag_name in ('can_add_properties', 'can_edit_properties', 'can_archive_properties') then
+    return public.management_permission_flag('can_view_properties', p_landlord_id);
+  end if;
+
+  if flag_name = 'can_view_units' then
+    return public.management_permission_flag('can_view_properties', p_landlord_id);
+  end if;
+
+  if flag_name in ('can_add_units', 'can_edit_units', 'can_archive_units', 'can_mark_units_vacant') then
+    return public.management_permission_flag('can_view_properties', p_landlord_id) and public.management_permission_flag('can_view_units', p_landlord_id);
+  end if;
+
+  if flag_name in ('can_add_tenants', 'can_edit_tenants', 'can_archive_tenants') then
+    return public.management_permission_flag('can_view_tenants', p_landlord_id);
+  end if;
+
+  if flag_name = 'can_view_leases' then
+    return public.management_permission_flag('can_view_units', p_landlord_id);
+  end if;
+
+  if flag_name = 'can_create_leases' then
+    return public.management_permission_flag('can_view_units', p_landlord_id) and public.management_permission_flag('can_view_tenants', p_landlord_id);
+  end if;
+
+  if flag_name in ('can_edit_leases', 'can_terminate_leases', 'can_view_lease_documents', 'can_upload_lease_documents', 'can_manage_leases') then
+    return public.management_permission_flag('can_view_units', p_landlord_id);
+  end if;
+
+  if flag_name in ('can_publish_listings', 'can_manage_leads', 'can_schedule_viewings') then
+    return public.management_permission_flag('can_view_properties', p_landlord_id) and public.management_permission_flag('can_view_units', p_landlord_id);
+  end if;
+
+  return true;
+end;
+$$;
+
+create or replace function public.property_unit_permission_allowed(flag_name text, p_landlord_id uuid)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  profile_role public.user_role;
+begin
+  profile_role := public.current_profile_role();
+
+  if profile_role = 'landlord' then
+    return auth.uid() = p_landlord_id;
+  end if;
+
+  if profile_role = 'staff' then
+    return public.current_landlord_id() = p_landlord_id and public.staff_permission_flag(flag_name);
+  end if;
+
+  if profile_role in ('management_leader', 'management_staff') then
+    return public.management_permission_flag(flag_name, p_landlord_id);
+  end if;
+
+  return false;
+end;
+$$;
+
+revoke all on function public.management_permission_flag(text,uuid), public.property_unit_permission_allowed(text,uuid) from public, anon;
+grant execute on function public.management_permission_flag(text,uuid), public.property_unit_permission_allowed(text,uuid) to authenticated;
+
+create or replace function public.enforce_property_update_permissions()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if public.current_profile_role() = 'landlord' then
+    return new;
+  end if;
+
+  if (
+    old.name is distinct from new.name
+    or old.address is distinct from new.address
+    or old.city is distinct from new.city
+  ) and not public.property_unit_permission_allowed('can_edit_properties', old.landlord_id) then
+    raise exception 'Missing permission: edit properties.';
+  end if;
+
+  if (
+    old.archived_at is distinct from new.archived_at
+    or old.archived_by is distinct from new.archived_by
+  ) and not public.property_unit_permission_allowed('can_archive_properties', old.landlord_id) then
+    raise exception 'Missing permission: archive properties.';
+  end if;
+
+  return new;
+end;
+$$;
+
+create or replace function public.enforce_unit_update_permissions()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if public.current_profile_role() = 'landlord' then
+    return new;
+  end if;
+
+  if (
+    old.unit_number is distinct from new.unit_number
+    or old.bedrooms is distinct from new.bedrooms
+    or old.bathrooms is distinct from new.bathrooms
+    or old.monthly_rent is distinct from new.monthly_rent
+    or old.property_id is distinct from new.property_id
+  ) and not public.property_unit_permission_allowed('can_edit_units', mushavo_private.unit_owner(old.id)) then
+    raise exception 'Missing permission: edit units.';
+  end if;
+
+  if (
+    old.status is distinct from new.status
+    and new.status = 'vacant'
+  ) and not public.property_unit_permission_allowed('can_mark_units_vacant', mushavo_private.unit_owner(old.id)) then
+    raise exception 'Missing permission: mark units vacant.';
+  end if;
+
+  if (
+    old.archived_at is distinct from new.archived_at
+    or old.archived_by is distinct from new.archived_by
+  ) and not public.property_unit_permission_allowed('can_archive_units', mushavo_private.unit_owner(old.id)) then
+    raise exception 'Missing permission: archive units.';
+  end if;
+
+  return new;
+end;
+$$;
+
+create or replace function public.enforce_lease_update_permissions()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if public.current_profile_role() = 'landlord' then
+    return new;
+  end if;
+
+  if (
+    old.unit_id is distinct from new.unit_id
+    or old.tenant_id is distinct from new.tenant_id
+    or old.start_date is distinct from new.start_date
+    or old.end_date is distinct from new.end_date
+    or old.monthly_rent is distinct from new.monthly_rent
+    or old.deposit_amount is distinct from new.deposit_amount
+    or old.deposit_paid is distinct from new.deposit_paid
+  ) and not public.property_unit_permission_allowed('can_edit_leases', old.landlord_id) then
+    raise exception 'Missing permission: edit leases.';
+  end if;
+
+  if old.status is distinct from new.status then
+    if new.status = 'terminated' then
+      if not (
+        public.property_unit_permission_allowed('can_terminate_leases', old.landlord_id)
+        or public.property_unit_permission_allowed('can_mark_units_vacant', old.landlord_id)
+      ) then
+        raise exception 'Missing permission: terminate leases.';
+      end if;
+    elsif not public.property_unit_permission_allowed('can_edit_leases', old.landlord_id) then
+      raise exception 'Missing permission: edit leases.';
+    end if;
+  end if;
+
+  if (
+    old.lease_document_url is distinct from new.lease_document_url
+    or old.lease_document_path is distinct from new.lease_document_path
+    or old.lease_document_name is distinct from new.lease_document_name
+    or old.lease_document_size is distinct from new.lease_document_size
+    or old.lease_document_uploaded_by is distinct from new.lease_document_uploaded_by
+    or old.lease_document_uploaded_at is distinct from new.lease_document_uploaded_at
+  ) and not public.property_unit_permission_allowed('can_upload_lease_documents', old.landlord_id) then
+    raise exception 'Missing permission: upload lease PDFs.';
+  end if;
+
+  return new;
+end;
+$$;
+
+create or replace function public.enforce_tenant_update_permissions()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  profile_role public.user_role;
+begin
+  profile_role := public.current_profile_role();
+
+  if current_setting('request.mushavo_tenant_self_write', true) = 'true' then
+    return new;
+  end if;
+
+  if profile_role in ('super_admin', 'landlord') then
+    return new;
+  end if;
+
+  if (
+    lower(old.email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+    and public.tenant_link_allowed(old.id, old.landlord_id, old.email)
+  ) then
+    if (
+      old.profile_id is distinct from new.profile_id
+      or old.invite_accepted is distinct from new.invite_accepted
+    )
+    and old.landlord_id is not distinct from new.landlord_id
+    and old.full_name is not distinct from new.full_name
+    and old.phone is not distinct from new.phone
+    and old.email is not distinct from new.email
+    and old.id_number is not distinct from new.id_number
+    and old.archived_at is not distinct from new.archived_at
+    and old.archived_by is not distinct from new.archived_by then
+      return new;
+    end if;
+  end if;
+
+  if (
+    old.full_name is distinct from new.full_name
+    or old.phone is distinct from new.phone
+    or old.email is distinct from new.email
+    or old.id_number is distinct from new.id_number
+  ) and not public.property_unit_permission_allowed('can_edit_tenants', old.landlord_id) then
+    raise exception 'Missing permission: edit tenants.';
+  end if;
+
+  if (
+    old.archived_at is distinct from new.archived_at
+    or old.archived_by is distinct from new.archived_by
+  ) and not public.property_unit_permission_allowed('can_archive_tenants', old.landlord_id) then
+    raise exception 'Missing permission: archive tenants.';
+  end if;
+
+  if (
+    old.landlord_id is distinct from new.landlord_id
+    or old.profile_id is distinct from new.profile_id
+    or old.invite_token is distinct from new.invite_token
+    or old.invite_accepted is distinct from new.invite_accepted
+  ) then
+    raise exception 'Missing permission: update tenant system fields.';
+  end if;
+
+  return new;
+end;
+$$;
+
+create or replace function public.can_read_lease_document(p_object_name text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.leases l
+    join public.tenants t on t.id = l.tenant_id
+    where l.id = public.lease_document_lease_id(p_object_name)
+      and split_part(p_object_name, '/', 1) = l.landlord_id::text
+      and (
+        l.landlord_id = auth.uid()
+        or (
+          public.current_profile_role() = 'staff'
+          and public.staff_permission_flag('can_view_lease_documents')
+          and public.staff_can_access_lease(l.id)
+        )
+        or (
+          public.current_profile_role() in ('management_leader', 'management_staff')
+          and public.management_permission_flag('can_view_lease_documents', l.landlord_id)
+          and public.management_can_access_lease(l.id)
+        )
+        or t.profile_id = auth.uid()
+      )
+  )
+$$;
+
+create or replace function public.can_manage_lease_document(p_object_name text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.leases l
+    where l.id = public.lease_document_lease_id(p_object_name)
+      and split_part(p_object_name, '/', 1) = l.landlord_id::text
+      and (
+        l.landlord_id = auth.uid()
+        or (
+          public.current_profile_role() = 'staff'
+          and public.staff_permission_flag('can_upload_lease_documents')
+          and public.staff_can_access_lease(l.id)
+        )
+        or (
+          public.current_profile_role() in ('management_leader', 'management_staff')
+          and public.management_permission_flag('can_upload_lease_documents', l.landlord_id)
+          and public.management_can_access_lease(l.id)
+        )
+      )
+  )
+$$;
+
+create or replace function public.can_read_tenant_document(p_object_name text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.leases l
+    join public.tenants t on t.id = l.tenant_id
+    where l.id = public.tenant_document_lease_id(p_object_name)
+      and t.id = public.tenant_document_tenant_id(p_object_name)
+      and (
+        l.landlord_id = auth.uid()
+        or public.is_super_admin()
+        or public.admin_staff_can_access_landlord(l.landlord_id)
+        or t.profile_id = auth.uid()
+        or (
+          public.current_profile_role() = 'staff'
+          and public.staff_permission_flag('can_view_lease_documents')
+          and public.staff_can_access_lease(l.id)
+        )
+        or (
+          public.current_profile_role() in ('management_leader', 'management_staff')
+          and public.management_permission_flag('can_view_lease_documents', l.landlord_id)
+          and public.management_can_access_lease(l.id)
+        )
+      )
+  )
+$$;
+
+create or replace function public.can_manage_tenant_document(p_object_name text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.leases l
+    join public.tenants t on t.id = l.tenant_id
+    where l.id = public.tenant_document_lease_id(p_object_name)
+      and t.id = public.tenant_document_tenant_id(p_object_name)
+      and (
+        l.landlord_id = auth.uid()
+        or public.is_super_admin()
+        or public.admin_staff_can_access_landlord(l.landlord_id)
+        or t.profile_id = auth.uid()
+        or (
+          public.current_profile_role() = 'staff'
+          and public.staff_permission_flag('can_upload_lease_documents')
+          and public.staff_can_access_lease(l.id)
+        )
+        or (
+          public.current_profile_role() in ('management_leader', 'management_staff')
+          and public.management_permission_flag('can_upload_lease_documents', l.landlord_id)
+          and public.management_can_access_lease(l.id)
+        )
+      )
+  )
+$$;
+
+create or replace function public.can_read_payment_proof(p_object_name text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select
+    exists (
+      select 1
+      from public.payment_submissions ps
+      join public.leases l on l.id = ps.lease_id
+      join public.tenants t on t.id = ps.tenant_id
+      where ps.id = public.media_object_row_id(p_object_name)
+        and split_part(p_object_name, '/', 1) = l.landlord_id::text
+        and (
+          l.landlord_id = auth.uid()
+          or (
+            public.current_profile_role() = 'staff'
+            and (public.staff_permission_flag('can_view_payments') or public.staff_permission_flag('can_verify_payments'))
+            and public.staff_can_access_lease(l.id)
+          )
+          or (
+            public.current_profile_role() in ('management_leader', 'management_staff')
+            and (public.management_permission_flag('can_view_payments', l.landlord_id) or public.management_permission_flag('can_verify_payments', l.landlord_id))
+            and public.management_can_access_lease(l.id)
+          )
+          or t.profile_id = auth.uid()
+        )
+    )
+    or exists (
+      select 1
+      from public.payments p
+      join public.leases l on l.id = p.lease_id
+      join public.tenants t on t.id = l.tenant_id
+      where p.id = public.media_object_row_id(p_object_name)
+        and split_part(p_object_name, '/', 1) = l.landlord_id::text
+        and (
+          l.landlord_id = auth.uid()
+          or (
+            public.current_profile_role() = 'staff'
+            and (public.staff_permission_flag('can_view_payments') or public.staff_permission_flag('can_verify_payments'))
+            and public.staff_can_access_lease(l.id)
+          )
+          or (
+            public.current_profile_role() in ('management_leader', 'management_staff')
+            and (public.management_permission_flag('can_view_payments', l.landlord_id) or public.management_permission_flag('can_verify_payments', l.landlord_id))
+            and public.management_can_access_lease(l.id)
+          )
+          or t.profile_id = auth.uid()
+        )
+    )
+$$;
+
+create or replace function public.can_manage_payment_proof(p_object_name text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select
+    exists (
+      select 1
+      from public.payment_submissions ps
+      join public.leases l on l.id = ps.lease_id
+      join public.tenants t on t.id = ps.tenant_id
+      where ps.id = public.media_object_row_id(p_object_name)
+        and split_part(p_object_name, '/', 1) = l.landlord_id::text
+        and (
+          l.landlord_id = auth.uid()
+          or (
+            public.current_profile_role() = 'staff'
+            and public.staff_permission_flag('can_verify_payments')
+            and public.staff_can_access_lease(l.id)
+          )
+          or (
+            public.current_profile_role() in ('management_leader', 'management_staff')
+            and public.management_permission_flag('can_verify_payments', l.landlord_id)
+            and public.management_can_access_lease(l.id)
+          )
+          or (t.profile_id = auth.uid() and ps.status = 'pending')
+        )
+    )
+    or exists (
+      select 1
+      from public.payments p
+      join public.leases l on l.id = p.lease_id
+      where p.id = public.media_object_row_id(p_object_name)
+        and split_part(p_object_name, '/', 1) = l.landlord_id::text
+        and (
+          l.landlord_id = auth.uid()
+          or (
+            public.current_profile_role() = 'staff'
+            and public.staff_permission_flag('can_verify_payments')
+            and public.staff_can_access_lease(l.id)
+          )
+          or (
+            public.current_profile_role() in ('management_leader', 'management_staff')
+            and public.management_permission_flag('can_verify_payments', l.landlord_id)
+            and public.management_can_access_lease(l.id)
+          )
+        )
+    )
+$$;
+
+create or replace function public.can_read_maintenance_photo(p_object_name text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.maintenance_requests mr
+    where mr.id = public.media_object_row_id(p_object_name)
+      and split_part(p_object_name, '/', 1) = mr.landlord_id::text
+      and (
+        mr.landlord_id = auth.uid()
+        or (
+          public.current_profile_role() = 'staff'
+          and (
+            public.staff_permission_flag('can_manage_maintenance')
+            or public.staff_permission_flag('can_create_maintenance')
+            or public.staff_permission_flag('can_assign_maintenance')
+            or public.staff_permission_flag('can_add_resolution_notes')
+          )
+          and public.staff_can_access_unit(mr.unit_id)
+        )
+        or (
+          public.current_profile_role() in ('management_leader', 'management_staff')
+          and (
+            public.management_permission_flag('can_manage_maintenance', mushavo_private.unit_owner(mr.unit_id))
+            or public.management_permission_flag('can_create_maintenance', mushavo_private.unit_owner(mr.unit_id))
+            or public.management_permission_flag('can_assign_maintenance', mushavo_private.unit_owner(mr.unit_id))
+            or public.management_permission_flag('can_add_resolution_notes', mushavo_private.unit_owner(mr.unit_id))
+          )
+          and public.management_can_access_unit(mr.unit_id)
+        )
+        or mr.submitted_by_profile_id = auth.uid()
+      )
+  )
+$$;
+
+create or replace function public.can_manage_maintenance_photo(p_object_name text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.maintenance_requests mr
+    where mr.id = public.media_object_row_id(p_object_name)
+      and split_part(p_object_name, '/', 1) = mr.landlord_id::text
+      and (
+        mr.landlord_id = auth.uid()
+        or (
+          public.current_profile_role() = 'staff'
+          and public.staff_permission_flag('can_manage_maintenance')
+          and public.staff_can_access_unit(mr.unit_id)
+        )
+        or (
+          public.current_profile_role() in ('management_leader', 'management_staff')
+          and public.management_permission_flag('can_manage_maintenance', mushavo_private.unit_owner(mr.unit_id))
+          and public.management_can_access_unit(mr.unit_id)
+        )
+        or mr.submitted_by_profile_id = auth.uid()
+      )
+  )
+$$;
+
+create or replace function public.can_create_inspection_for_unit(p_unit_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.units u
+    join public.properties p on p.id = u.property_id
+    where u.id = p_unit_id
+      and u.archived_at is null
+      and p.archived_at is null
+      and (
+        public.is_super_admin()
+        or public.admin_staff_can_access_unit(u.id)
+        or p.landlord_id = auth.uid()
+        or (
+          public.current_profile_role() = 'staff'
+          and public.staff_can_access_unit(u.id)
+          and (
+            public.staff_permission_flag('can_manage_maintenance')
+            or public.staff_permission_flag('can_create_maintenance')
+            or public.staff_permission_flag('can_add_resolution_notes')
+            or public.staff_permission_flag('can_edit_units')
+          )
+        )
+        or (
+          public.current_profile_role() in ('management_leader', 'management_staff')
+          and public.management_can_access_unit(u.id)
+          and (
+            public.current_profile_role() = 'management_leader'
+            or public.management_permission_flag('can_manage_maintenance', p.landlord_id)
+            or public.management_permission_flag('can_create_maintenance', p.landlord_id)
+            or public.management_permission_flag('can_add_resolution_notes', p.landlord_id)
+            or public.management_permission_flag('can_edit_units', p.landlord_id)
+          )
+        )
+      )
+  )
+$$;
+
+create or replace function public.current_user_can_access_lease_finance(p_lease_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.leases l
+    join public.tenants t on t.id = l.tenant_id
+    where l.id = p_lease_id
+      and (
+        public.is_super_admin()
+        or public.admin_staff_can_access_lease(l.id)
+        or l.landlord_id = auth.uid()
+        or t.profile_id = auth.uid()
+        or (
+          public.current_profile_role() = 'staff'
+          and (public.staff_permission_flag('can_view_payments') or public.staff_permission_flag('can_verify_payments') or public.staff_permission_flag('can_view_finance'))
+          and public.staff_can_access_lease(l.id)
+        )
+        or (
+          public.current_profile_role() in ('management_leader', 'management_staff')
+          and (public.management_permission_flag('can_view_payments', l.landlord_id) or public.management_permission_flag('can_verify_payments', l.landlord_id) or public.management_permission_flag('can_view_finance', l.landlord_id))
+          and public.management_can_access_lease(l.id)
+        )
+      )
+  )
+$$;
+
+create or replace function public.current_user_can_manage_lease_finance(p_lease_id uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.leases l
+    where l.id = p_lease_id
+      and (
+        public.is_super_admin()
+        or public.admin_staff_can_access_lease(l.id)
+        or l.landlord_id = auth.uid()
+        or (
+          public.current_profile_role() = 'staff'
+          and (public.staff_permission_flag('can_log_payments') or public.staff_permission_flag('can_verify_payments'))
+          and public.staff_can_access_lease(l.id)
+        )
+        or (
+          public.current_profile_role() in ('management_leader', 'management_staff')
+          and (public.management_permission_flag('can_log_payments', l.landlord_id) or public.management_permission_flag('can_verify_payments', l.landlord_id))
+          and public.management_can_access_lease(l.id)
+        )
+      )
+  )
+$$;
+
+create or replace function public.crm_can_access_property(p_property_id uuid, p_action text default null)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  property_landlord uuid;
+  property_country uuid;
+  role_value public.user_role;
+begin
+  select p.landlord_id, pr.country_id
+    into property_landlord, property_country
+  from public.properties p
+  left join public.profiles pr on pr.id = p.landlord_id
+  where p.id = p_property_id;
+
+  if property_landlord is null then
+    return false;
+  end if;
+
+  role_value := public.current_profile_role();
+
+  if public.is_super_admin() then
+    return true;
+  end if;
+
+  if role_value = 'admin_staff' and public.is_admin_staff_for_country(property_country) then
+    return true;
+  end if;
+
+  if auth.uid() = property_landlord then
+    return true;
+  end if;
+
+  if role_value = 'staff' and public.staff_can_access_property(p_property_id) then
+    return p_action is null or public.staff_permission_flag(p_action);
+  end if;
+
+  if role_value in ('management_leader', 'management_staff') and public.management_can_access_property(p_property_id) then
+    return p_action is null or public.management_permission_flag(p_action, property_landlord);
+  end if;
+
+  return false;
+end;
+$$;
+
+create or replace function public.create_tenant_invite(
+  p_landlord_id uuid,
+  p_full_name text,
+  p_phone text,
+  p_email text,
+  p_id_number text
+)
+returns table (
+  tenant_id uuid,
+  invite_token text,
+  tenant_email text
+)
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  normalized_email text := lower(trim(coalesce(p_email, '')));
+  normalized_name text := trim(coalesce(p_full_name, ''));
+  new_token text := public.generate_invite_token(24);
+  caller_role public.user_role;
+  existing_tenant_profile_id uuid;
+  landlord_name text;
+begin
+  if auth.uid() is null then
+    raise exception 'You must be signed in to invite tenants.';
+  end if;
+
+  if p_landlord_id is null then
+    raise exception 'Landlord is required before inviting a tenant.';
+  end if;
+
+  caller_role := public.current_profile_role();
+
+  if caller_role is null or not (
+    (caller_role = 'landlord' and p_landlord_id = auth.uid())
+    or (
+      caller_role = 'staff'
+      and p_landlord_id = public.current_landlord_id()
+      and (
+        public.staff_permission_flag('can_add_tenants')
+        or public.staff_permission_flag('can_create_leases')
+        or public.staff_permission_flag('can_manage_leases')
+      )
+    )
+    or (
+      caller_role in ('management_leader', 'management_staff')
+      and (
+        public.management_permission_flag('can_add_tenants', p_landlord_id)
+        or public.management_permission_flag('can_create_leases', p_landlord_id)
+        or public.management_permission_flag('can_manage_leases', p_landlord_id)
+      )
+      and exists (
+        select 1
+        from public.management_landlord_permissions mlp
+        where mlp.management_company_id = public.current_management_company_id()
+          and mlp.landlord_id = p_landlord_id
+          and mlp.status = 'approved'
+          and (
+            caller_role <> 'management_staff'
+            or p_landlord_id = (select p.landlord_id from public.profiles p where p.id = auth.uid())
+          )
+      )
+    )
+  ) then
+    raise exception 'You do not have permission to invite tenants for this landlord.';
+  end if;
+
+  if normalized_name = '' or normalized_email = '' then
+    raise exception 'Tenant name and email are required.';
+  end if;
+
+  select p.id
+  into existing_tenant_profile_id
+  from public.profiles p
+  where p.role = 'tenant'
+    and p.archived_at is null
+    and lower(p.email) = normalized_email
+  limit 1;
+
+
+  if exists (
+    select 1
+    from public.tenants t
+    where t.landlord_id = p_landlord_id
+      and lower(t.email) = normalized_email
+      and t.archived_at is null
+  ) then
+    raise exception 'This tenant already has an active record with this landlord.';
+  end if;
+
+  insert into public.tenants (
+    landlord_id,
+    profile_id,
+    full_name,
+    phone,
+    email,
+    id_number,
+    invite_token,
+    invite_accepted
+  )
+  values (
+    p_landlord_id,
+    null,
+    normalized_name,
+    nullif(trim(coalesce(p_phone, '')), ''),
+    normalized_email,
+    nullif(trim(coalesce(p_id_number, '')), ''),
+    case when existing_tenant_profile_id is null then new_token else null end,
+    false
+  )
+  returning id into tenant_id;
+
+  if existing_tenant_profile_id is null then
+    insert into public.invite_tokens (
+      token,
+      email,
+      role,
+      landlord_id,
+      metadata,
+      expires_at
+    )
+    values (
+      new_token,
+      normalized_email,
+      'tenant',
+      p_landlord_id,
+      jsonb_build_object(
+        'tenant_id', tenant_id,
+        'full_name', normalized_name,
+        'phone', coalesce(p_phone, ''),
+        'id_number', coalesce(p_id_number, '')
+      ),
+      now() + interval '48 hours'
+    );
+  end if;
+
+  if existing_tenant_profile_id is not null then
+    select coalesce(nullif(trim(full_name), ''), email)
+    into landlord_name
+    from public.profiles
+    where id = p_landlord_id;
+
+    insert into public.notifications (profile_id, landlord_id, type, message, related_id, response_status)
+    values (
+      existing_tenant_profile_id,
+      p_landlord_id,
+      'tenant_link_request',
+      coalesce(landlord_name, 'A landlord') || ' requested to link your tenant account to their property. Accept or reject this request from Notifications.',
+      tenant_id,
+      'pending'
+    );
+  end if;
+
+  invite_token := case when existing_tenant_profile_id is null then new_token else null end;
+  tenant_email := normalized_email;
+  return next;
+end;
+$$;
+
+create or replace function public.create_tenant_reference_request(
+  p_lease_id uuid,
+  p_requester_name text,
+  p_requester_email text,
+  p_purpose text
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  lease_record record;
+  request_id uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'You must be signed in to create a reference request.';
+  end if;
+
+  if nullif(trim(coalesce(p_requester_name, '')), '') is null
+    or nullif(trim(coalesce(p_requester_email, '')), '') is null
+    or nullif(trim(coalesce(p_purpose, '')), '') is null then
+    raise exception 'Requester name, email, and purpose are required.';
+  end if;
+
+  select
+    l.id,
+    l.landlord_id,
+    l.tenant_id,
+    t.profile_id as tenant_profile_id
+  into lease_record
+  from public.leases l
+  join public.tenants t on t.id = l.tenant_id
+  where l.id = p_lease_id
+    and l.archived_at is null
+    and t.archived_at is null;
+
+  if not found then
+    raise exception 'Lease not found.';
+  end if;
+
+  if not (
+    lease_record.landlord_id = auth.uid()
+    or public.is_super_admin()
+    or public.admin_staff_can_access_landlord(lease_record.landlord_id)
+    or (public.staff_can_access_lease(lease_record.id) and public.staff_permission_flag('can_edit_leases'))
+    or (public.management_can_access_lease(lease_record.id) and public.management_permission_flag('can_edit_leases', lease_record.landlord_id))
+  ) then
+    raise exception 'Missing permission: edit leases.';
+  end if;
+
+  insert into public.tenant_reference_requests (
+    lease_id,
+    landlord_id,
+    tenant_id,
+    requester_name,
+    requester_email,
+    purpose,
+    consent_status
+  )
+  values (
+    lease_record.id,
+    lease_record.landlord_id,
+    lease_record.tenant_id,
+    trim(p_requester_name),
+    lower(trim(p_requester_email)),
+    trim(p_purpose),
+    'pending'
+  )
+  returning id into request_id;
+
+  if lease_record.tenant_profile_id is not null then
+    insert into public.notifications (
+      profile_id,
+      landlord_id,
+      type,
+      title,
+      message,
+      related_id,
+      response_status
+    )
+    values (
+      lease_record.tenant_profile_id,
+      lease_record.landlord_id,
+      'tenant_reference_request',
+      'Tenant reference request',
+      'A rental reference request needs your consent before any details are shared.',
+      request_id,
+      'pending'
+    );
+  end if;
+
+  return request_id;
+end;
+$$;
+
+drop policy if exists "properties management read scoped" on public.properties;
+create policy "properties management read scoped"
+on public.properties for select to authenticated
+using (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and public.management_permission_flag('can_view_properties', properties.landlord_id)
+  and public.management_can_access_property(id)
+);
+
+drop policy if exists "properties management insert scoped" on public.properties;
+create policy "properties management insert scoped"
+on public.properties for insert to authenticated
+with check (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and public.management_permission_flag('can_add_properties', properties.landlord_id)
+  and public.landlord_can_add_property(landlord_id)
+  and exists (
+    select 1
+    from public.management_landlord_permissions mlp
+    where mlp.management_company_id = public.current_management_company_id()
+      and mlp.landlord_id = properties.landlord_id
+      and mlp.status = 'approved'
+      and (
+        public.current_profile_role() <> 'management_staff'
+        or mlp.landlord_id = (select p.landlord_id from public.profiles p where p.id = auth.uid())
+      )
+  )
+);
+
+drop policy if exists "properties management edit scoped" on public.properties;
+create policy "properties management edit scoped"
+on public.properties for update to authenticated
+using (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and public.management_permission_flag('can_edit_properties', properties.landlord_id)
+  and public.management_can_access_property(id)
+)
+with check (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and public.management_permission_flag('can_edit_properties', properties.landlord_id)
+  and public.management_can_access_property(id)
+  and archived_at is null
+);
+
+drop policy if exists "properties management archive scoped" on public.properties;
+create policy "properties management archive scoped"
+on public.properties for update to authenticated
+using (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and public.management_permission_flag('can_archive_properties', properties.landlord_id)
+  and public.management_can_access_property(id)
+)
+with check (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and public.management_permission_flag('can_archive_properties', properties.landlord_id)
+  and public.management_can_access_property(id)
+  and archived_at is not null
+);
+
+drop policy if exists "units management read scoped" on public.units;
+create policy "units management read scoped"
+on public.units for select to authenticated
+using (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and public.management_permission_flag('can_view_units', mushavo_private.property_owner(units.property_id))
+  and public.management_can_access_unit(id)
+);
+
+drop policy if exists "units management insert scoped" on public.units;
+create policy "units management insert scoped"
+on public.units for insert to authenticated
+with check (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and public.management_permission_flag('can_add_units', mushavo_private.property_owner(units.property_id))
+  and public.management_can_access_property(property_id)
+);
+
+drop policy if exists "units management edit scoped" on public.units;
+create policy "units management edit scoped"
+on public.units for update to authenticated
+using (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and public.management_permission_flag('can_edit_units', mushavo_private.property_owner(units.property_id))
+  and public.management_can_access_unit(id)
+)
+with check (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and public.management_permission_flag('can_edit_units', mushavo_private.property_owner(units.property_id))
+  and public.management_can_access_property(property_id)
+  and archived_at is null
+);
+
+drop policy if exists "units management mark vacant scoped" on public.units;
+create policy "units management mark vacant scoped"
+on public.units for update to authenticated
+using (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and public.management_permission_flag('can_mark_units_vacant', mushavo_private.property_owner(units.property_id))
+  and public.management_can_access_unit(id)
+)
+with check (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and public.management_permission_flag('can_mark_units_vacant', mushavo_private.property_owner(units.property_id))
+  and public.management_can_access_property(property_id)
+  and status = 'vacant'
+  and archived_at is null
+);
+
+drop policy if exists "units management archive scoped" on public.units;
+create policy "units management archive scoped"
+on public.units for update to authenticated
+using (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and public.management_permission_flag('can_archive_units', mushavo_private.property_owner(units.property_id))
+  and public.management_can_access_unit(id)
+)
+with check (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and public.management_permission_flag('can_archive_units', mushavo_private.property_owner(units.property_id))
+  and public.management_can_access_property(property_id)
+  and archived_at is not null
+);
+
+drop policy if exists "tenants management read scoped" on public.tenants;
+create policy "tenants management read scoped"
+on public.tenants for select to authenticated
+using (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and public.management_permission_flag('can_view_tenants', tenants.landlord_id)
+  and public.management_can_access_tenant(id)
+);
+
+drop policy if exists "tenants management edit scoped" on public.tenants;
+create policy "tenants management edit scoped"
+on public.tenants for update to authenticated
+using (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and public.management_permission_flag('can_edit_tenants', tenants.landlord_id)
+  and public.management_can_access_tenant(id)
+  and archived_at is null
+)
+with check (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and public.management_permission_flag('can_edit_tenants', tenants.landlord_id)
+  and public.management_can_access_tenant(id)
+  and archived_at is null
+);
+
+drop policy if exists "leases management read scoped" on public.leases;
+create policy "leases management read scoped"
+on public.leases for select to authenticated
+using (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and public.management_can_access_lease(id)
+  and (
+    public.management_permission_flag('can_view_leases', mushavo_private.unit_owner(leases.unit_id))
+    or public.management_permission_flag('can_view_tenants', mushavo_private.unit_owner(leases.unit_id))
+    or public.management_permission_flag('can_view_payments', mushavo_private.unit_owner(leases.unit_id))
+  )
+);
+
+drop policy if exists "leases management insert scoped" on public.leases;
+create policy "leases management insert scoped"
+on public.leases for insert to authenticated
+with check (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and public.management_permission_flag('can_create_leases', mushavo_private.unit_owner(leases.unit_id))
+  and public.management_can_access_unit(unit_id)
+);
+
+drop policy if exists "leases management update scoped" on public.leases;
+create policy "leases management update scoped"
+on public.leases for update to authenticated
+using (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and (
+    public.management_permission_flag('can_edit_leases', mushavo_private.unit_owner(leases.unit_id))
+    or public.management_permission_flag('can_terminate_leases', mushavo_private.unit_owner(leases.unit_id))
+    or public.management_permission_flag('can_upload_lease_documents', mushavo_private.unit_owner(leases.unit_id))
+    or public.management_permission_flag('can_mark_units_vacant', mushavo_private.unit_owner(leases.unit_id))
+  )
+  and public.management_can_access_lease(id)
+)
+with check (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and (
+    public.management_permission_flag('can_edit_leases', mushavo_private.unit_owner(leases.unit_id))
+    or public.management_permission_flag('can_terminate_leases', mushavo_private.unit_owner(leases.unit_id))
+    or public.management_permission_flag('can_upload_lease_documents', mushavo_private.unit_owner(leases.unit_id))
+    or public.management_permission_flag('can_mark_units_vacant', mushavo_private.unit_owner(leases.unit_id))
+  )
+  and public.management_can_access_unit(unit_id)
+);
+
+drop policy if exists "leases management mark unit vacant scoped" on public.leases;
+create policy "leases management mark unit vacant scoped"
+on public.leases for update to authenticated
+using (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and public.management_permission_flag('can_mark_units_vacant', mushavo_private.unit_owner(leases.unit_id))
+  and public.management_can_access_lease(id)
+)
+with check (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and public.management_permission_flag('can_mark_units_vacant', mushavo_private.unit_owner(leases.unit_id))
+  and public.management_can_access_unit(unit_id)
+  and status = 'terminated'
+);
+
+drop policy if exists "payment submissions management read scoped" on public.payment_submissions;
+create policy "payment submissions management read scoped"
+on public.payment_submissions for select to authenticated
+using (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and (public.management_permission_flag('can_view_payments', mushavo_private.lease_owner(payment_submissions.lease_id)) or public.management_permission_flag('can_verify_payments', mushavo_private.lease_owner(payment_submissions.lease_id)))
+  and public.management_can_access_lease(lease_id)
+);
+
+drop policy if exists "payment submissions management verify scoped" on public.payment_submissions;
+create policy "payment submissions management verify scoped"
+on public.payment_submissions for update to authenticated
+using (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and public.management_permission_flag('can_verify_payments', mushavo_private.lease_owner(payment_submissions.lease_id))
+  and public.management_can_access_lease(lease_id)
+)
+with check (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and public.management_permission_flag('can_verify_payments', mushavo_private.lease_owner(payment_submissions.lease_id))
+  and public.management_can_access_lease(lease_id)
+);
+
+drop policy if exists "payments management read scoped" on public.payments;
+create policy "payments management read scoped"
+on public.payments for select to authenticated
+using (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and (public.management_permission_flag('can_view_payments', mushavo_private.lease_owner(payments.lease_id)) or public.management_permission_flag('can_verify_payments', mushavo_private.lease_owner(payments.lease_id)))
+  and public.management_can_access_lease(lease_id)
+);
+
+drop policy if exists "payments management insert scoped" on public.payments;
+create policy "payments management insert scoped"
+on public.payments for insert to authenticated
+with check (
+  recorded_by = auth.uid()
+  and public.current_profile_role() in ('management_leader', 'management_staff')
+  and public.management_permission_flag('can_verify_payments', mushavo_private.lease_owner(payments.lease_id))
+  and public.management_can_access_lease(lease_id)
+);
+
+drop policy if exists "maintenance management read scoped" on public.maintenance_requests;
+create policy "maintenance management read scoped"
+on public.maintenance_requests for select to authenticated
+using (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and (
+    public.management_permission_flag('can_manage_maintenance', mushavo_private.unit_owner(maintenance_requests.unit_id))
+    or public.management_permission_flag('can_create_maintenance', mushavo_private.unit_owner(maintenance_requests.unit_id))
+    or public.management_permission_flag('can_assign_maintenance', mushavo_private.unit_owner(maintenance_requests.unit_id))
+    or public.management_permission_flag('can_add_resolution_notes', mushavo_private.unit_owner(maintenance_requests.unit_id))
+  )
+  and public.management_can_access_unit(unit_id)
+);
+
+drop policy if exists "maintenance management insert scoped" on public.maintenance_requests;
+create policy "maintenance management insert scoped"
+on public.maintenance_requests for insert to authenticated
+with check (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and public.management_permission_flag('can_create_maintenance', mushavo_private.unit_owner(maintenance_requests.unit_id))
+  and public.management_can_access_unit(unit_id)
+);
+
+drop policy if exists "maintenance management update scoped" on public.maintenance_requests;
+create policy "maintenance management update scoped"
+on public.maintenance_requests for update to authenticated
+using (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and (
+    public.management_permission_flag('can_assign_maintenance', mushavo_private.unit_owner(maintenance_requests.unit_id))
+    or public.management_permission_flag('can_add_resolution_notes', mushavo_private.unit_owner(maintenance_requests.unit_id))
+  )
+  and public.management_can_access_unit(unit_id)
+)
+with check (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and (
+    public.management_permission_flag('can_assign_maintenance', mushavo_private.unit_owner(maintenance_requests.unit_id))
+    or public.management_permission_flag('can_add_resolution_notes', mushavo_private.unit_owner(maintenance_requests.unit_id))
+  )
+  and public.management_can_access_unit(unit_id)
+);
+
+drop policy if exists "maintenance quotes management scoped" on public.maintenance_quotes;
+create policy "maintenance quotes management scoped"
+on public.maintenance_quotes for all to authenticated
+using (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and public.management_can_access_unit(unit_id)
+  and (
+    public.management_permission_flag('can_create_maintenance', mushavo_private.unit_owner(maintenance_quotes.unit_id))
+    or public.management_permission_flag('can_assign_maintenance', mushavo_private.unit_owner(maintenance_quotes.unit_id))
+    or public.management_permission_flag('can_add_resolution_notes', mushavo_private.unit_owner(maintenance_quotes.unit_id))
+  )
+)
+with check (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and public.management_can_access_unit(unit_id)
+  and (
+    public.management_permission_flag('can_create_maintenance', mushavo_private.unit_owner(maintenance_quotes.unit_id))
+    or public.management_permission_flag('can_assign_maintenance', mushavo_private.unit_owner(maintenance_quotes.unit_id))
+    or public.management_permission_flag('can_add_resolution_notes', mushavo_private.unit_owner(maintenance_quotes.unit_id))
+  )
+);
+
+drop policy if exists "maintenance activity management read scoped" on public.maintenance_activity;
+create policy "maintenance activity management read scoped"
+on public.maintenance_activity for select to authenticated
+using (
+  public.current_profile_role() in ('management_leader', 'management_staff')
+  and exists (
+    select 1
+    from public.maintenance_requests mr
+    where mr.id = maintenance_activity.maintenance_request_id
+      and public.management_can_access_unit(mr.unit_id)
+      and (
+        public.management_permission_flag('can_manage_maintenance', mushavo_private.unit_owner(mr.unit_id))
+        or public.management_permission_flag('can_create_maintenance', mushavo_private.unit_owner(mr.unit_id))
+        or public.management_permission_flag('can_assign_maintenance', mushavo_private.unit_owner(mr.unit_id))
+        or public.management_permission_flag('can_add_resolution_notes', mushavo_private.unit_owner(mr.unit_id))
+      )
+  )
+);
+
+drop policy if exists "maintenance activity insert for scoped request" on public.maintenance_activity;
+create policy "maintenance activity insert for scoped request"
+on public.maintenance_activity for insert to authenticated
+with check (
+  exists (
+    select 1
+    from public.maintenance_requests mr
+    where mr.id = maintenance_activity.maintenance_request_id
+      and (
+        mr.landlord_id = auth.uid()
+        or mr.submitted_by_profile_id = auth.uid()
+        or (
+          public.current_profile_role() = 'staff'
+          and public.staff_can_access_unit(mr.unit_id)
+          and (
+            public.staff_permission_flag('can_manage_maintenance')
+            or public.staff_permission_flag('can_create_maintenance')
+            or public.staff_permission_flag('can_assign_maintenance')
+            or public.staff_permission_flag('can_add_resolution_notes')
+          )
+        )
+        or (
+          public.current_profile_role() in ('management_leader', 'management_staff')
+          and public.management_can_access_unit(mr.unit_id)
+          and (
+            public.management_permission_flag('can_manage_maintenance', mushavo_private.unit_owner(mr.unit_id))
+            or public.management_permission_flag('can_create_maintenance', mushavo_private.unit_owner(mr.unit_id))
+            or public.management_permission_flag('can_assign_maintenance', mushavo_private.unit_owner(mr.unit_id))
+            or public.management_permission_flag('can_add_resolution_notes', mushavo_private.unit_owner(mr.unit_id))
+          )
+        )
+      )
+  )
+);
+
+drop policy if exists "tenant applications manage scoped" on public.tenant_applications;
+create policy "tenant applications manage scoped"
+on public.tenant_applications for all to authenticated
+using (
+  landlord_id = auth.uid()
+  or public.is_super_admin()
+  or public.admin_staff_can_access_landlord(landlord_id)
+  or (property_id is not null and public.staff_can_access_property(property_id) and public.staff_permission_flag('can_add_tenants'))
+  or (property_id is not null and public.management_can_access_property(property_id) and public.management_permission_flag('can_add_tenants', mushavo_private.property_owner(tenant_applications.property_id)))
+)
+with check (
+  landlord_id = auth.uid()
+  or public.is_super_admin()
+  or public.admin_staff_can_access_landlord(landlord_id)
+  or (property_id is not null and public.staff_can_access_property(property_id) and public.staff_permission_flag('can_add_tenants'))
+  or (property_id is not null and public.management_can_access_property(property_id) and public.management_permission_flag('can_add_tenants', mushavo_private.property_owner(tenant_applications.property_id)))
+);
+
+drop policy if exists "tenant documents read scoped" on public.tenant_documents;
+create policy "tenant documents read scoped"
+on public.tenant_documents for select to authenticated
+using (
+  landlord_id = auth.uid()
+  or public.is_super_admin()
+  or public.admin_staff_can_access_landlord(landlord_id)
+  or exists (
+    select 1 from public.tenants t
+    where t.id = tenant_documents.tenant_id
+      and t.profile_id = auth.uid()
+  )
+  or (lease_id is not null and public.staff_can_access_lease(lease_id) and public.staff_permission_flag('can_view_leases'))
+  or (lease_id is not null and public.management_can_access_lease(lease_id) and public.management_permission_flag('can_view_leases', mushavo_private.lease_owner(tenant_documents.lease_id)))
+);
+
+drop policy if exists "tenant documents manage scoped" on public.tenant_documents;
+create policy "tenant documents manage scoped"
+on public.tenant_documents for all to authenticated
+using (
+  landlord_id = auth.uid()
+  or public.is_super_admin()
+  or public.admin_staff_can_access_landlord(landlord_id)
+  or exists (
+    select 1 from public.tenants t
+    where t.id = tenant_documents.tenant_id
+      and t.profile_id = auth.uid()
+  )
+  or (lease_id is not null and public.staff_can_access_lease(lease_id) and public.staff_permission_flag('can_upload_lease_documents'))
+  or (lease_id is not null and public.management_can_access_lease(lease_id) and public.management_permission_flag('can_upload_lease_documents', mushavo_private.lease_owner(tenant_documents.lease_id)))
+)
+with check (
+  landlord_id = auth.uid()
+  or public.is_super_admin()
+  or public.admin_staff_can_access_landlord(landlord_id)
+  or exists (
+    select 1 from public.tenants t
+    where t.id = tenant_documents.tenant_id
+      and t.profile_id = auth.uid()
+  )
+  or (lease_id is not null and public.staff_can_access_lease(lease_id) and public.staff_permission_flag('can_upload_lease_documents'))
+  or (lease_id is not null and public.management_can_access_lease(lease_id) and public.management_permission_flag('can_upload_lease_documents', mushavo_private.lease_owner(tenant_documents.lease_id)))
+);
+
+drop policy if exists "lease lifecycle manage scoped" on public.lease_lifecycle_items;
+create policy "lease lifecycle manage scoped"
+on public.lease_lifecycle_items for all to authenticated
+using (
+  landlord_id = auth.uid()
+  or public.is_super_admin()
+  or public.admin_staff_can_access_landlord(landlord_id)
+  or (public.staff_can_access_lease(lease_id) and public.staff_permission_flag('can_edit_leases'))
+  or (public.management_can_access_lease(lease_id) and public.management_permission_flag('can_edit_leases', mushavo_private.lease_owner(lease_lifecycle_items.lease_id)))
+)
+with check (
+  landlord_id = auth.uid()
+  or public.is_super_admin()
+  or public.admin_staff_can_access_landlord(landlord_id)
+  or (public.staff_can_access_lease(lease_id) and public.staff_permission_flag('can_edit_leases'))
+  or (public.management_can_access_lease(lease_id) and public.management_permission_flag('can_edit_leases', mushavo_private.lease_owner(lease_lifecycle_items.lease_id)))
+);
+
+drop policy if exists "deposit settlements manage scoped" on public.deposit_settlements;
+create policy "deposit settlements manage scoped"
+on public.deposit_settlements for all to authenticated
+using (
+  landlord_id = auth.uid()
+  or public.is_super_admin()
+  or public.admin_staff_can_access_landlord(landlord_id)
+  or (public.staff_can_access_lease(lease_id) and public.staff_permission_flag('can_edit_leases'))
+  or (public.management_can_access_lease(lease_id) and public.management_permission_flag('can_edit_leases', mushavo_private.lease_owner(deposit_settlements.lease_id)))
+)
+with check (
+  landlord_id = auth.uid()
+  or public.is_super_admin()
+  or public.admin_staff_can_access_landlord(landlord_id)
+  or (public.staff_can_access_lease(lease_id) and public.staff_permission_flag('can_edit_leases'))
+  or (public.management_can_access_lease(lease_id) and public.management_permission_flag('can_edit_leases', mushavo_private.lease_owner(deposit_settlements.lease_id)))
+);
+
+drop policy if exists "tenant reference requests manage scoped" on public.tenant_reference_requests;
+create policy "tenant reference requests manage scoped"
+on public.tenant_reference_requests for all to authenticated
+using (
+  landlord_id = auth.uid()
+  or public.is_super_admin()
+  or public.admin_staff_can_access_landlord(landlord_id)
+  or exists (
+    select 1 from public.tenants t
+    where t.id = tenant_reference_requests.tenant_id
+      and t.profile_id = auth.uid()
+  )
+  or (public.staff_can_access_lease(lease_id) and public.staff_permission_flag('can_edit_leases'))
+  or (public.management_can_access_lease(lease_id) and public.management_permission_flag('can_edit_leases', mushavo_private.lease_owner(tenant_reference_requests.lease_id)))
+)
+with check (
+  landlord_id = auth.uid()
+  or public.is_super_admin()
+  or public.admin_staff_can_access_landlord(landlord_id)
+  or exists (
+    select 1 from public.tenants t
+    where t.id = tenant_reference_requests.tenant_id
+      and t.profile_id = auth.uid()
+  )
+  or (public.staff_can_access_lease(lease_id) and public.staff_permission_flag('can_edit_leases'))
+  or (public.management_can_access_lease(lease_id) and public.management_permission_flag('can_edit_leases', mushavo_private.lease_owner(tenant_reference_requests.lease_id)))
+);
+
+-- A lookup before tenant consent confirms only whether a request can be sent.
+create or replace function public.search_tenant_by_email(p_email text, p_landlord_id uuid)
+returns table (tenant_profile_id uuid, full_name text, email text, phone text, account_found boolean)
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  address text := lower(trim(coalesce(p_email, '')));
+  actor_role public.user_role := public.current_profile_role();
+begin
+  if address = '' or p_landlord_id is null or not coalesce(
+      (actor_role = 'landlord' and auth.uid() = p_landlord_id)
+      or (actor_role = 'staff' and public.current_landlord_id() = p_landlord_id and
+          (public.staff_permission_flag('can_add_tenants') or public.staff_permission_flag('can_create_leases')
+           or public.staff_permission_flag('can_manage_leases')))
+      or (actor_role in ('management_leader','management_staff') and
+          (public.management_permission_flag('can_add_tenants',p_landlord_id)
+            or public.management_permission_flag('can_create_leases',p_landlord_id)
+            or public.management_permission_flag('can_manage_leases',p_landlord_id))), false) then
+    raise exception 'Select an authorized landlord before searching for a tenant.' using errcode = '42501';
+  end if;
+  return query select null::uuid, null::text, address, null::text, exists (
+    select 1 from public.profiles p where p.role = 'tenant' and p.archived_at is null and lower(p.email) = address);
+end;
+$$;
+create or replace function public.search_tenant_by_email(p_email text)
+returns table (tenant_profile_id uuid, full_name text, email text, phone text, account_found boolean)
+language sql stable security invoker set search_path = '' as $$
+  select * from public.search_tenant_by_email(p_email, public.current_landlord_id())
+$$;
+revoke all on function public.search_tenant_by_email(text),public.search_tenant_by_email(text,uuid) from public, anon;
+grant execute on function public.search_tenant_by_email(text),public.search_tenant_by_email(text,uuid) to authenticated;
+
+-- Validate the actual outer payment/maintenance row against its lease.
+drop policy if exists "payment submissions tenant insert own" on public.payment_submissions;
+create policy "payment submissions tenant insert own" on public.payment_submissions for insert to authenticated
+with check (status = 'pending' and reviewed_by is null and reviewed_at is null and rejection_reason is null
+  and exists (select 1 from public.leases l join public.tenants t on t.id = l.tenant_id
+    where l.id = payment_submissions.lease_id and l.tenant_id = payment_submissions.tenant_id
+      and l.status = 'active' and t.profile_id = (select auth.uid())));
+
+drop policy if exists "maintenance tenant insert own" on public.maintenance_requests;
+create policy "maintenance tenant insert own" on public.maintenance_requests for insert to authenticated
+with check (submitted_by_profile_id = (select auth.uid()) and status = 'open' and assigned_to_staff_id is null
+  and completed_by is null and completed_at is null and resolved_at is null
+  and final_cost is null and cancelled_at is null
+  and exists (select 1 from public.leases l join public.tenants t on t.id = l.tenant_id
+    where l.id = maintenance_requests.lease_id and l.unit_id = maintenance_requests.unit_id
+      and l.landlord_id = maintenance_requests.landlord_id and l.status = 'active' and t.profile_id = (select auth.uid())));
+
+-- 20261208170500_account_access_boundary.sql
+begin;
+
+-- Own account only. Reading entitlements as the table owner avoids recursive profile RLS.
+create or replace function public.my_account_access_state()
+returns text language plpgsql stable security definer set search_path = '' as $$
+declare
+  actor public.profiles;
+  owner_profile public.profiles;
+  plan public.landlord_subscriptions;
+  company public.management_companies;
+  parent_id uuid;
+  parent_ids uuid[];
+  today_utc date := (now() at time zone 'UTC')::date;
+begin
+  select * into actor from public.profiles where id = auth.uid();
+  if not found then return 'onboarding'; end if;
+  if actor.archived_at is not null then return 'archived'; end if;
+  if actor.access_suspended_at is not null or actor.staff_subscription_status = 'suspended' then return 'suspended'; end if;
+
+  if actor.role = 'staff' and actor.staff_type = 'freelancer' then
+    if actor.staff_subscription_expires_at < today_utc then return 'expired'; end if;
+  elsif actor.role in ('landlord', 'staff') then
+    if actor.role = 'landlord' then
+      parent_id := actor.id;
+    else
+      -- Legacy personal staff can have a single approved parent before the profile pointer is populated.
+      select array_agg(sp.landlord_id) into parent_ids from public.staff_permissions sp
+      where sp.staff_profile_id = actor.id and sp.status = 'approved'
+        and (actor.landlord_id is null or sp.landlord_id = actor.landlord_id);
+      if coalesce(cardinality(parent_ids), 0) <> 1 then return 'pending'; end if;
+      parent_id := parent_ids[1];
+      select * into owner_profile from public.profiles where id = parent_id and role = 'landlord';
+      if not found or owner_profile.archived_at is not null or owner_profile.access_suspended_at is not null
+         or owner_profile.staff_subscription_status = 'suspended' then return 'suspended'; end if;
+    end if;
+    select * into plan from public.landlord_subscriptions where landlord_id = parent_id
+      order by coalesce(updated_at, created_at, expires_at) desc, created_at desc, id desc limit 1;
+    if not found then return 'pending'; end if;
+    if plan.access_suspended_at is not null or plan.status = 'suspended' then return 'suspended'; end if;
+    if not (plan.status = 'active' and plan.subscription_plan = 'free')
+       and (plan.expires_at at time zone 'UTC')::date < today_utc then return 'expired'; end if;
+  elsif actor.role in ('management_leader', 'management_staff') then
+    if actor.role = 'management_leader' then
+      select * into company from public.management_companies where leader_profile_id = actor.id;
+    else
+      select array_agg(msp.management_company_id) into parent_ids from public.management_staff_permissions msp
+        where msp.staff_profile_id = actor.id and msp.status = 'approved';
+      if coalesce(cardinality(parent_ids), 0) <> 1 then return 'pending'; end if;
+      select * into company from public.management_companies where id = parent_ids[1];
+    end if;
+    if company.id is null then return 'pending'; end if;
+    if company.archived_at is not null or company.access_suspended_at is not null or company.subscription_status = 'suspended'
+       then return 'suspended'; end if;
+    if actor.role = 'management_staff' and exists (select from public.profiles where id = company.leader_profile_id
+       and (archived_at is not null or access_suspended_at is not null or staff_subscription_status = 'suspended')) then return 'suspended'; end if;
+    if company.subscription_expires_at < today_utc then return 'expired'; end if;
+  end if;
+  return 'active';
+end;
+$$;
+revoke all on function public.my_account_access_state() from public, anon, authenticated;
+grant execute on function public.my_account_access_state() to authenticated;
+
+-- A restrictive policy is ANDed with existing per-record permissions. The named table list
+-- intentionally excludes other applications' tables and provider-managed schemas.
+do $$
+declare
+  relation_name text;
+  predicate text;
+begin
+  foreach relation_name in array array[
+    'countries','pricing_plans','profiles','enquiries','invite_tokens','landlord_subscriptions',
+    'landlord_subscription_admin_notes','admin_notes','admin_staff_country_assignments','platform_payments',
+    'properties','units','staff_permissions','staff_landlord_requests','management_companies',
+    'management_landlord_requests','management_landlord_permissions','partner_payments','partner_reconciliations',
+    'management_staff_permissions','tenants','leases','payment_submissions','payments','lease_charges',
+    'payment_allocations','lease_ledger_entries','finance_audit_events','receipt_counters','maintenance_requests',
+    'maintenance_quotes','maintenance_activity','property_inspections','inspection_files','notifications',
+    'push_subscriptions','tenant_applications','tenant_documents','lease_lifecycle_items','deposit_settlements',
+    'tenant_reference_requests','telegram_link_tokens','unit_listings','listing_leads','viewing_requests',
+    'lead_followups','lead_activity','audit_logs','automation_templates','automation_rules','automation_runs',
+    'notification_preferences'
+  ] loop
+    predicate := '(select public.my_account_access_state()) = ''active''';
+    if relation_name = 'countries' then
+      predicate := '(select public.my_account_access_state()) in (''active'', ''onboarding'')';
+    end if;
+    execute format('drop policy if exists mushavo_account_access on public.%I', relation_name);
+    execute format('create policy mushavo_account_access on public.%I as restrictive for all to authenticated using (%s) with check ((select public.my_account_access_state()) = ''active'')', relation_name, predicate);
+  end loop;
+end;
+$$;
+
+drop policy if exists mushavo_account_access on storage.objects;
+create policy mushavo_account_access on storage.objects as restrictive for all to authenticated
+using (bucket_id not in ('inspection-files','lease-documents','listing-photos','maintenance-photos','payment-proofs','tenant-documents')
+       or (select public.my_account_access_state()) = 'active')
+with check (bucket_id not in ('inspection-files','lease-documents','listing-photos','maintenance-photos','payment-proofs','tenant-documents')
+       or (select public.my_account_access_state()) = 'active');
+
+-- Run at the Data API boundary, including SECURITY DEFINER RPCs which can bypass RLS.
+-- Preserve the deployment's existing pre-request hook. See docs/ACCOUNT_ACCESS.md for activation.
+create or replace function public.mushavo_guard_data_request()
+returns void language plpgsql stable security invoker set search_path = '' as $$
+declare
+  request_path text := current_setting('request.path', true);
+  request_method text := current_setting('request.method', true);
+  state text;
+begin
+  -- The role setting correctly identifies the Data API caller even inside an existing definer hook.
+  if current_user <> 'authenticated' and current_setting('role', true) is distinct from 'authenticated' then return; end if;
+  if request_path in ('/rpc/my_account_access_state','/rpc/submit_account_request','/rpc/delete_push_subscription') then return; end if;
+  state := public.my_account_access_state();
+  if state = 'active' then return; end if;
+  if state = 'onboarding' and (
+    request_path in ('/rpc/get_current_profile','/rpc/register_tenant_account','/rpc/register_free_landlord',
+                     '/rpc/register_staff_with_landlord_code','/rpc/accept_profile_invitation',
+                     '/rpc/validate_invite_token','/rpc/validate_landlord_code',
+                     '/rpc/signup_markets','/rpc/signup_market_enabled')
+    or (request_method in ('GET','HEAD') and request_path in ('/countries','/profiles'))
+  ) then return; end if;
+  raise insufficient_privilege using message = 'Account access is paused. Contact Mushavo Homes for support.';
+end;
+$$;
+revoke all on function public.mushavo_guard_data_request() from public;
+grant execute on function public.mushavo_guard_data_request() to anon, authenticated, service_role;
+notify pgrst, 'reload schema';
+commit;
+
+-- 20261208203000_private_listing_photos.sql
+-- Keep approved listing photos visible through per-request Storage authorization.
+-- Deploy the matching download-based client alongside this change.
+begin;
+
+update storage.buckets set public = false where id = 'listing-photos';
+
+create or replace function public.get_public_unit_listings(
+  p_country_id uuid default null,
+  p_area text default null,
+  p_min_rent numeric default null,
+  p_max_rent numeric default null,
+  p_bedrooms numeric default null,
+  p_availability text default null
+)
+returns table (
+  id uuid,
+  country_id uuid,
+  country_name text,
+  country_code text,
+  city text,
+  public_area text,
+  property_name text,
+  title text,
+  summary text,
+  unit_summary text,
+  monthly_rent numeric,
+  availability_status text,
+  available_from date,
+  bedrooms numeric,
+  bathrooms numeric,
+  show_rent boolean,
+  photo_urls text[],
+  photo_paths text[]
+)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select
+    ul.id,
+    ul.country_id,
+    c.name,
+    c.code,
+    p.city,
+    coalesce(nullif(ul.public_area, ''), p.city),
+    p.name,
+    ul.title,
+    ul.summary,
+    trim(concat('Unit ', u.unit_number, ' - ', u.bedrooms, ' bed, ', u.bathrooms, ' bath')),
+    case when ul.show_rent then u.monthly_rent else null end,
+    ul.availability_status,
+    ul.available_from,
+    u.bedrooms,
+    u.bathrooms,
+    ul.show_rent,
+    '{}'::text[] as photo_urls,
+    case when ul.show_photos then array(
+      select photo.path from unnest(ul.photo_paths) with ordinality as photo(path, position)
+      where split_part(photo.path, '/', 2) = ul.unit_id::text
+      order by photo.position
+    ) else '{}'::text[] end
+  from public.unit_listings ul
+  join public.units u on u.id = ul.unit_id
+  join public.properties p on p.id = ul.property_id and p.id = u.property_id and p.landlord_id = ul.landlord_id
+  left join public.countries c on c.id = ul.country_id
+  where ul.status = 'published'
+    and mushavo_private.listing_landlord_available(p.landlord_id)
+    and ul.archived_at is null
+    and p.archived_at is null
+    and u.archived_at is null
+    and (u.status = 'vacant' or ul.availability_status = 'available_soon')
+    and (p_country_id is null or ul.country_id = p_country_id)
+    and (p_area is null or p_area = '' or p.city ilike '%' || p_area || '%' or ul.public_area ilike '%' || p_area || '%' or p.name ilike '%' || p_area || '%')
+    and (p_min_rent is null or (ul.show_rent and u.monthly_rent >= p_min_rent))
+    and (p_max_rent is null or (ul.show_rent and u.monthly_rent <= p_max_rent))
+    and (p_bedrooms is null or u.bedrooms >= p_bedrooms)
+    and (p_availability is null or p_availability = '' or ul.availability_status = p_availability)
+  order by ul.published_at desc nulls last, ul.created_at desc
+$$;
+
+-- Public visitors use the projection, which applies the listing's visibility choices.
+drop policy if exists "unit listings public published read" on public.unit_listings;
+revoke select on public.unit_listings from public, anon;
+revoke execute on function public.get_manageable_listing_units() from public, anon;
+grant execute on function public.get_manageable_listing_units() to authenticated;
+
+create or replace function public.can_read_listing_photo(p_object_name text)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $listing_photo$
+declare
+  target_unit uuid;
+begin
+  target_unit := split_part(p_object_name, '/', 2)::uuid;
+  return exists (
+    select 1
+    from public.unit_listings listing
+    join public.units unit on unit.id = listing.unit_id
+    join public.properties property on property.id = unit.property_id and property.id = listing.property_id
+      and property.landlord_id = listing.landlord_id
+    where listing.unit_id = target_unit
+      and p_object_name = any(listing.photo_paths)
+      and listing.archived_at is null
+      and unit.archived_at is null
+      and property.archived_at is null
+      and (
+        (listing.status = 'published' and listing.show_photos and mushavo_private.listing_landlord_available(property.landlord_id) and
+          (unit.status = 'vacant' or listing.availability_status = 'available_soon'))
+        or (auth.uid() is not null and public.crm_can_access_property(property.id, 'can_publish_listings'))
+      )
+  );
+exception when invalid_text_representation then
+  return false;
+end;
+$listing_photo$;
+revoke all on function public.can_read_listing_photo(text) from public;
+grant execute on function public.can_read_listing_photo(text) to anon, authenticated;
+
+drop policy if exists "listing photos public read" on storage.objects;
+drop policy if exists "listing photos read eligible" on storage.objects;
+create policy "listing photos read eligible"
+on storage.objects for select to anon, authenticated
+using (
+  bucket_id = 'listing-photos'
+  and storage.allow_any_operation(array['object.get_authenticated', 'object.get_authenticated_info', 'object.head_authenticated_info'])
+  and public.can_read_listing_photo(name)
+);
+
+-- Storage also checks SELECT when removing an upload or cleaning up a failed save.
+drop policy if exists "listing photos own file changes" on storage.objects;
+create policy "listing photos own file changes"
+on storage.objects for select to authenticated
+using (
+  bucket_id = 'listing-photos'
+  and storage.allow_any_operation(array['object.upload', 'object.upload_update', 'object.delete', 'object.delete_many'])
+  and public.can_manage_listing_photo(name)
+);
+
+notify pgrst, 'reload schema';
+commit;
+
+-- 20261208205000_scoped_tenant_archive.sql
+begin;
+
+-- The management archive and platform list actions operate on one landlord's
+-- relationship. An authenticated tenant account can have several such rows.
+create or replace function mushavo_private.change_tenant_archive(
+  p_tenant_id uuid, p_archived boolean, p_platform_list boolean
+) returns void language plpgsql security definer set search_path = '' as $$
+declare
+  actor uuid := auth.uid();
+  actor_role public.user_role;
+  target public.tenants%rowtype;
+  tenancy record;
+  allowed boolean;
+  prior_self_write text := current_setting('request.mushavo_tenant_self_write',true);
+begin
+  if actor is null or p_archived is null or public.my_account_access_state() is distinct from 'active' then
+    raise exception 'An active account is required.' using errcode = '42501';
+  end if;
+  actor_role := public.current_profile_role();
+  select * into target from public.tenants where id = p_tenant_id for update;
+  if not found or target.landlord_id is null then
+    raise exception 'This landlord relationship is unavailable.' using errcode = '42501';
+  end if;
+
+  if p_platform_list then
+    allowed := public.is_super_admin() or
+      (actor_role = 'admin_staff' and public.admin_staff_can_access_landlord(target.landlord_id));
+  elsif p_archived then
+    allowed := case
+      when actor_role = 'landlord' then target.landlord_id = actor
+      when actor_role = 'staff' then public.current_landlord_id() = target.landlord_id
+        and public.staff_permission_flag('can_view_tenants') and public.staff_permission_flag('can_archive_tenants')
+        and public.staff_can_access_tenant(target.id)
+      when actor_role in ('management_leader','management_staff') then
+        public.management_permission_flag('can_view_tenants',target.landlord_id)
+        and public.management_permission_flag('can_archive_tenants',target.landlord_id)
+        and public.management_can_access_tenant(target.id)
+      else false end;
+  end if;
+  if allowed is distinct from true then
+    raise exception 'This landlord relationship is unavailable.' using errcode = '42501';
+  end if;
+  if p_archived = (target.archived_at is not null) then return; end if;
+
+  if not p_archived then
+    -- A platform administrator can reverse a platform list action. Restore does
+    -- not undo a tenant's withdrawal or grant consent for a pending invitation.
+    if not target.invite_accepted or target.profile_id is null or not exists (
+      select 1 from public.profiles p where p.id = target.archived_by and p.role in ('super_admin','admin_staff')
+    ) then
+      raise exception 'Ask the landlord to send a fresh tenant invitation.' using errcode = '42501';
+    end if;
+    perform set_config('request.mushavo_tenant_self_write','true',true);
+    update public.tenants set archived_at = null, archived_by = null where id = target.id;
+    perform set_config('request.mushavo_tenant_self_write',coalesce(prior_self_write,''),true);
+    return;
+  end if;
+
+  -- Taking the relationship lock above serializes with the lease guard below.
+  -- Check every active lease before changing any. A relationship can span units.
+  for tenancy in select l.id, l.unit_id, l.landlord_id from public.leases l
+      where l.tenant_id = target.id and l.status = 'active' order by l.id for update
+  loop
+    if p_platform_list then
+      raise exception 'Close active leases before archiving the relationship from this list.' using errcode = '23514';
+    end if;
+    if tenancy.landlord_id is distinct from target.landlord_id or
+       mushavo_private.unit_owner(tenancy.unit_id) is distinct from target.landlord_id or
+       (actor_role = 'staff' and not public.staff_can_access_unit(tenancy.unit_id)) or
+       (actor_role in ('management_leader','management_staff') and not public.management_can_access_unit(tenancy.unit_id)) then
+      raise exception 'Every active lease must be within your assignment.' using errcode = '42501';
+    end if;
+    if not (public.property_unit_permission_allowed('can_terminate_leases',target.landlord_id)
+            or public.property_unit_permission_allowed('can_mark_units_vacant',target.landlord_id)) then
+      raise exception 'Closing active leases requires lease termination or vacancy permission.' using errcode = '42501';
+    end if;
+  end loop;
+  if not p_platform_list then
+    -- The lease trigger updates occupancy only if no other active lease remains.
+    update public.leases set status = 'terminated'
+      where tenant_id = target.id and landlord_id = target.landlord_id and status = 'active';
+  end if;
+  -- Retain the original profile link as historical evidence. Active-relationship
+  -- queries and creation of new leases both exclude the archived row.
+  perform set_config('request.mushavo_tenant_self_write','true',true);
+  update public.tenants set archived_at = now(), archived_by = actor where id = target.id;
+  perform set_config('request.mushavo_tenant_self_write',coalesce(prior_self_write,''),true);
+  update public.invite_tokens it set used = true, expires_at = least(it.expires_at,now())
+    where it.role = 'tenant' and it.landlord_id = target.landlord_id and not it.used
+      and (it.metadata ->> 'tenant_id' = target.id::text or it.token = target.invite_token);
+end;
+$$;
+revoke all on function mushavo_private.change_tenant_archive(uuid,boolean,boolean) from public, anon, authenticated;
+
+create or replace function public.delete_tenant_account(p_tenant_id uuid)
+returns void language sql security definer set search_path = '' as $$
+  select mushavo_private.change_tenant_archive(p_tenant_id,true,false)
+$$;
+create or replace function public.set_tenant_relationship_archived(p_tenant_id uuid, p_archived boolean)
+returns void language sql security definer set search_path = '' as $$
+  select mushavo_private.change_tenant_archive(p_tenant_id,p_archived,true)
+$$;
+revoke all on function public.delete_tenant_account(uuid), public.set_tenant_relationship_archived(uuid,boolean) from public, anon, authenticated;
+grant execute on function public.delete_tenant_account(uuid), public.set_tenant_relationship_archived(uuid,boolean) to authenticated;
+
+-- The browser cannot bypass the scoped transaction by setting archive columns
+-- in either a relationship or the tenant's independent global profile.
+create or replace function mushavo_private.guard_direct_tenant_archive()
+returns trigger language plpgsql security invoker set search_path = '' as $$
+begin
+  if current_user in ('authenticated','anon') and
+     (old.archived_at,old.archived_by) is distinct from (new.archived_at,new.archived_by) then
+    if tg_table_name = 'tenants' then
+      raise exception 'Use the tenant relationship archive action.' using errcode = '42501';
+    elsif old.role = 'tenant' or new.role = 'tenant' then
+      raise exception 'A landlord relationship cannot archive the independent tenant account.' using errcode = '42501';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function mushavo_private.guard_direct_tenant_archive() from public, anon, authenticated;
+drop trigger if exists tenants_guard_direct_archive on public.tenants;
+create trigger tenants_guard_direct_archive before update of archived_at,archived_by on public.tenants
+for each row execute function mushavo_private.guard_direct_tenant_archive();
+drop trigger if exists tenant_profiles_guard_direct_archive on public.profiles;
+create trigger tenant_profiles_guard_direct_archive before update of archived_at,archived_by on public.profiles
+for each row execute function mushavo_private.guard_direct_tenant_archive();
+
+create or replace function mushavo_private.guard_lease_relationship()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_op = 'UPDATE' and (old.unit_id,old.landlord_id,old.tenant_id) is not distinct from
+                           (new.unit_id,new.landlord_id,new.tenant_id)
+    and (new.status <> 'active' or old.status = 'active') then return new; end if;
+  perform 1 from public.tenants t where t.id = new.tenant_id and t.landlord_id = new.landlord_id
+    and t.profile_id is not null and t.invite_accepted and t.archived_at is null for share;
+  if not found or new.landlord_id is distinct from mushavo_private.unit_owner(new.unit_id) then
+    raise exception 'Choose a unit you manage and a tenant who accepted this landlord relationship.' using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists leases_guard_relationship on public.leases;
+create trigger leases_guard_relationship before insert or update of tenant_id,landlord_id,unit_id,status
+on public.leases for each row execute function mushavo_private.guard_lease_relationship();
+
+-- Ending the final permitted lease derives vacancy through its nested trigger.
+-- Direct vacancy edits still require the dedicated action permission.
+create or replace function public.enforce_unit_update_permissions()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if public.current_profile_role() = 'landlord' then
+    return new;
+  end if;
+
+  if (
+    old.unit_number is distinct from new.unit_number
+    or old.bedrooms is distinct from new.bedrooms
+    or old.bathrooms is distinct from new.bathrooms
+    or old.monthly_rent is distinct from new.monthly_rent
+    or old.property_id is distinct from new.property_id
+  ) and not public.property_unit_permission_allowed('can_edit_units', mushavo_private.unit_owner(old.id)) then
+    raise exception 'Missing permission: edit units.';
+  end if;
+
+  if (
+    old.status is distinct from new.status
+    and new.status = 'vacant'
+  ) and not (
+    public.property_unit_permission_allowed('can_mark_units_vacant', mushavo_private.unit_owner(old.id))
+    or (
+      pg_trigger_depth() > 1
+      and public.property_unit_permission_allowed('can_terminate_leases', mushavo_private.unit_owner(old.id))
+      and (public.staff_can_access_unit(old.id) or public.management_can_access_unit(old.id))
+      and not exists (select 1 from public.leases l where l.unit_id = old.id and l.status = 'active')
+    )
+  ) then
+    raise exception 'Missing permission: mark units vacant.';
+  end if;
+
+  if (
+    old.archived_at is distinct from new.archived_at
+    or old.archived_by is distinct from new.archived_by
+  ) and not public.property_unit_permission_allowed('can_archive_units', mushavo_private.unit_owner(old.id)) then
+    raise exception 'Missing permission: archive units.';
+  end if;
+
+  return new;
+end;
+$$;
+
+commit;
+
+-- 20261208211000_signup_markets.sql
+-- Controls new self-service profiles only. Existing accounts and token-based invitations keep their paths.
+alter table public.countries add column if not exists market_enabled_at timestamptz;
+
+create or replace function public.signup_markets(p_country_id uuid default null)
+returns table (id uuid, name text, code text, currency_code text, signup_enabled boolean)
+language sql stable security definer set search_path = ''
+as $$
+  select c.id, c.name, c.code, c.currency_code, coalesce(c.market_enabled_at <= now(), false)
+  from public.countries c
+  where c.archived_at is null and (p_country_id is null or c.id = p_country_id)
+  order by c.name, c.id;
+$$;
+
+create or replace function public.signup_market_enabled(p_country_id uuid)
+returns boolean language sql stable security definer set search_path = ''
+as $$
+  select exists (
+    select 1 from public.signup_markets(p_country_id) c
+    where c.id = p_country_id and c.signup_enabled
+  );
+$$;
+
+revoke all on function public.signup_markets(uuid), public.signup_market_enabled(uuid) from public;
+grant execute on function public.signup_markets(uuid), public.signup_market_enabled(uuid) to anon, authenticated;
+
+create or replace function public.register_tenant_account(
+  p_full_name text,
+  p_phone text,
+  p_id_number text,
+  p_country_id uuid default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  user_id uuid := auth.uid();
+  user_email text;
+  normalized_email text;
+  normalized_name text := trim(coalesce(p_full_name, ''));
+  normalized_phone text := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
+  raw_phone text := trim(coalesce(p_phone, ''));
+  normalized_id text := lower(trim(coalesce(p_id_number, '')));
+  tenant_id uuid;
+  existing_profile public.profiles%rowtype;
+begin
+  if user_id is null then
+    raise exception 'You must be signed in to create a tenant account.';
+  end if;
+
+  select lower(coalesce(u.email, '')) into user_email
+  from auth.users u where u.id = user_id for update;
+
+  select p.* into existing_profile from public.profiles p where p.id = user_id for update;
+  if found then
+    if existing_profile.role <> 'tenant' or existing_profile.archived_at is not null
+       or existing_profile.access_suspended_at is not null then
+      raise exception 'This account is not eligible for tenant signup.';
+    end if;
+    select t.id into tenant_id from public.tenants t
+    where t.profile_id = user_id and t.archived_at is null
+    order by (t.landlord_id is null) desc, t.created_at, t.id limit 1;
+    if found then
+      perform public.clear_completed_tenant_signup_id();
+      return tenant_id;
+    end if;
+    if exists (select 1 from public.tenants t where t.profile_id = user_id) then
+      raise exception 'Contact support to review the existing tenant record.';
+    end if;
+  end if;
+
+  normalized_email := lower(trim(coalesce(user_email, '')));
+
+  if normalized_name = '' or normalized_email = '' or length(normalized_phone) < 6 or normalized_id = '' or p_country_id is null then
+    raise exception 'Name, country, email, phone number, and national ID number are required.';
+  end if;
+
+  -- Serialize disabling this market with accepting a new direct registration.
+  perform c.id from public.countries c
+  where c.id = p_country_id and c.archived_at is null
+    and (existing_profile.id is not null or c.market_enabled_at <= now())
+  for share;
+  if not found then
+    raise exception 'Self-service signup is unavailable in this country.';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtextextended('mushavo-signup-email:' || normalized_email, 0));
+  perform pg_advisory_xact_lock(hashtextextended('mushavo-signup-phone:' || normalized_phone, 0));
+  perform pg_advisory_xact_lock(hashtextextended('mushavo-signup-id:' || normalized_id, 0));
+
+  if exists (
+    select 1
+    from public.profiles p
+    where p.id <> user_id
+      and lower(coalesce(p.email, '')) = normalized_email
+  ) then
+    raise exception 'Your account already exists. Please contact Mushavo Homes support.';
+  end if;
+
+  if exists (
+    select 1
+    from public.profiles p
+    where p.id <> user_id
+      and regexp_replace(coalesce(p.phone, ''), '\D', '', 'g') = normalized_phone
+  ) then
+    raise exception 'Your account already exists. Please contact Mushavo Homes support.';
+  end if;
+
+  if exists (
+    select 1
+    from public.tenants t
+    where t.profile_id is not null
+      and t.profile_id <> user_id
+      and lower(coalesce(t.email, '')) = normalized_email
+  ) then
+    raise exception 'Your account already exists. Please contact Mushavo Homes support.';
+  end if;
+
+  if exists (
+    select 1
+    from public.tenants t
+    where t.profile_id is not null
+      and t.profile_id <> user_id
+      and regexp_replace(coalesce(t.phone, ''), '\D', '', 'g') = normalized_phone
+  ) then
+    raise exception 'Your account already exists. Please contact Mushavo Homes support.';
+  end if;
+
+  if exists (
+    select 1
+    from public.tenants t
+    where t.profile_id is not null
+      and t.profile_id <> user_id
+      and lower(trim(coalesce(t.id_number, ''))) = normalized_id
+  ) then
+    raise exception 'Your account already exists. Please contact Mushavo Homes support.';
+  end if;
+
+  insert into public.profiles (
+    id,
+    landlord_id,
+    full_name,
+    phone,
+    email,
+    role,
+    country_id
+  )
+  values (
+    user_id,
+    null,
+    normalized_name,
+    raw_phone,
+    normalized_email,
+    'tenant',
+    p_country_id
+  ) on conflict (id) do nothing;
+
+  perform set_config('request.mushavo_tenant_self_write', 'true', true);
+
+  insert into public.tenants (
+    landlord_id,
+    profile_id,
+    full_name,
+    phone,
+    email,
+    id_number,
+    country_id,
+    invite_accepted
+  )
+  values (
+    null,
+    user_id,
+    normalized_name,
+    raw_phone,
+    normalized_email,
+    p_id_number,
+    p_country_id,
+    true
+  )
+  returning id into tenant_id;
+
+  perform public.clear_completed_tenant_signup_id();
+  return tenant_id;
+end;
+$$;
+
+create or replace function public.register_free_landlord(
+  p_full_name text,
+  p_phone text default '',
+  p_country_id uuid default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  user_email text;
+  normalized_phone text := regexp_replace(coalesce(p_phone, ''), '\D', '', 'g');
+begin
+  if auth.uid() is null then
+    raise exception 'You must be signed in to create a landlord account.';
+  end if;
+
+  select lower(trim(coalesce(u.email, ''))) into user_email from auth.users u where u.id = auth.uid() for update;
+
+  if trim(coalesce(p_full_name, '')) = '' then
+    raise exception 'Full name is required.';
+  end if;
+
+  if p_country_id is null then
+    raise exception 'Country is required.';
+  end if;
+
+  -- Serialize disabling this market with accepting a new direct registration.
+  perform c.id from public.countries c
+  where c.id = p_country_id and c.archived_at is null
+    and c.market_enabled_at <= now()
+  for share;
+  if not found then
+    raise exception 'Self-service signup is unavailable in this country.';
+  end if;
+
+  if user_email = '' then
+    raise exception 'Email could not be read from the signed in user.';
+  end if;
+
+  if length(normalized_phone) < 6 then
+    raise exception 'Enter a valid phone number.';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('mushavo-signup-email:' || user_email, 0));
+  perform pg_advisory_xact_lock(hashtextextended('mushavo-signup-phone:' || normalized_phone, 0));
+
+  if exists (select 1 from public.profiles p where p.id = auth.uid()) then
+    raise exception 'This login already has a Mushavo Homes profile.';
+  end if;
+
+  if exists (select 1 from public.profiles p where lower(p.email) = user_email and p.archived_at is null) then
+    raise exception 'A Mushavo Homes account already exists for this email.';
+  end if;
+
+  if exists (select 1 from public.tenants t where lower(t.email) = user_email and t.archived_at is null) then
+    raise exception 'A Mushavo Homes account already exists for this email.';
+  end if;
+
+  if exists (
+    select 1
+    from public.invite_tokens it
+    where lower(it.email) = user_email
+      and it.used = false
+      and it.expires_at > now()
+  ) then
+    raise exception 'A Mushavo Homes account already exists for this email.';
+  end if;
+
+  if length(normalized_phone) >= 6 and exists (
+    select 1
+    from public.profiles p
+    where regexp_replace(coalesce(p.phone, ''), '\D', '', 'g') = normalized_phone
+      and p.archived_at is null
+  ) then
+    raise exception 'A Mushavo Homes account already exists for this phone number.';
+  end if;
+
+  if length(normalized_phone) >= 6 and exists (
+    select 1
+    from public.tenants t
+    where regexp_replace(coalesce(t.phone, ''), '\D', '', 'g') = normalized_phone
+      and t.archived_at is null
+  ) then
+    raise exception 'A Mushavo Homes account already exists for this phone number.';
+  end if;
+
+  if exists (
+    select 1 from public.invite_tokens it
+    where not it.used and it.expires_at > now()
+      and regexp_replace(coalesce(it.metadata ->> 'phone', ''), '\D', '', 'g') = normalized_phone
+  ) then
+    raise exception 'An account could not be registered with those details.';
+  end if;
+
+  insert into public.profiles (
+    id,
+    landlord_id,
+    full_name,
+    phone,
+    email,
+    role,
+    country_id,
+    email_verified,
+    verified_at
+  )
+  values (
+    auth.uid(),
+    null,
+    trim(p_full_name),
+    coalesce(trim(p_phone), ''),
+    user_email,
+    'landlord',
+    p_country_id,
+    true,
+    now()
+  );
+
+  update public.landlord_subscriptions
+  set
+    subscription_plan = 'free',
+    property_limit = 1,
+    unit_limit = 1,
+    personal_staff_limit = 0,
+    partner_connection_limit = 1,
+    status = 'active',
+    expires_at = '2099-12-31 23:59:59+00',
+    country_id = p_country_id,
+    notes = 'Free landlord plan: 1 property, 1 unit, 0 personal staff, and 1 IPM or PMC connection.',
+    updated_at = now()
+  where landlord_id = auth.uid();
+
+  if not found then
+    insert into public.landlord_subscriptions (
+      landlord_id,
+      subscription_plan,
+      property_limit,
+      unit_limit,
+      personal_staff_limit,
+      partner_connection_limit,
+      status,
+      expires_at,
+      country_id,
+      notes
+    )
+    values (
+      auth.uid(),
+      'free',
+      1,
+      1,
+      0,
+      1,
+      'active',
+      '2099-12-31 23:59:59+00',
+      p_country_id,
+      'Free landlord plan: 1 property, 1 unit, 0 personal staff, and 1 IPM or PMC connection.'
+    );
+  end if;
+
+  return auth.uid();
+end;
+$$;
+
+revoke all on function public.register_tenant_account(text,text,text,uuid),
+  public.register_free_landlord(text,text,uuid) from public, anon;
+grant execute on function public.register_tenant_account(text,text,text,uuid),
+  public.register_free_landlord(text,text,uuid) to authenticated;

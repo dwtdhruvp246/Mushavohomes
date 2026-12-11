@@ -1,0 +1,24 @@
+{
+  "name": "mushavo-homes-web",
+  "private": true,
+  "scripts": {
+    "assets": "node scripts/build-browser-assets.cjs",
+    "build": "npm run assets && node scripts/build-static.cjs",
+    "test": "node --test --test-concurrency=1 scripts/test-*.cjs",
+    "test:browser": "node --test --test-concurrency=1 tests/*.cjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "5.3.1",
+    "@supabase/supabase-js": "2.120.0",
+    "alpinejs": "3.17.6",
+    "jspdf": "4.2.1",
+    "qrcode-generator": "2.0.4"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.2",
+    "axe-core": "4.14.1",
+    "pg": "8.23.1",
+    "playwright": "1.62.1",
+    "tailwindcss": "3.4.19"
+  }
+}

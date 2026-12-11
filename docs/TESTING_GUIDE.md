@@ -11,7 +11,7 @@ Use this guide to choose targeted tests. Do not run every test for every small c
 - Free active landlord shows unlimited/no expiry.
 - Landlord signup redirects to login after successful signup.
 - Tenant signup creates a tenant account without requiring landlord permission.
-- Duplicate email or phone blocks signup before leaving unwanted auth/profile records.
+- Authenticated registration checks duplicate identities. Test both immediate sessions and email verification, including a second attempt to finish the tenant profile.
 
 ## Admin And Admin Staff
 
@@ -48,7 +48,7 @@ Use this guide to choose targeted tests. Do not run every test for every small c
 - Other payment does not reduce rent balance.
 - Maintenance payment does not reduce rent balance.
 - Deposit can be paid but is not revenue.
-- Receipts download where available.
+- Receipts download where available. Check the recorded landlord and confirm an unknown currency stays identified on screen and in the receipt.
 - Landlord finance is not visible to IPM/PMC as landlord private finance.
 - IPM/PMC personal finance tracks landlord payments to IPM/PMC.
 

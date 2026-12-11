@@ -1,78 +1,180 @@
-// In-memory PostgreSQL only. No network, database credentials or live notifications.
-// With no argument: install the new schema and reapply its migrations twice.
-// Optional argument: path to the pre-upgrade schema SQL to test a populated upgrade.
-const { PGlite } = require('@electric-sql/pglite');
-const { pgcrypto } = require('@electric-sql/pglite/contrib/pgcrypto');
+// Disposable PostgreSQL. The fixture contains invented identities and financial records.
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const root = path.resolve(__dirname, '..');
-const legacy = process.argv[2];
+const { execFileSync } = require('node:child_process');
+const { PGlite } = require('@electric-sql/pglite');
+const { pgcrypto } = require('@electric-sql/pglite/contrib/pgcrypto');
+
+const root = path.join(__dirname, '..');
+const pinned = '3c107b107e4436c04289ccce396b108ac345739c';
+const schemaBlob = 'aa3e4a7dc18de5417f6d10daec787271d2b0cb25';
+const [argument, schemaPath] = process.argv.slice(2);
+const mode = argument?.startsWith('--') ? argument : argument ? '--ledger-base' : '--fresh';
+const legacy = mode === '--ledger-base';
+const read = name => fs.readFileSync(path.resolve(root, name), 'utf8').replaceAll('\r', '');
+const id = n => '00000000-0000-0000-0000-' + String(n).padStart(12, '0');
+
+async function install(db, source) {
+  for (const block of source.split(/^commit;[ \t]*$/mi)) {
+    if (block.trim()) await db.exec(block + (/^begin;[ \t]*$/mi.test(block) ? '\ncommit;' : ''));
+  }
+}
+
+async function providerFixture(db) {
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role bypassrls;
+    create schema auth; create schema storage; create schema extensions;
+    create function storage.allow_any_operation(text[]) returns boolean language sql stable as
+      $$select coalesce(current_setting('storage.operation',true) = any($1),false)$$;
+    create table auth.users(id uuid primary key,email text,phone text,email_confirmed_at timestamptz,
+      raw_user_meta_data jsonb default '{}',raw_app_meta_data jsonb default '{}');
+    create table auth.identities(id uuid primary key,user_id uuid references auth.users(id) on delete cascade,
+      provider text,provider_id text,identity_data jsonb default '{}',updated_at timestamptz);
+    create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
+    create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text,name text,owner uuid,owner_id text,metadata jsonb);
+    create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+    create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;
+    grant usage on schema auth,storage,public to anon,authenticated,service_role;
+    create publication supabase_realtime;`);
+}
+
+function getBase() {
+  if (mode === '--fresh') return read('rentradar_loop1_schema.sql');
+  if (legacy) return read(schemaPath || argument);
+  const bytes = schemaPath ? fs.readFileSync(schemaPath) : execFileSync('git', ['show', pinned + ':rentradar_loop1_schema.sql'], { cwd: root, maxBuffer: 4_000_000 });
+  const blob = crypto.createHash('sha1').update('blob ' + bytes.length + '\0').update(bytes).digest('hex');
+  assert.equal(blob, schemaBlob, 'Exact original schema required');
+  return bytes.toString().replaceAll('\r', '');
+}
+
+async function seedRecords(db) {
+  const seed = sql => db.exec(sql.replace(/#(\d+)/g, (_, n) => "'" + id(n) + "'"));
+  await seed(`insert into auth.users(id,email,email_confirmed_at) values (#1,'owner@example.invalid',now()),(#2,'tenant@example.invalid',now()),(#90,'second-owner@example.invalid',now());
+    update auth.users set raw_user_meta_data='{"id_number":"TEST-ID","mushavo_signup":"tenant_direct","full_name":"Fixture tenant"}' where id=#2;
+    insert into auth.identities(id,user_id,provider,provider_id,identity_data) values (#14,#2,'email',#2,'{"id_number":"TEST-ID","keep":"provider claim"}');
+    insert into public.profiles(id,email,full_name,role) values (#1,'owner@example.invalid','Fixture owner','landlord'),(#2,'tenant@example.invalid','Fixture tenant','tenant'),(#90,'second-owner@example.invalid','Another owner','landlord');
+    insert into public.landlord_subscriptions(landlord_id,status,subscription_plan) values (#1,'active','free'),(#90,'active','free') on conflict do nothing;
+    set request.jwt.claim.sub = #1;
+    insert into properties(id,landlord_id,name,city,address) values(#3,#1,'Property','City','Address');
+    insert into units(id,property_id,unit_number,monthly_rent) values(#4,#3,'A',500);
+    insert into tenants(id,profile_id,landlord_id,email,full_name,id_number,invite_accepted) values(#5,#2,#1,'tenant@example.invalid','Tenant','TEST-ID',true);
+    insert into leases(id,unit_id,landlord_id,tenant_id,start_date,end_date,monthly_rent,deposit_amount,deposit_paid) values(#6,#4,#1,#5,(current_date-interval '1 year')::date,(current_date+interval '1 year')::date,500,500,true);
+    insert into property_inspections(id,property_id,landlord_id,unit_id,lease_id,tenant_id,status,tenant_signed_at,tenant_signature_name,summary_notes) values(#7,#3,#1,#4,#6,#5,'completed',now(),'Fixture tenant','Original contents');
+    insert into platform_payments(id,payer_type,landlord_id,amount_paid,period_start,period_end${legacy?'':',currency_code'}) values(#8,'landlord',#1,19,'2020-01-01','2020-01-31'${legacy?'':", 'MYR'"});
+    insert into invite_tokens(id,landlord_id,email,role) values(#9,#1,'invited@example.invalid','tenant');`);
+  // Historical five-ledger upgrade is supported even for pre-currency/pre-settlement data.
+  if (!legacy) await seed(`insert into payments(id,lease_id,amount_paid,payment_date,payment_method,payment_purpose,recorded_by,receipt_number,proof_file_path)
+      values (#10,#6,125,current_date,'cash','rent',#1,'TEST-RENT','private/test/rent.pdf'),(#11,#6,500,current_date,'cash','deposit',#1,'TEST-DEPOSIT',null);
+    insert into payment_submissions(id,lease_id,tenant_id,amount_claimed,payment_date,payment_method,payment_purpose,proof_image_path)
+      values(#12,#6,#5,25,current_date,'bank_transfer','deposit','private/test/proof.jpg');
+    insert into deposit_settlements(id,lease_id,landlord_id,tenant_id,deposit_amount,deductions_amount,refund_amount,status)
+      values(#13,#6,#1,#5,500,25,475,'paid');
+    insert into storage.objects(id,bucket_id,name,owner_id,metadata)
+      values(#15,'payment-proofs','private/test/proof.jpg',#2,'{"mimetype":"image/jpeg"}');`);
+}
+
+async function history(db) {
+  return (await db.query(`select
+    (select jsonb_agg(jsonb_build_array(id,email,raw_user_meta_data,email_confirmed_at) order by id) from auth.users) identities,
+    (select jsonb_agg(to_jsonb(i) order by id) from auth.identities i) providers,
+    (select jsonb_agg(jsonb_build_array(id,role,full_name,landlord_id,archived_at,access_suspended_at) order by id) from profiles) profiles,
+    (select jsonb_agg(jsonb_build_array(id,profile_id,landlord_id,id_number) order by id) from tenants) tenants,
+    (select jsonb_agg(jsonb_build_array(id,landlord_id,tenant_id,unit_id,deposit_paid,deposit_amount)) from leases) leases,
+    (select jsonb_agg(jsonb_build_array(id,lease_id,tenant_id,tenant_signature_name,tenant_signed_at,summary_notes)) from property_inspections) inspections,
+    (select jsonb_agg(jsonb_build_array(id,landlord_id,amount_paid,period_start,period_end)) from platform_payments) receipts,
+    (select jsonb_agg(jsonb_build_array(id,amount_paid,receipt_number,payment_purpose,proof_file_path) order by id) from payments) payments,
+    (select jsonb_agg(jsonb_build_array(id,tenant_id,amount_claimed,status,proof_image_path) order by id) from payment_submissions) submissions,
+    (select jsonb_agg(jsonb_build_array(id,deposit_amount,deductions_amount,refund_amount,status) order by id) from deposit_settlements) settlements,
+    (select jsonb_agg(jsonb_build_array(id,bucket_id,name,metadata) order by id) from storage.objects) storage,
+    (select jsonb_agg(jsonb_build_array(id,role,landlord_id,used,token) order by id) from invite_tokens) invites,
+    (select count(*)::int from notifications) notifications, (select count(*)::int from automation_runs) reminders`)).rows[0];
+}
+
+async function catalog(db) {
+  const queries = {
+    routines: `select n.nspname, p.proname, pg_get_function_identity_arguments(p.oid) as args,
+      pg_get_functiondef(p.oid) definition, p.proacl::text acl from pg_proc p join pg_namespace n on n.oid=p.pronamespace
+      where n.nspname in ('public','mushavo_private') and p.prokind='f'
+      order by 1,2,3`,
+    policies: `select schemaname,tablename,policyname,permissive,roles,cmd,qual,with_check from pg_policies
+      where schemaname in ('public','storage') order by 1,2,3`,
+    columns: `select table_schema,table_name,column_name,grantee,privilege_type,is_grantable from information_schema.column_privileges
+      where table_schema in ('public','storage') and grantee in ('anon','authenticated','service_role','PUBLIC') order by 1,2,3,4,5,6`
+  };
+  const result = {};
+  for (const [key, sql] of Object.entries(queries)) {
+    const rows = (await db.query(sql)).rows;
+    result[key] = { count: rows.length, sha256: crypto.createHash('sha256').update(JSON.stringify(rows)).digest('hex') };
+  }
+  return result;
+}
+
+async function roles(db) {
+  const asUser = async n => {
+    await db.exec('reset role');
+    await db.query("select set_config('request.jwt.claim.sub',$1,false)", [id(n)]);
+    await db.exec('set role authenticated');
+  };
+  await asUser(1);
+  const deposits = (await db.query('select verified_deposit_total(l)::numeric verified, pending_deposit_total(l)::numeric pending, l.deposit_paid from public.leases l')).rows;
+  assert.equal(deposits.length, 1);
+  assert.deepEqual([Number(deposits[0].verified), Number(deposits[0].pending), deposits[0].deposit_paid], [legacy ? 0 : 500, legacy ? 0 : 25, true]);
+  const mismatches = await db.query(`select r.period_start,r.charged,r.verified_paid from public.leases l
+    cross join lateral public.get_active_rent_periods(l.id) r except select f.period_start,f.charged,f.verified_paid from public.leases l
+    cross join lateral public.get_payment_form_rent_periods(l.id) f`);
+  assert.equal(mismatches.rows.length, 0);
+  assert.ok((await db.query('select count(*)::int n from public.get_active_rent_periods()')).rows[0].n > 0);
+  await asUser(2);
+  assert.ok((await db.query('select count(*)::int n from public.get_payment_form_rent_periods($1)', [id(6)])).rows[0].n > 0);
+  await asUser(90);
+  assert.equal((await db.query('select count(*)::int n from public.get_payment_form_rent_periods($1)', [id(6)])).rows[0].n, 0);
+  assert.equal((await db.query('select id from leases where id=$1', [id(6)])).rows.length, 0);
+  await db.exec('reset role');
+  if (!legacy) {
+    for (const role of ['anon','authenticated']) {
+      for (const routine of ['signup_identity_exists(text,text)','tenant_signup_identity_exists(text,text,text)','create_super_admin(text,text)']) {
+        assert.equal((await db.query("select has_function_privilege($1,$2,'execute') allowed", [role,'public.'+routine])).rows[0].allowed, false);
+      }
+      for (const [table, column] of [['auth.users','raw_user_meta_data'],['auth.identities','identity_data']]) {
+        assert.equal((await db.query("select has_column_privilege($1,$2,$3,'select') allowed", [role,table,column])).rows[0].allowed, false);
+      }
+    }
+    assert.equal((await db.query("select has_table_privilege('anon','public.profiles','select') allowed")).rows[0].allowed, false);
+  }
+}
 
 async function main() {
-  const db = new PGlite({extensions:{pgcrypto}});
+  assert.ok(['--fresh','--ledger-base','--launch-base','--cumulative-base'].includes(mode), 'Unknown rehearsal mode');
+  const db = new PGlite({ extensions: { pgcrypto } });
   try {
-    await db.exec(`
-      create role anon; create role authenticated; create role service_role bypassrls;
-      create schema auth; create schema storage; create schema extensions;
-      create table auth.users(id uuid primary key,email text,phone text,raw_user_meta_data jsonb default '{}',raw_app_meta_data jsonb default '{}');
-      create table auth.identities(id uuid primary key,user_id uuid references auth.users(id));
-      create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
-      create table storage.objects(id uuid primary key default gen_random_uuid(),bucket_id text,name text,owner uuid,owner_id text,metadata jsonb);
-      create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
-      create function auth.jwt() returns jsonb language sql stable as $$select '{}'::jsonb$$;
-      grant usage on schema auth,storage,public to anon,authenticated,service_role;
-      create publication supabase_realtime;`);
-    const schema = fs.readFileSync(legacy || path.join(root,'rentradar_loop1_schema.sql'),'utf8').replaceAll('\r','');
-    // The historical baseline referenced this helper before defining it. It already
-    // exists on deployed installations. Do not provide a shim on the fresh-install path.
-    if (legacy) await db.exec(schema.match(/create or replace function public\.touch_updated_at\(\)[\s\S]*?\n\$\$;/i)[0]);
-    for (const part of schema.split(/^commit;[ \t]*$/mi)) {
-      if (part.trim()) await db.exec(part + (/^begin;[ \t]*$/mi.test(part) ? '\ncommit;' : ''));
+    await providerFixture(db);
+    const base = getBase();
+    if (legacy) await db.exec(base.match(/create or replace function public\.touch_updated_at\(\)[\s\S]*?\n\$\$;/i)[0]);
+    await install(db, base);
+    await seedRecords(db);
+    const before = await history(db);
+    const list = fs.readdirSync(path.join(root,'supabase/migrations')).filter(f => /^\d{14}_.*\.sql$/.test(f)).sort();
+    const files = mode === '--cumulative-base' ? ['existing_database_patch.sql'] : list.filter(f =>
+      legacy ? f.startsWith('202612081300') : mode !== '--launch-base' || !f.startsWith('202612081300')).map(f => 'supabase/migrations/'+f);
+    assert.ok(files.length);
+    let first;
+    for (let pass = 1; pass <= 2; pass++) {
+      for (const file of files) {
+        try { await install(db, read(file)); } catch (error) { throw new Error(file + ': ' + error.message, {cause: error}); }
+      }
+      assert.deepEqual(await history(db), before, 'Historical rows and counts changed');
+      assert.equal((await db.query('select currency_code from platform_payments')).rows[0].currency_code, legacy ? null : 'MYR');
+      const state = await catalog(db);
+      if (first) assert.deepEqual(state, first, 'Rerun changed security catalog');
+      first = state;
     }
-    const seed = s => db.exec(s.replace(/#(\d+)/g,(_,n)=>"'00000000-0000-0000-0000-"+n.padStart(12,'0')+"'"));
-    await seed(`insert into auth.users(id,email) values (#1,'owner@example.invalid'),(#2,'tenant@example.invalid');
-      insert into public.profiles(id,email,full_name,role) values (#1,'owner@example.invalid','Fixture owner','landlord'),(#2,'tenant@example.invalid','Fixture tenant','tenant');
-      set request.jwt.claim.sub = #1;
-      insert into properties(id,landlord_id,name,city,address) values(#3,#1,'Property','City','Address');
-      insert into units(id,property_id,unit_number,monthly_rent) values(#4,#3,'A',500);
-      insert into tenants(id,profile_id,landlord_id,email,full_name,invite_accepted) values(#5,#2,#1,'tenant@example.invalid','Tenant',true);
-      insert into leases(id,unit_id,landlord_id,tenant_id,start_date,end_date,monthly_rent,deposit_amount,deposit_paid) values(#6,#4,#1,#5,(current_date-interval '1 year')::date,(current_date+interval '1 year')::date,500,500,true);
-      insert into property_inspections(id,property_id,landlord_id,unit_id,lease_id,tenant_id,status,tenant_signed_at,tenant_signature_name,summary_notes) values(#7,#3,#1,#4,#6,#5,'completed',now(),'Fixture tenant','Original contents');
-      insert into platform_payments(id,payer_type,landlord_id,amount_paid,period_start,period_end${legacy?'':',currency_code'}) values(#8,'landlord',#1,19,'2020-01-01','2020-01-31'${legacy?'':", 'MYR'"});`);
-    const snapshot = async () => (await db.query(`select
-      (select jsonb_agg(jsonb_build_array(id,landlord_id,tenant_id,unit_id,deposit_paid,deposit_amount)) from leases) leases,
-      (select jsonb_agg(jsonb_build_array(id,lease_id,tenant_id,tenant_signature_name,tenant_signed_at,summary_notes)) from property_inspections) inspections,
-      (select jsonb_agg(jsonb_build_array(id,landlord_id,amount_paid,period_start,period_end)) from platform_payments) receipts,
-      (select count(*)::int from notifications) notifications,
-      (select count(*)::int from automation_runs) reminder_runs`)).rows;
-    const before = await snapshot();
-    const folder = path.join(root,'supabase/migrations');
-    const files = fs.readdirSync(folder).filter(name=>/^202612081300\d\d_.*\.sql$/.test(name)).sort();
-    assert.ok(files.length > 0);
-    for (let pass=1;pass<=2;pass++) {
-      for (const name of files) await db.exec(fs.readFileSync(path.join(folder,name),'utf8'));
-      assert.deepEqual(await snapshot(),before,'Lease relationships, a signature, receipt amounts and notification counts must be unchanged');
-      const {rows} = await db.query('select currency_code from platform_payments');
-      assert.deepEqual(rows,[{currency_code:legacy?null:'MYR'}]);
-    }
-    await assert.rejects(db.exec("update public.property_inspections set summary_notes='Replaced'"), /signed/i);
-    // The property owner reads via the same authenticated role the API uses.
-    await db.exec('set role authenticated');
-    const {rows:deposits}=await db.query('select verified_deposit_total(l)::text verified,l.deposit_paid from public.leases l');
-    assert.deepEqual(deposits,[{verified:'0',deposit_paid:true}]);
-    const {rows:periods}=await db.query(`select r.period_start, r.charged, r.verified_paid from public.leases l
-      cross join lateral public.get_active_rent_periods(l.id) r
-      except select f.period_start,f.charged,f.verified_paid from public.leases l
-      cross join lateral public.get_payment_form_rent_periods(l.id) f`);
-    assert.deepEqual(periods,[],'every outstanding period has the same charge and paid amount in the form');
-    assert.ok((await db.query('select count(*)::int n from public.get_active_rent_periods()')).rows[0].n>0);
-    await seed('set request.jwt.claim.sub = #2');
-    assert.ok((await db.query('select count(*)::int n from public.get_payment_form_rent_periods(\'00000000-0000-0000-0000-000000000006\')')).rows[0].n>0);
-    await seed('set request.jwt.claim.sub = #99');
-    assert.equal((await db.query('select count(*)::int n from public.get_payment_form_rent_periods(\'00000000-0000-0000-0000-000000000006\')')).rows[0].n,0);
-    await db.exec('reset role');
-    console.log('PASS: '+(legacy?'populated pre-upgrade schema':'fresh schema')+', '+files.length+' migrations applied twice; sample relationships, signature, receipt and automation counts preserved.');
+    await assert.rejects(db.exec("update public.property_inspections set summary_notes='Changed'"), /signed/i);
+    await roles(db);
+    console.log(JSON.stringify({ mode, applied: files.length, passes: 2, history: 'preserved', roles: 'passed', catalog: first }));
   } finally { await db.close(); }
 }
-main().catch(err=>{ console.error(err.message); process.exitCode=1; });
+
+if (require.main === module) main().catch(err => { console.error(err.message); process.exitCode = 1; });
+module.exports = { providerFixture, install };

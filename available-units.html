@@ -12,8 +12,9 @@
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <script defer src="/pwa-register.js"></script>
   <title>Available Units | Mushavo Homes</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="stylesheet" href="assets/site.css">
+  <script src="assets/supabase.js"></script>
+  <script src="listing-photos.js"></script>
   <style>
     body {
       background:
@@ -78,7 +79,9 @@
     </section>
 
     <section class="mt-8">
-      <div id="status" class="hidden rounded-2xl border border-white/70 bg-white/70 p-4 text-sm font-semibold shadow-lg backdrop-blur-xl"></div>
+      <div role="status" aria-atomic="true">
+        <div id="status" class="hidden rounded-2xl border border-white/70 bg-white/70 p-4 text-sm font-semibold shadow-lg backdrop-blur-xl"></div>
+      </div>
       <div id="listings" class="mt-5 grid gap-5 md:grid-cols-2 xl:grid-cols-3"></div>
     </section>
   </main>
@@ -109,16 +112,20 @@
           <textarea id="leadMessage" rows="4" class="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 outline-none focus:border-emerald-300 focus:ring-4 focus:ring-emerald-100" placeholder="Tell us what you want to know or when you would like to view."></textarea>
         </label>
       </div>
+      <p class="mb-3 text-sm text-slate-700">Your contact details and message go to the team handling this listing. Read the <a class="font-semibold text-emerald-800 underline" href="privacy.html">Privacy Policy</a> and <a class="font-semibold text-emerald-800 underline" href="terms.html">Terms and Conditions</a> before sending.</p>
       <button id="leadSubmitButton" class="mt-5 h-12 w-full rounded-xl bg-emerald-600 px-5 font-bold text-white shadow-lg shadow-emerald-900/15 transition hover:bg-emerald-700" type="submit">Submit Enquiry</button>
-      <p id="leadMessageStatus" class="mt-4 hidden rounded-2xl p-4 text-sm font-semibold"></p>
+      <div role="status" aria-atomic="true">
+        <p id="leadMessageStatus" class="mt-4 hidden rounded-2xl p-4 text-sm font-semibold"></p>
+      </div>
     </form>
   </dialog>
 
   <script>
     const SUPABASE_URL = 'https://rmbvgtaadkvbsasbvdmb.supabase.co';
     const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJtYnZndGFhZGt2YnNhc2J2ZG1iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2NTQ1NjIsImV4cCI6MjA5ODIzMDU2Mn0.kMhXDI85TVAsw_Mb-PO5iaSHipG3vLFmM7DF3TUnf00';
-    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-    const LISTING_PHOTO_BUCKET = 'listing-photos';
+    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+    });
     const state = { listings: [], selectedListing: null };
     let searchVersion = 0;
     const dependentFilterIds = ['areaFilter', 'minRentFilter', 'maxRentFilter', 'bedroomsFilter', 'availabilityFilter'];
@@ -204,24 +211,8 @@
       if (!countries.size) showStatus('No countries currently have published listings.');
     }
 
-    function listingPhotoUrls(listing) {
-      if (listing.show_photos === false) return [];
-      const storedPhotos = (Array.isArray(listing.photo_paths) ? listing.photo_paths : [])
-        .filter(path => typeof path === 'string' && path.trim())
-        .map((objectPath) => supabaseClient.storage.from(LISTING_PHOTO_BUCKET).getPublicUrl(objectPath).data?.publicUrl || '')
-        .filter(Boolean);
-      const legacyPhotos = (Array.isArray(listing.photo_urls) ? listing.photo_urls : []).filter(Boolean);
-      return [...new Set([...storedPhotos, ...legacyPhotos].filter(value => {
-        if (typeof value !== 'string') return false;
-        try {
-          const url = new URL(value);
-          return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password;
-        } catch { return false; }
-      }))];
-    }
-
     function listingCard(listing, currencyCode) {
-      const photo = listingPhotoUrls(listing)[0] || '';
+      const photo = listing.show_photos === false ? null : listing.photo_paths?.[0];
       const availability = listing.availability_status === 'available_soon' ? 'Available soon' : 'Available now';
       const template = document.createElement('template');
       template.innerHTML = `
@@ -257,9 +248,13 @@
         const image = document.createElement('img');
         image.className = 'h-56 w-full object-cover';
         image.alt = values.title;
-        image.addEventListener('error', () => image.replaceWith(cover), { once: true });
-        image.src = photo;
-        cover.replaceWith(image);
+        image.hidden = true;
+        cover.appendChild(image);
+        image.addEventListener('load', () => {
+          image.hidden = false;
+          cover.replaceWith(image);
+        }, { once: true });
+        window.loadListingPhoto(image, supabaseClient, photo);
       }
       return card;
     }
@@ -370,5 +365,7 @@
     setDependentFiltersEnabled(false);
     loadCountryOptions();
   </script>
+  <footer class="flex flex-wrap justify-center gap-4 px-4 py-4 text-sm"><a class="font-semibold text-brandDark" href="terms.html">Terms and Conditions</a>
+        <a class="font-semibold text-brandDark" href="privacy.html">Privacy Policy</a></footer>
 </body>
 </html>

@@ -15,7 +15,7 @@ This file summarizes what Mushavo Homes is expected to do. Use it before making 
 
 ## Tenant Relationship Flow
 
-1. Tenant can create their own account from `tenant-signup.html`.
+1. Tenant can create their own account from `tenant-signup.html` in enabled markets. National ID is entered after an authenticated session is available and is sent to the tenant registration function.
 2. Landlord/IPM/PMC searches tenant by email.
 3. If tenant exists, send a tenant-link request.
 4. Tenant accepts or rejects from notifications.
@@ -43,7 +43,7 @@ New landlords created directly or invited by IPM/PMC should default to:
 - Other payments do not affect rent balance.
 - Maintenance payments do not affect rent balance.
 - Deposits are refundable/non-revenue and should not count as rent revenue.
-- Payment receipts should be downloadable where payment records appear.
+- Payment receipts show the recorded amount and identify an unknown currency. A single receipt does not establish a rent balance.
 - Manual rent logging should require a lease where rent is involved.
 - The landlord, IPM, and PMC Payments page should show pending rent by tenant and rent period. Only verified rent payments reduce the outstanding amount; proofs awaiting approval are identified separately.
 

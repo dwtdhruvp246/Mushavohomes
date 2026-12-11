@@ -11,7 +11,7 @@ Mushavo is currently a static multi-page HTML application backed by Supabase.
 - State management is mostly inside the Alpine app function in `client.html`.
 - Supabase handles Auth, Postgres, RLS, RPC functions, Storage, and Realtime.
 - SQL schema, policies, functions, storage, and realtime setup live in `rentradar_loop1_schema.sql`.
-- AI lease generation is designed to use `ai-lease-worker.js` as a server-side proxy so API keys do not appear in browser code.
+- Lease preparation uses a local worksheet in `client.html`. Older clients may still address the retired external worker.
 
 ## File Map
 
@@ -30,7 +30,7 @@ Mushavo is currently a static multi-page HTML application backed by Supabase.
 | PWA push sender | `supabase/functions/send-web-push/` | Server-only delivery for existing notification IDs; excluded from the public website build |
 | Translations | `i18n.js` | English, Bahasa Melayu, Chinese translation dictionary/helpers |
 | Database | `rentradar_loop1_schema.sql` | Supabase schema, RLS, RPC, storage, realtime |
-| AI lease proxy | `ai-lease-worker.js` | Cloudflare Worker style AI API proxy |
+| Former lease drafting endpoint | `ai-lease-worker.js` | Returns a closed response to older clients |
 | Prompt context | `rentradar_next_chat_prompt.md` | Long-running project prompt/context |
 | User rules | `rules.md` | Extra user-specific rules |
 
@@ -59,7 +59,7 @@ Mushavo is currently a static multi-page HTML application backed by Supabase.
 | Notes | `client.html` | admin notes | Admin staff can assign notes to admin/staff; add form should be collapsible |
 | Audit | `client.html` | audit events | Admin only |
 | Automation | `client.html` | automation rules/templates/logs | Loading state should not flash zero/no data |
-| AI lease writer | `client.html`, `ai-lease-worker.js` | optional generated lease storage | API key only in worker env |
+| Lease preparation worksheet | `client.html` | Selected lease and locally entered proposals | Copy or download an editable worksheet |
 
 ## When To Touch SQL
 

@@ -14,22 +14,10 @@
   <title>Create Tenant Account | Mushavo Homes</title>
   <meta name="description" content="Create a Mushavo Homes tenant account.">
   <link rel="icon" type="image/png" href="mushavo-logo.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: { sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'] },
-          boxShadow: { soft: '0 18px 70px rgba(15,23,42,0.12)' }
-        }
-      }
-    };
-  </script>
+  <link rel="stylesheet" href="assets/fonts/inter.css">
+  <link rel="stylesheet" href="assets/site.css">
+  <script src="assets/supabase.js"></script>
+  <script src="assets/alpine.js" defer></script>
   <style>
     [x-cloak] { display: none !important; }
     html, body { overflow-x: hidden; }
@@ -53,10 +41,11 @@
     }
     .brand-logo { object-fit: contain; }
   </style>
+  <script src="signup-markets.js"></script>
 </head>
 <body class="min-h-screen text-slate-900 antialiased">
-  <main x-data="tenantSignupPage()" x-init="init()" x-cloak class="relative flex min-h-screen items-center justify-center px-4 py-8 sm:px-6 lg:px-8">
-    <section class="w-full max-w-2xl rounded-3xl border border-white/70 bg-white/70 p-6 shadow-soft backdrop-blur-2xl sm:p-8">
+  <main x-data="tenantSignupPage()" x-cloak class="relative flex min-h-screen items-center justify-center px-4 py-8 sm:px-6 lg:px-8">
+    <section class="w-full max-w-2xl rounded-3xl border border-white/70 bg-white/70 p-6 shadow-signup backdrop-blur-2xl sm:p-8">
       <div class="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <img class="brand-logo mb-5 h-36 w-auto sm:h-44" src="mushavo-logo.png" alt="Mushavo Homes logo">
@@ -67,15 +56,21 @@
         <a class="inline-flex shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white/80 px-4 py-3 text-sm font-semibold text-slate-800 shadow-sm hover:bg-white" href="client.html">Sign in</a>
       </div>
 
-      <template x-if="successMessage">
-        <div class="mt-6 rounded-xl border border-emerald-200 bg-emerald-50/90 px-4 py-3 text-sm font-semibold text-emerald-800" x-text="successMessage"></div>
-      </template>
+      <div role="status" aria-atomic="true">
+        <template x-if="successMessage">
+          <div class="mt-6 rounded-xl border border-emerald-200 bg-emerald-50/90 px-4 py-3 text-sm font-semibold text-emerald-800" x-text="successMessage"></div>
+        </template>
+      </div>
+      <div role="alert">
+        <template x-if="authError">
+          <div class="mt-6 rounded-xl border border-red-200 bg-red-50/90 px-4 py-3 text-sm font-semibold text-red-700" x-text="authError"></div>
+        </template>
+      </div>
 
-      <template x-if="authError">
-        <div class="mt-6 rounded-xl border border-red-200 bg-red-50/90 px-4 py-3 text-sm font-semibold text-red-700" x-text="authError"></div>
+      <template x-if="hasActiveAccount">
+        <p class="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">You are already signed in. <a class="font-semibold underline" href="client.html">Return to your account</a> to sign out before creating another one.</p>
       </template>
-
-      <form class="mt-8 grid gap-4 sm:grid-cols-2" @submit.prevent="signUp">
+      <form x-show="!hasActiveAccount" class="mt-8 grid gap-4 sm:grid-cols-2" @submit.prevent="awaitingId ? completeTenantAccount() : signUp()">
         <label class="block sm:col-span-2">
           <span class="mb-2 block text-sm font-semibold text-slate-700">Full name</span>
           <input class="w-full rounded-xl border border-slate-200 bg-slate-50/90 px-4 py-3 text-base text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15" type="text" autocomplete="name" x-model.trim="form.fullName" required>
@@ -91,6 +86,13 @@
           </select>
         </label>
 
+        <div aria-live="polite" class="sm:col-span-2">
+          <p x-show="marketCatalogError || countrySelectionUnavailable()" class="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
+            <span x-text="marketCatalogError ? 'We could not verify which countries are open for signup.' : 'Self-service signup is unavailable in this country.'"></span>
+            <a class="font-semibold underline" :href="countryEnquiryUrl()">Ask about country availability</a>
+          </p>
+        </div>
+
         <label class="block">
           <span class="mb-2 block text-sm font-semibold text-slate-700">Phone</span>
           <input class="w-full rounded-xl border border-slate-200 bg-slate-50/90 px-4 py-3 text-base text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15" type="tel" autocomplete="tel" x-model.trim="form.phone" required>
@@ -98,26 +100,29 @@
 
         <label class="block">
           <span class="mb-2 block text-sm font-semibold text-slate-700">Email</span>
-          <input class="w-full rounded-xl border border-slate-200 bg-slate-50/90 px-4 py-3 text-base text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15" type="email" autocomplete="email" x-model.trim="form.email" required>
+          <input class="w-full rounded-xl border border-slate-200 bg-slate-50/90 px-4 py-3 text-base text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15" type="email" autocomplete="email" x-model.trim="form.email" :readonly="awaitingId" required>
         </label>
 
-        <label class="block">
-          <span class="mb-2 block text-sm font-semibold text-slate-700">National ID number</span>
-          <input class="w-full rounded-xl border border-slate-200 bg-slate-50/90 px-4 py-3 text-base text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15" type="text" x-model.trim="form.idNumber" required>
-        </label>
+        <template x-if="awaitingId">
+          <label class="block">
+            <span class="mb-2 block text-sm font-semibold text-slate-700">National ID number</span>
+            <input class="w-full rounded-xl border border-slate-200 bg-slate-50/90 px-4 py-3 text-base text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15" type="text" autocomplete="off" x-model.trim="form.idNumber" :required="awaitingId" :disabled="!awaitingId">
+          </label>
+        </template>
 
-        <label class="block">
+        <label class="block" x-show="!awaitingId">
           <span class="mb-2 block text-sm font-semibold text-slate-700">Password</span>
-          <input class="w-full rounded-xl border border-slate-200 bg-slate-50/90 px-4 py-3 text-base text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15" type="password" minlength="8" autocomplete="new-password" x-model="form.password" required>
+          <input class="w-full rounded-xl border border-slate-200 bg-slate-50/90 px-4 py-3 text-base text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15" type="password" minlength="8" autocomplete="new-password" x-model="form.password" :disabled="awaitingId" :required="!awaitingId">
         </label>
 
-        <label class="block">
+        <label class="block" x-show="!awaitingId">
           <span class="mb-2 block text-sm font-semibold text-slate-700">Confirm password</span>
-          <input class="w-full rounded-xl border border-slate-200 bg-slate-50/90 px-4 py-3 text-base text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15" type="password" minlength="8" autocomplete="new-password" x-model="form.confirmPassword" required>
+          <input class="w-full rounded-xl border border-slate-200 bg-slate-50/90 px-4 py-3 text-base text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15" type="password" minlength="8" autocomplete="new-password" x-model="form.confirmPassword" :disabled="awaitingId" :required="!awaitingId">
         </label>
 
-        <button class="mt-2 flex w-full items-center justify-center rounded-xl bg-emerald-500 px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-60 sm:col-span-2" type="submit" :disabled="authLoading">
-          <span x-show="!authLoading">Create tenant account</span>
+        <p class="text-sm text-slate-700 sm:col-span-2">Before creating an account, read the <a class="font-semibold underline" href="terms.html">Terms and Conditions</a> and <a class="font-semibold underline" href="privacy.html">Privacy Policy</a>.</p>
+        <button class="mt-2 flex w-full items-center justify-center rounded-xl bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60 sm:col-span-2" type="submit" :disabled="authLoading || countrySelectionUnavailable()">
+          <span x-show="!authLoading" x-text="awaitingId ? 'Finish tenant setup' : 'Create tenant account'"></span>
           <span x-show="authLoading">Creating account...</span>
         </button>
       </form>
@@ -131,10 +136,15 @@
   <script>
     const SUPABASE_URL = 'https://rmbvgtaadkvbsasbvdmb.supabase.co';
     const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJtYnZndGFhZGt2YnNhc2J2ZG1iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2NTQ1NjIsImV4cCI6MjA5ODIzMDU2Mn0.kMhXDI85TVAsw_Mb-PO5iaSHipG3vLFmM7DF3TUnf00';
-    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const accountClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    // An in-memory signup session keeps registration separate from other open account tabs.
+    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { storageKey: 'mushavo-public-signup', persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+    });
 
     function friendlyDatabaseError(error, fallback) {
       const message = error?.message || '';
+      if (/self-service signup is unavailable/i.test(message)) return 'Self-service signup is unavailable in this country.';
       if (/row-level security|violates row-level security/i.test(message)) return 'This action is blocked by database permissions. Please contact Mushavo Homes support.';
       if (/duplicate|already exists|unique/i.test(message)) return 'Your account already exists. Please contact Mushavo Homes support.';
       if (/limit|quota/i.test(message)) return 'This account has reached its current plan limit. Please contact Mushavo Homes support.';
@@ -143,10 +153,12 @@
 
     function tenantSignupPage() {
       return {
+        ...window.signupMarketFields(supabaseClient),
+        hasActiveAccount: false,
+        awaitingId: false,
         authLoading: false,
         authError: '',
         successMessage: '',
-        publicCountries: [],
         form: {
           fullName: '',
           countryId: '',
@@ -158,52 +170,33 @@
         },
 
         async init() {
-          await supabaseClient.auth.signOut();
-          await this.loadPublicCountries();
+          if (await this.canStartSignup()) await this.loadPublicCountries();
         },
 
-        async loadPublicCountries() {
-          const { data, error } = await supabaseClient
-            .from('countries')
-            .select('id, name, code, currency_code')
-            .is('archived_at', null)
-            .order('name', { ascending: true });
-
-          this.publicCountries = error ? [] : (data || []);
-        },
-
-        async checkIdentityAvailable() {
-          const normalizedEmail = String(this.form.email || '').trim().toLowerCase();
-          const normalizedPhone = String(this.form.phone || '').replace(/\D/g, '');
-          const normalizedId = String(this.form.idNumber || '').trim();
-
-          if (!normalizedEmail || normalizedPhone.length < 6 || !normalizedId) {
-            return { available: false, message: 'Enter a valid email, phone number, and national ID before creating the account.' };
+        async canStartSignup() {
+          try {
+            const { data, error } = await accountClient.auth.getSession();
+            if (error) throw error;
+            this.hasActiveAccount = Boolean(data.session);
+            return !this.hasActiveAccount;
+          } catch {
+            this.authError = 'We could not check your sign-in. Refresh the page to try again.';
+            return false;
           }
-
-          const { data, error } = await supabaseClient.rpc('tenant_signup_identity_exists', {
-            p_email: normalizedEmail,
-            p_phone: this.form.phone || '',
-            p_id_number: normalizedId
-          });
-
-          if (error) {
-            return { available: false, message: 'Mushavo Homes could not safely check whether this account already exists. Please contact Mushavo Homes support.' };
-          }
-
-          if (data === true) {
-            return { available: false, message: 'Your account already exists. Please contact Mushavo Homes support.' };
-          }
-
-          return { available: true, message: '' };
         },
 
         async signUp() {
+          if (this.authLoading) return;
           this.authError = '';
           this.successMessage = '';
 
-          if (!this.form.fullName || !this.form.countryId || !this.form.phone || !this.form.email || !this.form.idNumber || !this.form.password || !this.form.confirmPassword) {
+          if (!this.form.fullName || !this.form.countryId || !this.form.phone || !this.form.email || !this.form.password || !this.form.confirmPassword) {
             this.authError = 'All tenant signup details are required.';
+            return;
+          }
+
+          if (String(this.form.phone || '').replace(/\D/g, '').length < 6) {
+            this.authError = 'Enter a valid phone number.';
             return;
           }
 
@@ -218,15 +211,10 @@
           }
 
           this.authLoading = true;
-          const availability = await this.checkIdentityAvailable();
-          if (!availability.available) {
-            this.authError = availability.message;
+          if (!await this.canStartSignup() || !await this.confirmSignupMarket()) {
             this.authLoading = false;
             return;
           }
-
-          await supabaseClient.auth.signOut();
-
           const { data, error } = await supabaseClient.auth.signUp({
             email: this.form.email,
             password: this.form.password,
@@ -235,7 +223,6 @@
                 mushavo_signup: 'tenant_direct',
                 full_name: this.form.fullName,
                 phone: this.form.phone || '',
-                id_number: this.form.idNumber || '',
                 country_id: this.form.countryId
               }
             }
@@ -249,13 +236,32 @@
             return;
           }
 
+          this.form.password = '';
+          this.form.confirmPassword = '';
           if (!data.session || !data.user) {
-            this.successMessage = 'Check your email to verify your tenant account, then sign in to finish setup.';
+            this.successMessage = 'Check your email, then sign in to complete your tenant profile and enter your national ID.';
             this.authLoading = false;
             this.redirectToLogin();
             return;
           }
 
+          this.awaitingId = true;
+          this.authLoading = false;
+          this.successMessage = 'Your email account is ready. Enter your national ID to finish your tenant profile.';
+        },
+
+        async completeTenantAccount() {
+          if (this.authLoading || !this.awaitingId) return;
+          this.authError = '';
+          if (!this.form.idNumber?.trim()) {
+            this.authError = 'Enter your national ID to finish setup.';
+            return;
+          }
+          this.authLoading = true;
+          if (!await this.canStartSignup() || !await this.confirmSignupMarket()) {
+            this.authLoading = false;
+            return;
+          }
           const { error: registerError } = await supabaseClient.rpc('register_tenant_account', {
             p_full_name: this.form.fullName,
             p_phone: this.form.phone || '',
@@ -269,7 +275,9 @@
             return;
           }
 
-          await supabaseClient.auth.signOut();
+          this.form.idNumber = '';
+          this.awaitingId = false;
+          await supabaseClient.auth.signOut({ scope: 'local' });
           this.form = { fullName: '', countryId: '', phone: '', email: '', idNumber: '', password: '', confirmPassword: '' };
           this.successMessage = 'Tenant account created. Sign in and accept landlord requests from Notifications.';
           this.authLoading = false;
@@ -277,6 +285,11 @@
         },
         redirectToLogin() {
           window.setTimeout(() => {
+            try {
+              window.sessionStorage.setItem('mushavo_success', this.successMessage);
+            } catch {
+              // Continue to sign-in when browser storage is unavailable.
+            }
             window.location.href = 'client.html';
           }, 900);
         }

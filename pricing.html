@@ -13,19 +13,9 @@
   <script defer src="/pwa-register.js"></script>
   <title>Mushavo Homes Pricing | Country Based Plans</title>
   <meta name="description" content="Mushavo Homes pricing for landlords, individual portfolio managers, and property management companies.">
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <link rel="stylesheet" href="assets/site.css">
+  <script src="assets/supabase.js"></script>
   <script src="i18n.js" defer></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: { ink: '#0f172a', muted: '#64748b', brand: '#00806b', brandDark: '#075e56' },
-          boxShadow: { glass: '0 24px 80px rgba(15, 23, 42, 0.12)' }
-        }
-      }
-    };
-  </script>
   <style>
     body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
   </style>
@@ -41,7 +31,7 @@
       <a href="index.html" class="flex min-w-0 items-center gap-3">
         <img src="mushavo-logo.png" alt="Mushavo Homes logo" class="h-[7.875rem] w-auto sm:h-36">
       </a>
-      <button id="menuButton" class="inline-flex items-center rounded-2xl border border-slate-200 bg-white/70 px-3 py-2 text-sm font-semibold shadow-sm md:hidden" type="button">Menu</button>
+      <button id="menuButton" aria-controls="mobileMenu" aria-expanded="false" class="inline-flex items-center rounded-2xl border border-slate-200 bg-white/70 px-3 py-2 text-sm font-semibold shadow-sm md:hidden" type="button">Menu</button>
       <nav class="hidden items-center gap-2 md:flex">
         <a class="rounded-2xl px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-white/70" href="about.html">About</a>
         <a class="rounded-2xl px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-white/70" href="available-units.html">Available Units</a>
@@ -147,6 +137,8 @@
     <div class="mx-auto flex w-full max-w-[96rem] flex-col gap-4 px-4 py-8 text-sm text-slate-600 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
       <p>All rights reserved to Mushavo Homes.</p>
       <div class="flex flex-wrap gap-4">
+        <a class="font-semibold text-brandDark" href="terms.html">Terms and Conditions</a>
+        <a class="font-semibold text-brandDark" href="privacy.html">Privacy Policy</a>
         <a class="font-semibold text-brandDark" href="available-units.html">Available Units</a>
         <a class="font-semibold text-brandDark" href="contact.html">Contact Support</a>
         <a class="font-semibold text-brandDark" href="client.html">Client Area</a>
@@ -157,7 +149,9 @@
   <script>
     const SUPABASE_URL = 'https://rmbvgtaadkvbsasbvdmb.supabase.co';
     const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJtYnZndGFhZGt2YnNhc2J2ZG1iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2NTQ1NjIsImV4cCI6MjA5ODIzMDU2Mn0.kMhXDI85TVAsw_Mb-PO5iaSHipG3vLFmM7DF3TUnf00';
-    const pricingClient = window.supabase?.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    const pricingClient = window.supabase?.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+    });
     let PRICES = {
       ZW: {
         currency: '$',
@@ -245,9 +239,24 @@
       return normalized ? `${normalized} ` : '$';
     }
 
+    function htmlText(value) {
+      return String(value ?? '').replace(/[&<>"']/g, char => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[char]));
+    }
+
+    function planHref(value) {
+      try {
+        const href = new URL(value || 'contact.html', window.location.href);
+        if (href.origin === window.location.origin && ['http:', 'https:'].includes(href.protocol)) return href.href;
+      } catch {
+        // A malformed plan link still gives the visitor a way to enquire.
+      }
+      return 'contact.html';
+    }
+
     function buildPricesFromRows(rows) {
-      const next = {};
+      const next = Object.create(null);
       rows.forEach(row => {
+        if (!['landlord', 'ipm', 'pmc'].includes(row.account_type)) return;
         const countryCode = String(row.country_code || row.country_name || 'GLOBAL').toUpperCase();
         if (!next[countryCode]) {
           next[countryCode] = {
@@ -280,7 +289,7 @@
 
     function refreshCountryOptions() {
       const current = countrySelect.value;
-      countrySelect.innerHTML = Object.entries(PRICES).map(([code, data]) => `<option value="${code}">${data.label}</option>`).join('');
+      countrySelect.innerHTML = Object.entries(PRICES).map(([code, data]) => `<option value="${htmlText(code)}">${htmlText(data.label)}</option>`).join('');
       countrySelect.value = PRICES[current] ? current : Object.keys(PRICES)[0] || 'ZW';
     }
 
@@ -306,17 +315,17 @@
       pricingGrid.innerHTML = (data.plans[selectedType] || []).map((plan, index) => `
         <article class="flex min-w-0 flex-col rounded-[2rem] border ${plan.popular || index === 1 ? 'border-emerald-300 bg-white/80' : 'border-white/70 bg-white/60'} p-6 shadow-glass backdrop-blur-xl">
           ${plan.popular || index === 1 ? '<p class="mb-4 w-fit rounded-full bg-emerald-100 px-3 py-1 text-xs font-black text-brandDark">Popular</p>' : ''}
-          <h2 class="text-2xl font-black">${plan.name}</h2>
-          <p class="mt-3 min-h-[3rem] leading-7 text-slate-600">${plan.description}</p>
-          <p class="mt-6 text-4xl font-black">${plan.customPrice || money(country, plan[billing])}<span class="text-base font-bold text-slate-500">${plan.customPrice || plan[billing] === 0 ? '' : billing === 'monthly' ? '/mo' : '/yr'}</span></p>
-          <p class="mt-5 rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-bold text-brandDark">${plan.limits}</p>
-          <a href="${plan.href || 'contact.html'}" class="mt-6 inline-flex items-center justify-center rounded-2xl ${index === 1 ? 'bg-brand text-white hover:bg-brandDark' : 'border border-slate-200 bg-white/75 text-slate-950 hover:bg-white'} px-5 py-3 font-bold transition">${plan.cta || 'Enquire'}</a>
+          <h2 class="text-2xl font-black">${htmlText(plan.name)}</h2>
+          <p class="mt-3 min-h-[3rem] leading-7 text-slate-600">${htmlText(plan.description)}</p>
+          <p class="mt-6 text-4xl font-black">${htmlText(plan.customPrice || money(country, plan[billing]))}<span class="text-base font-bold text-slate-500">${plan.customPrice || plan[billing] === 0 ? '' : billing === 'monthly' ? '/mo' : '/yr'}</span></p>
+          <p class="mt-5 rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-bold text-brandDark">${htmlText(plan.limits)}</p>
+          <a href="${htmlText(planHref(plan.href))}" class="mt-6 inline-flex items-center justify-center rounded-2xl ${index === 1 ? 'bg-brand text-white hover:bg-brandDark' : 'border border-slate-200 bg-white/75 text-slate-950 hover:bg-white'} px-5 py-3 font-bold transition">${htmlText(plan.cta || 'Enquire')}</a>
         </article>
       `).join('');
       addonsGrid.innerHTML = (data.addons || []).map(([name, price]) => `
         <div class="rounded-3xl border border-white/70 bg-white/70 p-5 shadow-sm backdrop-blur-xl">
-          <p class="font-bold">${name}</p>
-          <p class="mt-2 text-2xl font-black text-brandDark">${price}</p>
+          <p class="font-bold">${htmlText(name)}</p>
+          <p class="mt-2 text-2xl font-black text-brandDark">${htmlText(price)}</p>
         </div>
       `).join('');
     }
@@ -331,29 +340,13 @@
       render();
     }));
 
-    async function detectCountry() {
-      try {
-        const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-        if (timezone.includes('Harare')) {
-          countrySelect.value = 'ZW';
-          locationNote.textContent = 'We selected Zimbabwe based on your browser timezone. You can change it anytime.';
-          render();
-          return;
-        }
-        if (timezone.includes('Kuala_Lumpur')) {
-          countrySelect.value = 'MY';
-          locationNote.textContent = 'We selected Malaysia based on your browser timezone. You can change it anytime.';
-          render();
-          return;
-        }
-        const response = await fetch('https://ipapi.co/json/');
-        const result = await response.json();
-        if (result && PRICES[result.country_code]) {
-          countrySelect.value = result.country_code;
-          locationNote.textContent = `We selected ${PRICES[result.country_code].label} based on your location. You can change it anytime.`;
-          render();
-        }
-      } catch (error) {
+    function selectInitialCountry() {
+      const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const suggested = { 'Africa/Harare': 'ZW', 'Asia/Kuala_Lumpur': 'MY', 'Asia/Kuching': 'MY' }[timezone];
+      if (suggested && PRICES[suggested]) {
+        countrySelect.value = suggested;
+        locationNote.textContent = `Your browser timezone suggests ${PRICES[suggested].label}. You can choose another country.`;
+      } else {
         locationNote.textContent = 'Choose your country to see local pricing.';
       }
     }
@@ -375,10 +368,15 @@
       }
     }
 
-    document.getElementById('menuButton')?.addEventListener('click', () => document.getElementById('mobileMenu').classList.toggle('hidden'));
+    const menuButton = document.getElementById('menuButton');
+    const mobileMenu = document.getElementById('mobileMenu');
+    menuButton.addEventListener('click', () => {
+      menuButton.setAttribute('aria-expanded', String(!mobileMenu.classList.toggle('hidden')));
+    });
     refreshCountryOptions();
+    selectInitialCountry();
     render();
-    loadRemotePricingPlans().finally(detectCountry);
+    loadRemotePricingPlans();
   </script>
 </body>
 </html>
