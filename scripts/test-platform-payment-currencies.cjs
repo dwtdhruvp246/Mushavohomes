@@ -41,10 +41,18 @@ test('totals and history: group by snapshot, not payer country; never add unknow
   ];
   app.admin.countries = [{ id: 'my', currency_code: 'MYR' }];
   app.admin.selectedCountryId = 'all';
-  const { totalRevenue, thisMonth } = app.adminFinanceSummary();
-  assert.equal(totalRevenue, 'MYR 19.00 · USD 4.15 · 2 payments with unrecorded currency');
-  assert.equal(thisMonth, 'MYR 19.00 · USD 4.00 · 1 payment with unrecorded currency');
-  assert.equal(app.platformPaymentTotals(app.adminCountryBreakdown()[0].payments), totalRevenue);
+  const gross = app.platformPaymentTotals(app.selectedAdminFinancePayments());
+  assert.equal(gross, 'MYR 19.00 · USD 4.15 · 2 payments with unrecorded currency');
+  assert.equal(app.platformPaymentTotals(app.adminCountryBreakdown()[0].payments), gross);
+  // A missing cash report must not silently present positive legacy receipts as net.
+  assert.equal(app.adminCashTotal('net'), 'Cash totals unavailable');
+  app.admin.cashReport = { viewer: 'operator', rows: [
+    { country: 'all', period: 'month', currency: 'USD', gross: '4.00', refunded: '9.00', net: '-5.00', receipt_count: 1, refund_count: 1 },
+    { country: 'all', period: 'month', currency: null, receipt_count: 1, refund_count: 0 }
+  ] };
+  assert.equal(app.adminCashTotal('net','month'), 'USD -5.00 · 1 with unrecorded currency');
+  assert.equal(app.adminCashTotal('refunded','month'), 'USD 9.00');
+  assert.equal(app.adminCashTotal('gross','month'), 'USD 4.00 · 1 with unrecorded currency');
   assert.equal(app.platformPaymentTotals([]), 'No payments');
 });
 

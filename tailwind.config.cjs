@@ -1,5 +1,5 @@
 module.exports = {
-  content: ['./*.html', './i18n.js', './pwa-register.js'],
+  content: ['./*.html', './i18n.js', './pwa-register.js', './monthly-billing.js'],
   theme: {
     extend: {
       colors: {

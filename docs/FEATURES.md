@@ -53,7 +53,7 @@ New landlords created directly or invited by IPM/PMC should default to:
 - IPM/PMC should not view a landlord's private rental finance page.
 - IPM/PMC personal finance tracks payments they receive from landlords.
 - Admin finance tracks platform payments from landlords, IPMs, and PMCs.
-- Platform receipts retain the currency of the transaction. Show separate revenue subtotals by recorded currency; keep receipts with no recorded currency visible and outside those totals.
+- Admin Finance reports gross platform receipts, completed refunds and net cash by original currency, for all time and the current UTC month. Each cash movement uses its receipt or return date. Legacy receipts with an unrecorded currency are shown as counts. Admin staff see only their assigned markets.
 - Admin staff can view/record according to scope but must not edit/delete payment history.
 
 ## Permissions

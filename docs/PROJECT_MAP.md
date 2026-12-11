@@ -19,10 +19,11 @@ Mushavo is currently a static multi-page HTML application backed by Supabase.
 | --- | --- | --- |
 | Home page | `index.html` | Public marketing homepage |
 | About page | `about.html` | Company story, vision, mission |
-| Pricing page | `pricing.html` | Public plan display, pricing controls reflected from admin pricing data where implemented |
-| Contact page | `contact.html` | Public enquiry form; must not mention internal admin area |
+| Pricing page | `pricing.html` | Worldwide free signup links and published Zimbabwe monthly prices for quote enquiries |
+| Contact page | `contact.html` | Public enquiries, privacy requests and cancellation choices with dated receipts |
 | Available units | `available-units.html` | Public CRM/listings page |
 | Client area | `client.html` | Main authenticated app for admin, admin staff, landlords, tenants, IPM, PMC, and staff |
+| Monthly platform billing | `monthly-billing.js`, `client.html` | Super admin issues quotes and records transfers. The named payer accepts the quote in My Account. |
 | Landlord signup | `landlord-signup.html` | Free landlord self-signup |
 | Tenant signup | `tenant-signup.html` | Tenant self-signup |
 | PWA runtime | `manifest.webmanifest`, `pwa-register.js`, `sw.js`, `offline.html` | Installation, updates, service worker, and offline shell |
