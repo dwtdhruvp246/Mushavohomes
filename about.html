@@ -13,18 +13,8 @@
   <script defer src="/pwa-register.js"></script>
   <title>About Mushavo Homes | Vision, Mission, Goals</title>
   <meta name="description" content="Learn about Mushavo Homes' vision, mission, goals, and values.">
-  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="assets/site.css">
   <script src="i18n.js" defer></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: { ink: '#0f172a', muted: '#64748b', brand: '#00806b', brandDark: '#075e56' },
-          boxShadow: { glass: '0 24px 80px rgba(15, 23, 42, 0.12)' }
-        }
-      }
-    };
-  </script>
   <style>
     body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
   </style>
@@ -40,7 +30,7 @@
       <a href="index.html" class="flex min-w-0 items-center gap-3">
         <img src="mushavo-logo.png" alt="Mushavo Homes logo" class="h-[7.875rem] w-auto sm:h-36">
       </a>
-      <button id="menuButton" class="inline-flex items-center rounded-2xl border border-slate-200 bg-white/70 px-3 py-2 text-sm font-semibold shadow-sm md:hidden" type="button">Menu</button>
+      <button id="menuButton" aria-controls="mobileMenu" aria-expanded="false" class="inline-flex items-center rounded-2xl border border-slate-200 bg-white/70 px-3 py-2 text-sm font-semibold shadow-sm md:hidden" type="button">Menu</button>
       <nav class="hidden items-center gap-2 md:flex">
         <a class="rounded-2xl bg-emerald-50 px-4 py-2 text-sm font-bold text-brandDark" href="about.html">About</a>
         <a class="rounded-2xl px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-white/70" href="available-units.html">Available Units</a>
@@ -176,6 +166,8 @@
     <div class="mx-auto flex w-full max-w-[96rem] flex-col gap-4 px-4 py-8 text-sm text-slate-600 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
       <p>All rights reserved to Mushavo Homes.</p>
       <div class="flex flex-wrap gap-4">
+        <a class="font-semibold text-brandDark" href="terms.html">Terms and Conditions</a>
+        <a class="font-semibold text-brandDark" href="privacy.html">Privacy Policy</a>
         <a class="font-semibold text-brandDark" href="available-units.html">Available Units</a>
         <a class="font-semibold text-brandDark" href="contact.html">Contact Support</a>
         <a class="font-semibold text-brandDark" href="client.html">Client Area</a>
@@ -186,7 +178,9 @@
   <script>
     const menuButton = document.getElementById('menuButton');
     const mobileMenu = document.getElementById('mobileMenu');
-    menuButton?.addEventListener('click', () => mobileMenu.classList.toggle('hidden'));
+    menuButton?.addEventListener('click', () => {
+      menuButton.setAttribute('aria-expanded', String(!mobileMenu.classList.toggle('hidden')));
+    });
   </script>
 </body>
 </html>

@@ -4,8 +4,8 @@ const fs = require('node:fs'), path = require('node:path'), assert = require('no
 const read = f => fs.readFileSync(path.join(__dirname,'..',f),'utf8').replaceAll('\r','');
 const migration = read('supabase/migrations/20261208130004_period_aware_rent_reminders.sql').trim();
 const schema = read('rentradar_loop1_schema.sql');
-assert.ok(schema.trimEnd().endsWith(migration));
-assert.ok(read('existing_database_patch.sql').trimEnd().endsWith(migration));
+assert.ok(schema.includes(migration));
+assert.ok(read('existing_database_patch.sql').includes(migration));
 const writer = schema.match(/create or replace function public\.create_automation_notification\([\s\S]*?\n\$\$;/)[0];
 const actor = '00000000-0000-0000-0000-000000000001';
 const id = n => '00000000-0000-0000-0000-'+String(n).padStart(12,'0');

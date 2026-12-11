@@ -14,37 +14,14 @@
   <title>Mushavo Homes</title>
   <meta name="description" content="Your property, handled simply.">
   <link rel="icon" type="image/png" href="mushavo-logo.png">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="assets/fonts/inter.css">
+  <link rel="stylesheet" href="assets/site.css">
   <script src="i18n.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: {
-            sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif']
-          },
-          colors: {
-            mushavo: {
-              50: '#ecfdf5',
-              100: '#dcfce7',
-              500: '#10b981',
-              600: '#059669',
-              700: '#047857'
-            }
-          },
-          boxShadow: {
-            soft: '0 1px 3px rgba(0,0,0,0.08)'
-          }
-        }
-      }
-    };
-  </script>
+  <script src="assets/supabase.js"></script>
+  <script src="listing-photos.js"></script>
+  <script src="assets/alpine.js" defer></script>
+  <script src="assets/jspdf.js"></script>
+  <script src="assets/qrcode.js"></script>
   <style>
     [x-cloak] { display: none !important; }
     html { overflow-x: hidden; }
@@ -350,7 +327,7 @@
   </style>
 </head>
 <body class="min-h-screen overflow-x-hidden bg-slate-50 text-slate-900 antialiased">
-  <div x-data="mushavoApp()" x-init="init()" x-cloak>
+  <div x-data="mushavoApp()" x-cloak>
     <template x-if="booting">
       <div class="flex min-h-screen items-center justify-center bg-slate-50 px-6">
         <div class="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-8 text-center shadow-soft">
@@ -358,6 +335,25 @@
           <p class="text-sm font-medium text-slate-600">Loading Mushavo Homes...</p>
         </div>
       </div>
+    </template>
+
+    <template x-if="!booting && currentShell === 'tenant-setup'">
+      <main class="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
+        <section class="w-full max-w-md space-y-5 rounded-xl border border-slate-200 bg-white p-8 shadow-soft">
+          <h1 class="text-2xl font-bold text-slate-900">Finish setting up your account</h1>
+          <p class="text-sm text-slate-600">Complete your tenant profile using your verified account and national ID.</p>
+          <p role="alert" class="text-sm text-red-700" x-show="authError" x-text="authError"></p>
+          <form class="space-y-4" @submit.prevent="finishVerifiedTenantSignup">
+            <label class="block">Full name<input class="mt-1 block w-full rounded-lg border border-slate-300 p-3" x-model.trim="tenantSetup.fullName" autocomplete="name" required></label>
+            <label class="block">Phone<input class="mt-1 block w-full rounded-lg border border-slate-300 p-3" type="tel" x-model.trim="tenantSetup.phone" autocomplete="tel" required></label>
+            <label class="block">Country<select class="mt-1 block w-full rounded-lg border border-slate-300 p-3" x-model="tenantSetup.countryId" required x-effect="$nextTick(() => { $el.value = tenantSetup.countryId || '' })"><option value="">Select country</option><template x-for="country in publicCountries" :key="country.id"><option :value="country.id" x-text="country.name"></option></template></select></label>
+            <label class="block">National ID number<input class="mt-1 block w-full rounded-lg border border-slate-300 p-3" x-model.trim="tenantSetup.idNumber" autocomplete="off" required></label>
+            <p class="text-sm text-slate-700">Your ID helps check for duplicate tenant profiles. Read the <a class="font-semibold underline" href="privacy.html">Privacy Policy</a>. Self-service signup is available in enabled markets. <a class="font-semibold underline" href="contact.html?request=availability#contactForm">Ask about country availability</a>.</p>
+            <button type="submit" :disabled="authLoading" class="w-full rounded-lg bg-emerald-700 px-4 py-3 font-bold text-white">Finish setup</button>
+          </form>
+          <button type="button" class="font-semibold text-emerald-800" @click="logout">Sign out</button>
+        </section>
+      </main>
     </template>
 
     <template x-if="!booting && currentShell === 'login'">
@@ -369,13 +365,16 @@
             <p class="mt-2 text-sm leading-6 text-slate-500" x-text="authDescription()"></p>
           </div>
 
-          <template x-if="successMessage">
-            <div class="mb-5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700" x-text="successMessage"></div>
-          </template>
-
-          <template x-if="authError">
-            <div class="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" x-text="authError"></div>
-          </template>
+          <div role="status" aria-atomic="true">
+            <template x-if="successMessage">
+              <div class="mb-5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700" x-text="successMessage"></div>
+            </template>
+          </div>
+          <div role="alert">
+            <template x-if="authError">
+              <div class="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" x-text="authError"></div>
+            </template>
+          </div>
 
           <form x-show="authMode === 'login'" class="space-y-5" @submit.prevent="signIn">
             <label class="block">
@@ -399,7 +398,7 @@
             </label>
 
             <button
-              class="flex w-full items-center justify-center rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-60"
+              class="flex w-full items-center justify-center rounded-lg bg-emerald-700 px-4 py-3 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60"
               type="submit"
               :disabled="authLoading">
               <span x-show="!authLoading">Sign in</span>
@@ -439,7 +438,8 @@
                 <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="password" minlength="8" autocomplete="new-password" x-model="staffSignupForm.confirmPassword" required>
               </label>
             </div>
-            <button class="flex w-full items-center justify-center rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-60" type="submit" :disabled="authLoading">
+            <p class="text-sm text-slate-700 sm:col-span-2">Before creating an account, read the <a class="font-semibold underline" href="terms.html">Terms and Conditions</a> and <a class="font-semibold underline" href="privacy.html">Privacy Policy</a>.</p>
+              <button class="flex w-full items-center justify-center rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-60" type="submit" :disabled="authLoading">
               <span x-show="!authLoading">Create staff account</span>
               <span x-show="authLoading">Creating...</span>
             </button>
@@ -568,6 +568,7 @@
                 <div class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" x-text="invite.submitError"></div>
               </template>
 
+              <p class="text-sm text-slate-700 sm:col-span-2">Before creating an account, read the <a class="font-semibold underline" href="terms.html">Terms and Conditions</a> and <a class="font-semibold underline" href="privacy.html">Privacy Policy</a>.</p>
               <button
                 class="flex w-full items-center justify-center rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-60"
                 type="submit"
@@ -873,7 +874,7 @@
                 <h2 class="text-lg font-bold text-slate-900">Countries</h2>
                 <p class="mt-1 text-sm text-slate-600">Select a country before adding landlords in that market.</p>
               </div>
-              <button x-show="profile?.role === 'super_admin'" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openAdminModal('country')">Add Country</button>
+              <button x-show="profile?.role === 'super_admin'" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openAdminModal('country')">Manage markets</button>
             </div>
             <div class="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4">
               <button x-show="profile?.role === 'super_admin'" class="min-w-0 rounded-lg border p-3 text-left transition sm:p-4" type="button" :class="admin.selectedCountryId === 'all' ? 'border-emerald-300 bg-emerald-50' : 'border-slate-200 bg-white hover:bg-slate-50'" @click="selectAdminCountry('all')">
@@ -1109,7 +1110,7 @@
                 <h2 class="text-lg font-bold text-slate-900">Country View</h2>
                 <p class="mt-1 text-sm text-slate-600">Choose a country to separate revenue, payments, and active landlords.</p>
               </div>
-              <button x-show="profile?.role === 'super_admin'" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openAdminModal('country')">Add Country</button>
+              <button x-show="profile?.role === 'super_admin'" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openAdminModal('country')">Manage markets</button>
             </div>
             <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <button x-show="profile?.role === 'super_admin'" class="rounded-lg border p-4 text-left transition" type="button" :class="admin.selectedCountryId === 'all' ? 'border-emerald-300 bg-emerald-50' : 'border-slate-200 bg-white hover:bg-slate-50'" @click="selectAdminCountry('all')">
@@ -1483,8 +1484,8 @@
             <section class="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-6 shadow-soft">
               <div class="mb-5 flex items-start justify-between gap-4">
                 <div>
-                  <h2 class="text-lg font-bold text-slate-900">Add Country</h2>
-                  <p class="mt-1 text-sm text-slate-500">Create a market before inviting landlords there.</p>
+                  <h2 class="text-lg font-bold text-slate-900">Country and signup availability</h2>
+                  <p class="mt-1 text-sm text-slate-500">Choose where landlords and tenants can create their own accounts. Existing customers keep their access when a market closes.</p>
                 </div>
                 <button class="rounded-lg p-2 text-slate-500 hover:bg-slate-100" type="button" @click="closeAdminModal" aria-label="Close modal">
                   <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -1507,6 +1508,10 @@
                     </template>
                   </select>
                 </label>
+                <label class="flex items-center gap-2 text-sm font-medium text-slate-800">
+                  <input type="checkbox" x-model="admin.countryForm.openForSignup" :disabled="!admin.countryForm.countryId">
+                  Open self-service signup for landlords and tenants
+                </label>
                 <div class="grid gap-3 sm:grid-cols-2">
                   <label class="block">
                     <span class="mb-2 block text-sm font-medium text-slate-700">Country code</span>
@@ -1520,7 +1525,7 @@
                 <div class="flex justify-end gap-3 pt-2">
                   <button class="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 hover:bg-slate-50" type="button" @click="closeAdminModal">Cancel</button>
                   <button class="rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="admin.saving">
-                    <span x-show="!admin.saving">Add Country</span>
+                    <span x-show="!admin.saving">Save market</span>
                     <span x-show="admin.saving">Saving...</span>
                   </button>
                 </div>
@@ -2579,8 +2584,8 @@
                       <td class="px-4 py-3"><span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="tenantRow.archived_at ? 'bg-slate-100 text-slate-700' : 'bg-emerald-100 text-emerald-700'" x-text="tenantRow.archived_at ? 'Archived' : 'Active'"></span></td>
                       <td class="px-4 py-3 text-slate-700" x-text="formatDate(tenantRow.created_at)"></td>
                       <td class="px-4 py-3">
-                        <button x-show="!tenantRow.archived_at" class="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50" type="button" @click="archiveAdminTenant(tenantRow)">Archive</button>
-                        <button x-show="tenantRow.archived_at" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="unarchiveAdminTenant(tenantRow)">Unarchive</button>
+                        <button x-show="tenantRow.landlord_id && !tenantRow.archived_at" class="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50" type="button" @click="archiveAdminTenant(tenantRow)">Archive</button>
+                        <button x-show="tenantRow.landlord_id && tenantRow.archived_at" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="unarchiveAdminTenant(tenantRow)">Unarchive</button>
                         <button class="ml-2 rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="permanentlyDeleteAdminTenant(tenantRow)">Delete</button>
                       </td>
                     </tr>
@@ -4037,7 +4042,7 @@
                         <p class="mt-1 text-sm text-slate-500">Create leases and review lease-level payment history.</p>
                       </div>
                       <div class="flex flex-wrap gap-2">
-                        <button x-show="canCreateLeases() || canEditLeases()" class="w-full rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-100 sm:w-auto" type="button" @click="openAiLeaseAssistant()">Let AI help you write your lease agreement</button>
+                        <button x-show="canCreateLeases() || canEditLeases()" class="w-full rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-100 sm:w-auto" type="button" @click="openAiLeaseAssistant()">Prepare lease details</button>
                         <button x-show="canAssignTenantToUnit() && !tenantLease.showLeaseForm" class="rounded-lg bg-emerald-500 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-600" type="button" @click="tenantLease.showLeaseForm = true">Add Lease</button>
                         <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="refreshCurrentPage">Refresh</button>
                       </div>
@@ -4101,13 +4106,13 @@
                     </label>
                   </section>
 
-                  <div x-show="aiLease.open" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-3 backdrop-blur-sm sm:p-4" @keydown.escape.window="closeAiLeaseAssistant()">
+                  <div x-show="aiLease.open" x-effect="if (aiLease.open &amp;&amp; !selectedAiLeaseRecord()) closeAiLeaseAssistant()" x-cloak class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-3 backdrop-blur-sm sm:p-4" @keydown.escape.window="closeAiLeaseAssistant()">
                     <section class="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-2xl border border-white/60 bg-white/95 p-4 shadow-2xl sm:p-6">
                       <div class="mb-5 flex items-start justify-between gap-4">
                         <div class="min-w-0">
-                          <p class="text-xs font-bold uppercase tracking-[0.18em] text-emerald-700">Lease assistant</p>
-                          <h2 class="mt-2 text-xl font-bold text-slate-900">Let AI help you write your lease agreement</h2>
-                          <p class="mt-1 max-w-3xl text-sm text-slate-500">Build a clean draft from your lease details and selected clauses. Keep provider keys server-side through a Supabase Edge Function, Cloudflare Worker, or other backend endpoint.</p>
+                          <p class="text-xs font-bold uppercase tracking-[0.18em] text-emerald-700">Lease preparation worksheet</p>
+                          <h2 class="mt-2 text-xl font-bold text-slate-900">Prepare lease details</h2>
+                          <p class="mt-1 max-w-3xl text-sm text-slate-500">Prepare an editable worksheet on this device from recorded lease details and your own proposals.</p>
                         </div>
                         <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50" type="button" @click="closeAiLeaseAssistant()">Close</button>
                       </div>
@@ -4122,7 +4127,7 @@
                             <span class="mb-2 block text-sm font-medium text-slate-700">Lease to use</span>
                             <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="aiLease.form.leaseId" @change="syncAiLeaseFromSelectedLease" x-effect='$nextTick(() => { $el.value = aiLease.form.leaseId ?? "" })'>
                               <option value="">Select lease</option>
-                              <template x-for="lease in tenantLease.leases" :key="lease.id">
+                              <template x-for="lease in worksheetLeases()" :key="lease.id">
                                 <option :value="lease.id" x-text="leaseAiOptionLabel(lease)"></option>
                               </template>
                             </select>
@@ -4130,8 +4135,9 @@
 
                           <div class="grid gap-3 sm:grid-cols-2">
                             <label class="block">
-                              <span class="mb-2 block text-sm font-medium text-slate-700">Agreement type</span>
-                              <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="aiLease.form.agreementType" x-effect='$nextTick(() => { $el.value = aiLease.form.agreementType ?? "fixed_term" })'>
+                              <span class="mb-2 block text-sm font-medium text-slate-700">Proposed lease type</span>
+                              <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="aiLease.form.agreementType" x-effect='$nextTick(() => { $el.value = aiLease.form.agreementType ?? "" })'>
+                                <option value="">Unspecified</option>
                                 <option value="fixed_term">Fixed-term residential</option>
                                 <option value="month_to_month">Month-to-month residential</option>
                                 <option value="commercial">Commercial</option>
@@ -4151,12 +4157,13 @@
                               <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="aiLease.form.gracePeriod" placeholder="5 days">
                             </label>
                             <label class="block sm:col-span-2">
-                              <span class="mb-2 block text-sm font-medium text-slate-700">Late fee wording</span>
-                              <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="aiLease.form.lateFee" placeholder="Example: Late fees apply only if permitted by local law.">
+                              <span class="mb-2 block text-sm font-medium text-slate-700">Proposed late fee</span>
+                              <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="aiLease.form.lateFee" placeholder="Enter a figure or question to review">
                             </label>
                             <label class="block">
                               <span class="mb-2 block text-sm font-medium text-slate-700">Pets</span>
                               <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="aiLease.form.pets">
+                                <option value="">Unspecified</option>
                                 <option value="not_allowed">Not allowed</option>
                                 <option value="allowed_with_approval">Allowed with written approval</option>
                                 <option value="allowed">Allowed</option>
@@ -4165,6 +4172,7 @@
                             <label class="block">
                               <span class="mb-2 block text-sm font-medium text-slate-700">Smoking</span>
                               <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="aiLease.form.smoking">
+                                <option value="">Unspecified</option>
                                 <option value="not_allowed">Not allowed</option>
                                 <option value="outdoor_only">Outdoor areas only</option>
                                 <option value="allowed">Allowed</option>
@@ -4173,6 +4181,7 @@
                             <label class="block">
                               <span class="mb-2 block text-sm font-medium text-slate-700">Furnishing</span>
                               <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="aiLease.form.furnishing">
+                                <option value="">Unspecified</option>
                                 <option value="unfurnished">Unfurnished</option>
                                 <option value="partly_furnished">Partly furnished</option>
                                 <option value="fully_furnished">Fully furnished</option>
@@ -4181,6 +4190,7 @@
                             <label class="block">
                               <span class="mb-2 block text-sm font-medium text-slate-700">Parking</span>
                               <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="aiLease.form.parking">
+                                <option value="">Unspecified</option>
                                 <option value="not_included">Not included</option>
                                 <option value="one_space">One space included</option>
                                 <option value="as_agreed">As separately agreed</option>
@@ -4198,7 +4208,7 @@
                           </label>
 
                           <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
-                            <p class="text-sm font-semibold text-slate-900">Add-ons</p>
+                            <p class="text-sm font-semibold text-slate-900">Topics to discuss</p>
                             <div class="mt-3 grid gap-2 text-sm text-slate-700 sm:grid-cols-2">
                               <label class="flex items-start gap-2"><input class="mt-1 h-4 w-4 rounded border-slate-300 text-emerald-500 focus:ring-emerald-500" type="checkbox" x-model="aiLease.form.includeInspection"> Move-in condition report</label>
                               <label class="flex items-start gap-2"><input class="mt-1 h-4 w-4 rounded border-slate-300 text-emerald-500 focus:ring-emerald-500" type="checkbox" x-model="aiLease.form.includeDepositDeductions"> Deposit deduction rules</label>
@@ -4209,26 +4219,26 @@
                           </div>
 
                           <label class="block">
-                            <span class="mb-2 block text-sm font-medium text-slate-700">Extra terms to include</span>
-                            <textarea class="min-h-24 w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="aiLease.form.customAddons" placeholder="Add any special clauses or landlord instructions."></textarea>
+                            <span class="mb-2 block text-sm font-medium text-slate-700">Additional proposals or questions</span>
+                            <textarea class="min-h-24 w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="aiLease.form.customAddons" placeholder="Add points to discuss with the parties."></textarea>
                           </label>
                         </div>
 
                         <div class="space-y-4 rounded-2xl border border-emerald-100 bg-emerald-50/60 p-4">
                           <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                             <div>
-                              <h3 class="text-base font-bold text-slate-900">Draft preview</h3>
-                              <p class="mt-1 text-xs text-slate-600">Review and edit before sending to any tenant or lawyer.</p>
+                              <h3 class="text-base font-bold text-slate-900">Worksheet preview</h3>
+                              <p class="mt-1 text-xs text-slate-600">Review and edit the worksheet before copying or downloading it.</p>
                             </div>
-                            <button class="rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60" type="button" @click="generateAiLeaseDraft" :disabled="aiLease.generating">Generate draft</button>
+                            <button class="rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60" type="button" @click="generateAiLeaseDraft">Build worksheet</button>
                           </div>
-                          <textarea class="min-h-[520px] w-full rounded-xl border border-emerald-100 bg-white/90 px-4 py-3 font-mono text-xs leading-6 text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="aiLease.draft" placeholder="Your draft will appear here."></textarea>
+                          <textarea class="min-h-[520px] w-full rounded-xl border border-emerald-100 bg-white/90 px-4 py-3 font-mono text-xs leading-6 text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" aria-label="Editable lease worksheet" x-model="aiLease.draft" placeholder="Your worksheet will appear here."></textarea>
                           <div class="flex flex-col gap-2 sm:flex-row sm:justify-end">
-                            <button class="rounded-lg border border-emerald-200 bg-white px-4 py-2.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="copyAiLeaseDraft" x-text="aiLease.copied ? 'Copied' : 'Copy draft'"></button>
+                            <button class="rounded-lg border border-emerald-200 bg-white px-4 py-2.5 text-sm font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="copyAiLeaseDraft" x-text="aiLease.copied ? 'Copied' : 'Copy worksheet'"></button>
                             <button class="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="downloadAiLeaseDraft">Download text</button>
                           </div>
                           <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-800">
-                            This is a drafting aid, not legal advice. Lease wording should be checked against local law before it is signed.
+                            Have a qualified local professional prepare or review any agreement you intend to sign.
                           </div>
                         </div>
                       </div>
@@ -4989,7 +4999,7 @@
                         <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="leads.listingForm.unitId" @change="syncListingFormUnit" x-effect='$nextTick(() => { $el.value = leads.listingForm.unitId ?? "" })'>
                           <option value="">Select unit</option>
                           <template x-for="unit in leads.units" :key="unit.unit_id">
-                            <option :value="unit.unit_id" x-text="`${unit.property_name} / Unit ${unit.unit_number} - ${formatCurrency(unit.monthly_rent || 0)}`"></option>
+                            <option :value="unit.unit_id" x-text="`${unit.property_name} / Unit ${unit.unit_number} - ${listingAskingRent(unit)}`"></option>
                           </template>
                         </select>
                       </label>
@@ -5009,7 +5019,7 @@
                         </select>
                       </label>
                       <div x-show="selectedListingUnit()" class="grid gap-3 rounded-lg border border-emerald-100 bg-emerald-50/60 p-3 md:col-span-2 xl:col-span-4 sm:grid-cols-3">
-                        <div><p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Saved rent</p><p class="mt-1 font-bold text-emerald-700" x-text="formatCurrency(selectedListingUnit()?.monthly_rent || 0)"></p></div>
+                        <div><p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Saved rent</p><p class="mt-1 font-bold text-emerald-700" x-text="listingAskingRent(selectedListingUnit())"></p></div>
                         <div><p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Bedrooms</p><p class="mt-1 font-bold text-slate-900" x-text="selectedListingUnit()?.bedrooms ?? '-'"></p></div>
                         <div><p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Bathrooms</p><p class="mt-1 font-bold text-slate-900" x-text="selectedListingUnit()?.bathrooms ?? '-'"></p></div>
                         <p x-show="selectedListingUnit() && Number(selectedListingUnit()?.monthly_rent || 0) <= 0" class="text-xs font-semibold text-red-700 sm:col-span-3">Add a rent amount to this unit before publishing it.</p>
@@ -5039,7 +5049,7 @@
                         <div x-show="leads.listingForm.photoPaths.length || leads.listingForm.legacyPhotoUrls.length" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                           <template x-for="(path, index) in leads.listingForm.photoPaths" :key="`stored-${path}`">
                             <article class="overflow-hidden rounded-lg border border-slate-200 bg-white">
-                              <img class="h-32 w-full object-cover" :src="listingPhotoPublicUrl(path)" :alt="`Listing photo ${index + 1}`">
+                              <img class="h-32 w-full object-cover" x-init="previewListingPhoto($el, path)" :alt="`Listing photo ${index + 1}`">
                               <div class="p-2">
                                 <button x-show="listingPhotoOwnedByCurrentUser(path)" class="text-xs font-semibold text-red-700 hover:underline" type="button" @click="removeStoredListingPhoto(index)">Remove photo</button>
                                 <span x-show="!listingPhotoOwnedByCurrentUser(path)" class="text-xs font-medium text-slate-500">Only the uploader can remove this photo.</span>
@@ -5048,7 +5058,7 @@
                           </template>
                           <template x-for="(url, index) in leads.listingForm.legacyPhotoUrls" :key="`legacy-${url}`">
                             <article class="overflow-hidden rounded-lg border border-slate-200 bg-white">
-                              <img class="h-32 w-full object-cover" :src="url" :alt="`Existing listing photo ${index + 1}`">
+                              <p class="p-2 text-sm text-slate-600">This older photo is stored on another URL. Upload a file to show it in the listing.</p>
                               <div class="p-2"><button class="text-xs font-semibold text-red-700 hover:underline" type="button" @click="removeLegacyListingPhoto(index)">Remove old URL photo</button></div>
                             </article>
                           </template>
@@ -5095,7 +5105,7 @@
                             <span class="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold" :class="listingStatusBadgeClass(listing.listing_status)" x-text="listingStatusLabel(listing.listing_status)"></span>
                           </div>
                           <dl class="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4 md:grid-cols-2 xl:grid-cols-4">
-                            <div><dt class="text-xs text-slate-500">Rent</dt><dd class="mt-1 font-semibold text-emerald-700" x-text="formatCurrency(listing.monthly_rent || 0)"></dd></div>
+                            <div><dt class="text-xs text-slate-500">Rent</dt><dd class="mt-1 font-semibold text-emerald-700" x-text="listingAskingRent(listing)"></dd></div>
                             <div><dt class="text-xs text-slate-500">Availability</dt><dd class="mt-1 font-semibold text-slate-700" x-text="listing.availability_status === 'available_soon' ? 'Available soon' : 'Available now'"></dd></div>
                             <div><dt class="text-xs text-slate-500">Available from</dt><dd class="mt-1 font-semibold text-slate-700" x-text="listing.available_from ? formatDate(listing.available_from) : '-'"></dd></div>
                             <div><dt class="text-xs text-slate-500">Photos</dt><dd class="mt-1 font-semibold text-slate-700" x-text="(listing.photo_paths?.length || 0) + (listing.photo_urls?.length || 0)"></dd></div>
@@ -5252,7 +5262,7 @@
                                 <p class="mt-1 text-xs text-slate-500" x-text="request.resolution_notes ? `Resolution: ${request.resolution_notes}` : 'No resolution notes yet.'"></p>
                                 <p x-show="request.workflow_notes" class="mt-1 text-xs text-slate-500" x-text="`Work notes: ${request.workflow_notes}`"></p>
                                 <p x-show="request.cancellation_reason" class="mt-1 text-xs text-red-600" x-text="`Cancelled: ${request.cancellation_reason}`"></p>
-                                <p x-show="latestMaintenanceQuote(request)" class="mt-1 text-xs text-slate-500" x-text="`Latest quote: ${formatCurrency(latestMaintenanceQuote(request)?.amount || 0)} - ${titleCase(latestMaintenanceQuote(request)?.status || '')}`"></p>
+                                <p x-show="latestMaintenanceQuote(request)" class="mt-1 text-xs text-slate-500" x-text="`Latest quote: ${formatCurrency(latestMaintenanceQuote(request)?.amount, latestMaintenanceQuote(request)?.currency_code)} - ${titleCase(latestMaintenanceQuote(request)?.status || '')}`"></p>
                               </td>
                               <td class="px-4 py-3 text-slate-700" x-text="maintenanceUnitLabel(request)"></td>
                               <td class="px-4 py-3"><span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="priorityBadgeClass(request.priority)" x-text="titleCase(request.priority)"></span></td>
@@ -5329,7 +5339,7 @@
                                 <p class="mt-1 text-xs text-slate-500" x-text="[quote.vendor_phone, quote.vendor_email].filter(Boolean).join(' / ') || '-'"></p>
                                 <p x-show="quote.notes" class="mt-1 max-w-sm text-xs text-slate-500" x-text="quote.notes"></p>
                               </td>
-                              <td class="px-4 py-3 font-semibold text-slate-900" x-text="formatCurrency(quote.amount)"></td>
+                              <td class="px-4 py-3 font-semibold text-slate-900" x-text="formatCurrency(quote.amount, quote.currency_code)"></td>
                               <td class="px-4 py-3"><span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="maintenanceQuoteBadgeClass(quote.status)" x-text="titleCase(quote.status)"></span></td>
                               <td class="px-4 py-3 text-slate-700" x-text="formatDate(quote.submitted_at || quote.created_at)"></td>
                               <td class="px-4 py-3">
@@ -6630,7 +6640,7 @@
             <button class="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700" type="button" @click="closeQrDialog()" aria-label="Close QR code">&times;</button>
           </div>
           <div class="rounded-xl border border-slate-200 bg-slate-50 p-4">
-            <img class="mx-auto h-56 w-56 rounded-lg bg-white p-2" :src="qrCodeUrl(qrDialog.link, 240)" alt="Invite QR code">
+            <img class="mx-auto h-56 w-56 rounded-lg bg-white p-2" :src="qrCodeUrl(qrDialog.link) || null" alt="Invite QR code">
             <p class="mt-3 break-all text-xs text-slate-500" x-text="qrDialog.link"></p>
           </div>
           <div class="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
@@ -6661,7 +6671,6 @@
     const COMPANY_NAME = 'Mushavo Homes';
     const COMPANY_TAGLINE = 'Your property, handled simply.';
     const SUPPORT_EMAIL = 'dhruvp246@gmail.com';
-    const AI_LEASE_ENDPOINT = 'https://mushavo-ai-lease.alsodhruvp246.workers.dev';
 
     const PERMISSION_MATRIX = {
       can_view_properties: { form: 'canViewProperties', parents: [] },
@@ -6736,6 +6745,7 @@
         authLoading: false,
         loadedDataSections: {},
         authError: '',
+        tenantSetup: { userId: '', fullName: '', phone: '', countryId: '', idNumber: '' },
         successMessage: '',
         pageFeedbackResetRegistered: false,
         currentShell: 'login',
@@ -6751,6 +6761,7 @@
         authMode: 'login',
         unreadRefreshTimer: null,
         realtimeChannel: null,
+        accountAccessTimer: null,
         realtimeRefreshTimer: null,
         realtimeProfileTimer: null,
         realtimeUnreadTimer: null,
@@ -6985,6 +6996,7 @@
             expiresAt: ''
           },
           countryForm: {
+            openForSignup: false,
             countryId: '',
             name: '',
             code: '',
@@ -7520,35 +7532,7 @@
             documentFile: null
           }
         },
-        aiLease: {
-          open: false,
-          generating: false,
-          copied: false,
-          error: '',
-          draft: '',
-          form: {
-            leaseId: '',
-            agreementType: 'fixed_term',
-            jurisdiction: '',
-            rentDueDay: '1',
-            gracePeriod: '5 days',
-            lateFee: 'Late fees may apply only if permitted by local law and written into this agreement.',
-            utilities: 'The tenant pays utilities directly unless listed otherwise. Any utilities kept in the landlord name will be billed to the tenant with supporting records.',
-            maintenance: 'The landlord handles structural repairs and essential services. The tenant must promptly report issues, keep the unit clean, and avoid negligent damage.',
-            pets: 'not_allowed',
-            smoking: 'not_allowed',
-            furnishing: 'unfurnished',
-            parking: 'not_included',
-            noticePeriod: '30 days',
-            renewalTerms: 'Renewal must be agreed in writing before the lease end date.',
-            includeInspection: true,
-            includeDepositDeductions: true,
-            includeAccessNotice: true,
-            includeSubletting: true,
-            includeNoiseRules: true,
-            customAddons: ''
-          }
-        },
+        aiLease: { open: false, draft: '', draftLeaseId: '', copied: false, error: '', form: { leaseId: '' } },
 
         clearTransientFeedback() {
           const feedbackKeys = new Set(['successMessage', 'errorMessage', 'message', 'error', 'submitError', 'formError']);
@@ -7741,8 +7725,8 @@
           this.invite.tokenRow = tokenRow;
           this.invite.form.fullName = metadata.full_name || metadata.fullName || '';
           this.invite.form.email = tokenRow.email || '';
-          this.invite.form.phone = metadata.phone || '';
-          this.invite.form.idNumber = metadata.id_number || metadata.idNumber || '';
+          this.invite.form.phone = '';
+          this.invite.form.idNumber = '';
           this.invite.form.password = '';
           this.invite.form.confirmPassword = '';
           this.invite.loading = false;
@@ -7750,282 +7734,58 @@
 
         async acceptInvite() {
           this.invite.submitError = '';
-
-          if (!this.invite.tokenRow) {
-            this.invite.submitError = 'Invite details are not loaded yet.';
+          const invite = this.invite.tokenRow;
+          const form = this.invite.form;
+          if (!invite || !this.invite.token) {
+            this.invite.submitError = 'Reopen the invitation link to continue.';
             return;
           }
-
-          if (this.invite.form.password !== this.invite.form.confirmPassword) {
-            this.invite.submitError = 'Passwords do not match.';
+          if (form.password !== form.confirmPassword || form.password.length < 8) {
+            this.invite.submitError = 'Enter matching passwords of at least 8 characters.';
             return;
           }
-
-          if (this.invite.form.password.length < 8) {
-            this.invite.submitError = 'Password must be at least 8 characters.';
+          if (!form.fullName || (invite.role === 'tenant' && (!form.phone || !form.idNumber))) {
+            this.invite.submitError = invite.role === 'tenant'
+              ? 'Enter your name, phone number and national ID to accept the tenant invitation.'
+              : 'Enter your name to accept this invitation.';
             return;
           }
-
-          if (this.invite.tokenRow.role === 'tenant' && (!this.invite.form.fullName || !this.invite.form.phone || !this.invite.form.idNumber)) {
-            this.invite.submitError = 'Name, phone number, and national ID number are required for tenant accounts.';
-            return;
-          }
-
           this.invite.submitting = true;
-          await supabaseClient.auth.signOut();
-
-          const tokenRow = this.invite.tokenRow;
-          const metadata = tokenRow.metadata || {};
-          const inviteEmail = tokenRow.email || this.invite.form.email;
-          const tenantProfilePayload = userId => ({
-            id: userId,
-            landlord_id: null,
-            full_name: this.invite.form.fullName || metadata.full_name || metadata.fullName || inviteEmail,
-            phone: this.invite.form.phone || metadata.phone || null,
-            email: inviteEmail,
-            role: 'tenant'
-          });
-
-          if (tokenRow.role === 'tenant') {
-            const { data: existingSignInData, error: existingSignInError } = await supabaseClient.auth.signInWithPassword({
-              email: inviteEmail,
-              password: this.invite.form.password
+          try {
+            const credentials = { email: invite.email, password: form.password };
+            let { data, error } = await supabaseClient.auth.signInWithPassword(credentials);
+            if (error?.code === 'email_not_confirmed') {
+              this.invite.submitError = 'Confirm your email, then reopen this invitation and enter your password.';
+              return;
+            }
+            if (error && error.code !== 'invalid_credentials') {
+              throw new Error('Sign-in is unavailable. Please try again.');
+            }
+            if (!data?.session) {
+              ({ data, error } = await supabaseClient.auth.signUp(credentials));
+              if (error) throw new Error('Check your password or use password recovery, then reopen this invitation.');
+            }
+            if (!data?.session) {
+              this.invite.submitError = 'Check your email, then reopen this invitation and enter your password to finish.';
+              return;
+            }
+            const { error: acceptanceError } = await supabaseClient.rpc('accept_profile_invitation', {
+              p_token: this.invite.token,
+              p_full_name: form.fullName,
+              p_phone: invite.role === 'tenant' ? form.phone : null,
+              p_id_number: invite.role === 'tenant' ? form.idNumber : null
             });
-
-            if (!existingSignInError && existingSignInData?.user) {
-              const { data: existingProfile, error: existingProfileError } = await supabaseClient
-                .from('profiles')
-                .select('id, role, email')
-                .eq('id', existingSignInData.user.id)
-                .maybeSingle();
-
-              if (existingProfileError) {
-                await supabaseClient.auth.signOut();
-                this.invite.submitError = existingProfileError.message;
-                this.invite.submitting = false;
-                return;
-              }
-
-              if (!existingProfile) {
-                const { error: profileRepairError } = await supabaseClient
-                  .from('profiles')
-                  .insert(tenantProfilePayload(existingSignInData.user.id));
-
-                if (profileRepairError) {
-                  await supabaseClient.auth.signOut();
-                  this.invite.submitError = profileRepairError.message;
-                  this.invite.submitting = false;
-                  return;
-                }
-              } else if (existingProfile.role !== 'tenant') {
-                await supabaseClient.auth.signOut();
-                this.invite.submitError = 'This email is already used by a non-tenant Mushavo Homes account. Use a different tenant email.';
-                this.invite.submitting = false;
-                return;
-              }
-
-              const { error: tenantLinkError } = await supabaseClient.rpc('accept_tenant_invite', {
-                p_invite_id: tokenRow.id,
-                p_full_name: this.invite.form.fullName,
-                p_phone: this.invite.form.phone,
-                p_id_number: this.invite.form.idNumber
-              });
-
-              if (tenantLinkError) {
-                await supabaseClient.auth.signOut();
-                this.invite.submitError = tenantLinkError.message;
-                this.invite.submitting = false;
-                return;
-              }
-
-              await supabaseClient.auth.signOut();
-              sessionStorage.setItem('mushavo_success', 'Invite accepted. Please sign in with your existing tenant password.');
-              this.goToLogin(inviteEmail);
-              return;
+            if (acceptanceError) {
+              throw new Error('The invitation could not be accepted. Check that this is your current invitation and try again.');
             }
-          }
-
-          const { data: signUpData, error: signUpError } = await supabaseClient.auth.signUp({
-            email: inviteEmail,
-            password: this.invite.form.password
-          });
-
-          if (signUpError) {
-            const alreadyRegistered = /already registered|already exists|user exists/i.test(signUpError.message);
-            this.invite.submitError = signUpError.message.includes('Signups not allowed')
-              ? 'Supabase Auth signups are disabled for this project. Enable Email signups in Supabase Auth settings, then retry this invite link.'
-              : alreadyRegistered && tokenRow.role === 'tenant'
-                ? 'This tenant email already has a Mushavo Homes login. Enter the existing password to accept this invite, or reset the password first.'
-                : signUpError.message;
+            await supabaseClient.auth.signOut();
+            sessionStorage.setItem('mushavo_success', 'Invitation accepted. Please sign in.');
+            this.goToLogin(invite.email);
+          } catch (error) {
+            this.invite.submitError = error.message || 'The invitation could not be accepted. Please try again.';
+          } finally {
             this.invite.submitting = false;
-            return;
           }
-
-          if (!signUpData.session || !signUpData.user) {
-            this.invite.submitError = 'Account created, but Supabase did not start a session. Disable email confirmation for invite-only accounts, then retry with a fresh invite.';
-            this.invite.submitting = false;
-            return;
-          }
-
-          const profilePayload = {
-            id: signUpData.user.id,
-            landlord_id: ['staff', 'management_staff'].includes(tokenRow.role) ? tokenRow.landlord_id : null,
-            country_id: ['landlord', 'management_leader', 'admin_staff'].includes(tokenRow.role) || (tokenRow.role === 'staff' && metadata.staff_type === 'freelancer') ? (metadata.country_id || tokenRow.country_id || null) : null,
-            full_name: this.invite.form.fullName || metadata.full_name || metadata.fullName || inviteEmail,
-            phone: tokenRow.role === 'tenant' ? (this.invite.form.phone || metadata.phone || null) : (metadata.phone || null),
-            email: inviteEmail,
-            role: tokenRow.role,
-            staff_type: tokenRow.role === 'staff' ? (metadata.staff_type === 'freelancer' ? 'freelancer' : 'landlord') : 'landlord',
-            staff_max_landlords: tokenRow.role !== 'staff' ? 2 : Number(metadata.staff_type === 'freelancer' ? (metadata.staff_max_landlords ?? 2) : (metadata.staff_max_landlords || 1)),
-            staff_max_properties_per_landlord: tokenRow.role === 'staff' ? Number(metadata.staff_max_properties_per_landlord ?? (metadata.staff_type === 'freelancer' ? 5 : 0)) : 0,
-            staff_subscription_status: tokenRow.role === 'staff' ? (metadata.staff_subscription_status || (metadata.staff_type === 'freelancer' ? 'free' : 'active')) : 'free',
-            staff_subscription_expires_at: tokenRow.role === 'staff' ? (metadata.staff_subscription_expires_at || null) : null
-          };
-
-          const { error: profileError } = await supabaseClient
-            .from('profiles')
-            .insert(profilePayload);
-
-          if (profileError) {
-            this.invite.submitError = profileError.message;
-            this.invite.submitting = false;
-            return;
-          }
-
-          if (tokenRow.role === 'staff' && tokenRow.landlord_id) {
-            const { error: permissionsError } = await supabaseClient
-              .from('staff_permissions')
-              .insert({
-                landlord_id: tokenRow.landlord_id,
-                staff_profile_id: signUpData.user.id,
-                all_properties: Boolean(metadata.all_properties),
-                property_ids: metadata.property_ids || [],
-                can_view_properties: metadata.can_view_properties !== false,
-                can_add_properties: Boolean(metadata.can_add_properties),
-                can_edit_properties: Boolean(metadata.can_edit_properties),
-                can_archive_properties: Boolean(metadata.can_archive_properties),
-                can_view_units: Boolean(metadata.can_view_units),
-                can_add_units: Boolean(metadata.can_add_units),
-                can_edit_units: Boolean(metadata.can_edit_units),
-                can_archive_units: Boolean(metadata.can_archive_units),
-                can_mark_units_vacant: Boolean(metadata.can_mark_units_vacant),
-                can_view_tenants: Boolean(metadata.can_view_tenants),
-                can_add_tenants: Boolean(metadata.can_add_tenants),
-                can_edit_tenants: Boolean(metadata.can_edit_tenants),
-                can_archive_tenants: Boolean(metadata.can_archive_tenants),
-                can_view_leases: Boolean(metadata.can_view_leases),
-                can_create_leases: Boolean(metadata.can_create_leases),
-                can_edit_leases: Boolean(metadata.can_edit_leases),
-                can_terminate_leases: Boolean(metadata.can_terminate_leases),
-                can_view_lease_documents: Boolean(metadata.can_view_lease_documents),
-                can_upload_lease_documents: Boolean(metadata.can_upload_lease_documents),
-                can_manage_maintenance: Boolean(metadata.can_manage_maintenance),
-                can_create_maintenance: Boolean(metadata.can_create_maintenance),
-                can_assign_maintenance: Boolean(metadata.can_assign_maintenance),
-                can_add_resolution_notes: Boolean(metadata.can_add_resolution_notes),
-                can_view_payments: Boolean(metadata.can_view_payments),
-                can_log_payments: Boolean(metadata.can_log_payments),
-                can_reject_payments: Boolean(metadata.can_reject_payments),
-                can_view_payment_proofs: Boolean(metadata.can_view_payment_proofs),
-                can_verify_payments: Boolean(metadata.can_verify_payments),
-                can_manage_leases: Boolean(metadata.can_manage_leases),
-                can_manage_staff: Boolean(metadata.can_manage_staff),
-                can_view_finance: Boolean(metadata.can_view_finance),
-                accepted_at: new Date().toISOString()
-              });
-
-            if (permissionsError) {
-              this.invite.submitError = permissionsError.message;
-              this.invite.submitting = false;
-              return;
-            }
-          }
-
-          if (tokenRow.role === 'management_staff') {
-            const { error: managementStaffError } = await supabaseClient
-              .from('management_staff_permissions')
-              .insert({
-                management_company_id: metadata.management_company_id,
-                staff_profile_id: signUpData.user.id,
-                all_properties: Boolean(metadata.all_properties ?? true),
-                property_ids: metadata.property_ids || [],
-                can_view_properties: metadata.can_view_properties !== false,
-                can_add_properties: Boolean(metadata.can_add_properties),
-                can_edit_properties: Boolean(metadata.can_edit_properties),
-                can_archive_properties: Boolean(metadata.can_archive_properties),
-                can_view_units: Boolean(metadata.can_view_units),
-                can_add_units: Boolean(metadata.can_add_units),
-                can_edit_units: Boolean(metadata.can_edit_units),
-                can_archive_units: Boolean(metadata.can_archive_units),
-                can_mark_units_vacant: Boolean(metadata.can_mark_units_vacant),
-                can_view_tenants: Boolean(metadata.can_view_tenants),
-                can_add_tenants: Boolean(metadata.can_add_tenants),
-                can_edit_tenants: Boolean(metadata.can_edit_tenants),
-                can_archive_tenants: Boolean(metadata.can_archive_tenants),
-                can_view_leases: Boolean(metadata.can_view_leases),
-                can_create_leases: Boolean(metadata.can_create_leases),
-                can_edit_leases: Boolean(metadata.can_edit_leases),
-                can_terminate_leases: Boolean(metadata.can_terminate_leases),
-                can_view_lease_documents: Boolean(metadata.can_view_lease_documents),
-                can_upload_lease_documents: Boolean(metadata.can_upload_lease_documents),
-                can_manage_maintenance: Boolean(metadata.can_manage_maintenance),
-                can_create_maintenance: Boolean(metadata.can_create_maintenance),
-                can_assign_maintenance: Boolean(metadata.can_assign_maintenance),
-                can_add_resolution_notes: Boolean(metadata.can_add_resolution_notes),
-                can_view_payments: Boolean(metadata.can_view_payments),
-                can_log_payments: Boolean(metadata.can_log_payments),
-                can_reject_payments: Boolean(metadata.can_reject_payments),
-                can_view_payment_proofs: Boolean(metadata.can_view_payment_proofs),
-                can_verify_payments: Boolean(metadata.can_verify_payments),
-                can_manage_leases: Boolean(metadata.can_manage_leases),
-                can_manage_staff: Boolean(metadata.can_manage_staff),
-                can_view_finance: Boolean(metadata.can_view_finance),
-                accepted_at: new Date().toISOString(),
-                status: 'approved'
-              });
-
-            if (managementStaffError) {
-              this.invite.submitError = managementStaffError.message;
-              this.invite.submitting = false;
-              return;
-            }
-          }
-
-          let tokenHandledByRpc = false;
-
-          if (tokenRow.role === 'tenant') {
-            const { error: tenantError } = await supabaseClient.rpc('accept_tenant_invite', {
-              p_invite_id: tokenRow.id,
-              p_full_name: this.invite.form.fullName,
-              p_phone: this.invite.form.phone,
-              p_id_number: this.invite.form.idNumber
-            });
-
-            if (tenantError) {
-              this.invite.submitError = tenantError.message;
-              this.invite.submitting = false;
-              return;
-            }
-
-            tokenHandledByRpc = true;
-          }
-
-          const { error: tokenError } = tokenHandledByRpc
-            ? { error: null }
-            : await supabaseClient
-              .from('invite_tokens')
-              .update({ used: true })
-              .eq('id', tokenRow.id);
-
-          if (tokenError) {
-            this.invite.submitError = tokenError.message;
-            this.invite.submitting = false;
-            return;
-          }
-
-          await supabaseClient.auth.signOut();
-          sessionStorage.setItem('mushavo_success', 'Account created successfully. Please sign in.');
-          this.goToLogin(tokenRow.email);
         },
 
         goToLogin(email = '') {
@@ -9512,6 +9272,7 @@
 
           if (modalName === 'country') {
             this.admin.countryForm = {
+              openForSignup: false,
               countryId: '',
               name: '',
               code: '',
@@ -10338,22 +10099,16 @@
         },
 
         adminCountryDropdownOptions() {
-          const activeCountryIds = new Set(
-            this.adminCountryBreakdown()
-              .filter(country => country.id !== 'unassigned')
-              .map(country => country.id)
-          );
-          return [...(this.admin?.countries || [])]
-            .filter(country => country?.id && country.name)
-            .filter(country => !activeCountryIds.has(country.id))
-            .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+          return (this.admin?.countries || []).filter(country => country?.id && country.name)
+            .sort((a, b) => a.name.localeCompare(b.name));
         },
 
         syncAdminCountryFormFromSelection() {
           const country = this.countryById(this.admin.countryForm.countryId);
           this.admin.countryForm.name = country?.name || '';
+          this.admin.countryForm.openForSignup = Boolean(country?.market_enabled_at);
           this.admin.countryForm.code = country?.code || '';
-          this.admin.countryForm.currencyCode = country?.currency_code || this.admin.countryForm.currencyCode || '';
+          this.admin.countryForm.currencyCode = country?.currency_code || '';
         },
 
         pricingPlanCountryLabel(plan) {
@@ -10758,10 +10513,9 @@
         },
 
         async createCountry() {
+          if (this.profile?.role !== 'super_admin') return;
           this.admin.formError = '';
           this.admin.saving = true;
-          this.syncAdminCountryFormFromSelection();
-
           const selectedCountry = this.countryById(this.admin.countryForm.countryId);
           if (!selectedCountry) {
             this.admin.formError = 'Select a country from the list.';
@@ -10770,11 +10524,9 @@
           }
 
           const payload = {
-            name: this.admin.countryForm.name,
-            code: this.admin.countryForm.code ? this.admin.countryForm.code.toUpperCase() : null,
-            currency_code: this.admin.countryForm.currencyCode ? this.admin.countryForm.currencyCode.toUpperCase() : null,
-            market_enabled_at: selectedCountry.market_enabled_at || new Date().toISOString(),
-            market_enabled_by: selectedCountry.market_enabled_by || this.profile?.id || null
+            currency_code: selectedCountry.currency_code || this.admin.countryForm.currencyCode.toUpperCase() || null,
+            market_enabled_at: this.admin.countryForm.openForSignup ? selectedCountry.market_enabled_at || new Date().toISOString() : null,
+            market_enabled_by: this.admin.countryForm.openForSignup ? selectedCountry.market_enabled_by || this.profile.id : null
           };
 
           const { data, error } = await supabaseClient
@@ -10790,7 +10542,7 @@
             return;
           }
 
-          this.admin.message = 'Country added.';
+          this.admin.message = this.admin.countryForm.openForSignup ? 'Market saved for self-service signup.' : 'Market closed to new self-service signups.';
           this.admin.selectedCountryId = data.id;
           this.closeAdminModal();
           await this.loadSuperAdminData();
@@ -11165,38 +10917,14 @@
           this.admin.error = '';
           this.admin.message = '';
           this.admin.saving = true;
-          const archivedAt = new Date().toISOString();
-          const { error } = await supabaseClient
-            .from('management_companies')
-            .update({
-              archived_at: archivedAt,
-              archived_by: this.profile.id
-            })
-            .eq('id', company.id);
-
+          const { error } = await supabaseClient.rpc('archive_management_company', {
+            p_management_company_id: company.id
+          });
           if (error) {
             this.admin.error = error.message;
             this.admin.saving = false;
             return;
           }
-
-          if (company.leader_profile_id) {
-            const { error: profileError } = await supabaseClient
-              .from('profiles')
-              .update({
-                archived_at: archivedAt,
-                archived_by: this.profile.id
-              })
-              .eq('id', company.leader_profile_id)
-              .eq('role', 'management_leader');
-
-            if (profileError) {
-              this.admin.error = profileError.message;
-              this.admin.saving = false;
-              return;
-            }
-          }
-
           this.admin.message = 'PMC archived.';
           this.admin.saving = false;
           await this.loadSuperAdminData();
@@ -11242,7 +10970,7 @@
           }
           const confirmed = await this.requestConfirm({
             title: 'Permanently delete PMC',
-            message: `Permanently delete ${company.company_name || company.email}? This removes the leader account, company access, and linked PMC staff records. This cannot be undone.`,
+            message: `Permanently delete ${company.company_name || company.email}? The company and leader login can be removed after the retention check. Staff keep their own logins.`,
             confirmText: 'Delete permanently'
           });
           if (!confirmed) return;
@@ -11482,7 +11210,7 @@
             title: staffRow.accepted === false ? 'Delete IPM invite' : 'Permanently delete IPM',
             message: staffRow.accepted === false
               ? `Delete the IPM invite for ${staffRow.full_name || staffRow.email}? The invite link will stop working.`
-              : `Permanently delete ${staffRow.full_name || staffRow.email}? This removes the IPM login and access records. Finance records already saved against this IPM will remain unassigned.`,
+              : `Permanently delete ${staffRow.full_name || staffRow.email}? This removes the IPM login and access records. Accounts with retained financial records or files require a retention review.`,
             confirmText: staffRow.accepted === false ? 'Delete invite' : 'Delete permanently'
           });
           if (!confirmed) return;
@@ -11525,108 +11253,58 @@
         },
 
         async archiveAdminTenant(tenantRow) {
-          if (!tenantRow?.id) return;
-          const confirmed = await this.requestConfirm({
-            title: 'Archive tenant',
-            message: `Archive ${tenantRow.full_name || tenantRow.email}? Their payment and lease records will stay saved.`,
-            confirmText: 'Archive'
-          });
-          if (!confirmed) return;
-
-          this.admin.error = '';
-          this.admin.message = '';
-          this.admin.saving = true;
-          const archivedAt = new Date().toISOString();
-          const { error } = await supabaseClient
-            .from('tenants')
-            .update({
-              archived_at: archivedAt,
-              archived_by: this.profile.id
-            })
-            .eq('id', tenantRow.id);
-
-          if (error) {
-            this.admin.error = error.message;
-            this.admin.saving = false;
-            return;
-          }
-
-          if (tenantRow.profile_id) {
-            const { error: profileError } = await supabaseClient
-              .from('profiles')
-              .update({
-                archived_at: archivedAt,
-                archived_by: this.profile.id
-              })
-              .eq('id', tenantRow.profile_id)
-              .eq('role', 'tenant');
-
-            if (profileError) {
-              this.admin.error = profileError.message;
-              this.admin.saving = false;
-              return;
-            }
-          }
-
-          this.admin.message = 'Tenant archived.';
-          this.admin.saving = false;
-          await this.loadSuperAdminData();
+          await this.setAdminTenantArchive(tenantRow, true);
         },
 
         async unarchiveAdminTenant(tenantRow) {
-          if (!tenantRow?.id) return;
+          await this.setAdminTenantArchive(tenantRow, false);
+        },
+
+        async setAdminTenantArchive(tenantRow, archived) {
+          if (!tenantRow?.id || !tenantRow.landlord_id) return;
+          const action = archived ? 'Archive' : 'Restore';
+          const name = tenantRow.full_name || tenantRow.email;
           const confirmed = await this.requestConfirm({
-            title: 'Unarchive tenant',
-            message: `Restore ${tenantRow.full_name || tenantRow.email} to the active tenant list?`,
-            confirmText: 'Unarchive'
+            title: action + ' landlord relationship',
+            message: archived
+              ? 'Remove ' + name + ' from this landlord’s active tenant list? Any active leases must be closed first.'
+              : 'Return ' + name + ' to this landlord’s tenant list? Their existing lease and payment history will remain available.',
+            confirmText: action
           });
           if (!confirmed) return;
-
           this.admin.error = '';
           this.admin.message = '';
           this.admin.saving = true;
-          const { error } = await supabaseClient
-            .from('tenants')
-            .update({
-              archived_at: null,
-              archived_by: null,
-              invite_accepted: Boolean(tenantRow.invite_accepted)
-            })
-            .eq('id', tenantRow.id);
-
-          if (error) {
-            this.admin.error = error.message;
-            this.admin.saving = false;
-            return;
-          }
-
-          if (tenantRow.profile_id) {
-            const { error: profileError } = await supabaseClient
-              .from('profiles')
-              .update({
-                archived_at: null,
-                archived_by: null
-              })
-              .eq('id', tenantRow.profile_id)
-              .eq('role', 'tenant');
-
-            if (profileError) {
-              this.admin.error = profileError.message;
-              this.admin.saving = false;
+          try {
+            const { error } = await supabaseClient.rpc('set_tenant_relationship_archived', {
+              p_tenant_id: tenantRow.id,
+              p_archived: archived
+            });
+            if (error) {
+              const expected = [
+                'Close active leases before archiving the relationship from this list.',
+                'Ask the landlord to send a fresh tenant invitation.',
+                'This landlord relationship is unavailable.',
+                'An active account is required.'
+              ];
+              this.admin.error = expected.includes(error.message) ? error.message
+                : this.friendlyDatabaseError(error, 'The relationship could not be updated. Refresh the list and try again.');
               return;
             }
+            this.admin.message = archived ? 'Landlord relationship archived.' : 'Landlord relationship restored.';
+            await this.loadSuperAdminData();
+          } catch {
+            this.admin.error = 'The result could not be confirmed. Refresh the tenant list before retrying.';
+          } finally {
+            this.admin.saving = false;
           }
-
-          this.admin.message = tenantRow.profile_id ? 'Tenant restored.' : 'Tenant row restored. Send a fresh invite if they need account access again.';
-          this.admin.saving = false;
-          await this.loadSuperAdminData();
         },
 
         async permanentlyDeleteAdminTenant(tenantRow) {
           if (!tenantRow?.id) return;
           const confirmed = await this.requestConfirm({
             title: 'Permanently delete tenant',
-            message: `Permanently delete ${tenantRow.full_name || tenantRow.email}? This removes the tenant row and linked login. This cannot be undone.`,
+            message: `Permanently delete ${tenantRow.full_name || tenantRow.email}? This removes an eligible tenant record after a retention check. Independent tenant logins are preserved.`,
             confirmText: 'Delete permanently'
           });
           if (!confirmed) return;
@@ -11939,7 +11617,7 @@
           }
           const confirmed = await this.requestConfirm({
             title: 'Permanently delete landlord',
-            message: `Permanently delete ${row.full_name || row.email}? This removes the account and linked operational records. This cannot be undone.`,
+            message: `Permanently delete ${row.full_name || row.email}? Accounts with retained tenancy, financial or file records require a retention review. Independent accounts are preserved.`,
             confirmText: 'Delete permanently'
           });
           if (!confirmed) return;
@@ -12075,10 +11753,16 @@
           return classes[status] || 'bg-slate-100 text-slate-600';
         },
 
+        subscriptionDaysUntil(value) {
+          if (!value) return Number.NaN;
+          const time = new Date(value).getTime();
+          return Math.floor(time / 86400000) - Math.floor(Date.now() / 86400000);
+        },
+
         isSubscriptionExpired(subscription) {
           if (!subscription?.expires_at) return false;
           if (subscription?.subscription_plan === 'free' && subscription?.status === 'active') return false;
-          const days = this.daysUntil(subscription.expires_at);
+          const days = this.subscriptionDaysUntil(subscription.expires_at);
           return Number.isFinite(days) && days < 0;
         },
 
@@ -12155,10 +11839,16 @@
           if (resolver) resolver(Boolean(confirmed));
         },
 
-        qrCodeUrl(link, size = 220) {
-          if (!link) return '';
-          const safeSize = Math.max(120, Math.min(Number(size) || 220, 400));
-          return `https://api.qrserver.com/v1/create-qr-code/?size=${safeSize}x${safeSize}&margin=12&data=${encodeURIComponent(link)}`;
+        qrCodeUrl(link) {
+          if (!link || typeof window.qrcode !== 'function') return '';
+          try {
+            const code = window.qrcode(0, 'M');
+            code.addData(link, 'Byte');
+            code.make();
+            return code.createDataURL(5, 20);
+          } catch {
+            return '';
+          }
         },
 
         openQrDialog(link, title = 'Invite QR code') {
@@ -12198,10 +11888,7 @@
           const expiry = staffRow?.staff_subscription_expires_at ? new Date(staffRow.staff_subscription_expires_at) : null;
           const state = { status, expired: false, expiringSoon: false };
           if (['active', 'trial'].includes(status) && expiry && !Number.isNaN(expiry.getTime())) {
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
-            expiry.setHours(0, 0, 0, 0);
-            const days = Math.ceil((expiry.getTime() - today.getTime()) / 86400000);
+            const days = this.subscriptionDaysUntil(staffRow.staff_subscription_expires_at);
             state.expired = days < 0;
             state.expiringSoon = days >= 0 && days <= 7;
           }
@@ -12591,7 +12278,7 @@
             paymentAccess
               ? supabaseClient
                 .from('payments')
-                .select('id, lease_id, submission_id, amount_paid, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, proof_file_path, proof_file_name, proof_file_size, proof_file_uploaded_by, proof_file_uploaded_at, recorded_by, created_at, payment_submissions(id, proof_image_url, proof_image_path, proof_image_name, proof_image_size), leases(id, monthly_rent, tenants(id, full_name, email), units(id, unit_number, property_id, properties(id, name, address, city)))')
+                .select('id, lease_id, submission_id, amount_paid, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, proof_file_path, proof_file_name, proof_file_size, proof_file_uploaded_by, proof_file_uploaded_at, recorded_by, created_at, payment_submissions(id, proof_image_url, proof_image_path, proof_image_name, proof_image_size), leases(id, landlord_id, monthly_rent, tenants(id, full_name, email), units(id, unit_number, property_id, properties(id, name, address, city)))')
                 .order('payment_date', { ascending: false })
                 .limit(8)
               : Promise.resolve({ data: [], error: null }),
@@ -12753,7 +12440,7 @@
           if (!subscription?.expires_at) return false;
           if (subscription?.subscription_plan === 'free' && subscription?.status === 'active') return false;
           if (this.isSubscriptionAccessSuspended(subscription)) return false;
-          const days = this.daysUntil(subscription.expires_at);
+          const days = this.subscriptionDaysUntil(subscription.expires_at);
           return Number.isFinite(days) && days >= 0 && days <= 7;
         },
 
@@ -12772,11 +12459,9 @@
           return this.subscriptionPlanStatusBadgeClass(this.subscription);
         },
 
-        formatCurrency(value) {
-          return new Intl.NumberFormat(undefined, {
-            style: 'currency',
-            currency: 'USD'
-          }).format(Number(value || 0));
+        formatCurrency(value, currencyCode = null) {
+          if (value === null || value === undefined || value === '' || !Number.isFinite(Number(value))) return 'Not recorded';
+          return this.platformPaymentAmount({ amount_paid: value, currency_code: currencyCode });
         },
 
         currentLandlordId() {
@@ -12832,6 +12517,7 @@
         },
 
         async switchStaffLandlord(landlordId) {
+          this.closeAiLeaseAssistant();
           if (!landlordId || landlordId === this.currentLandlordId()) return;
           this.staffContext.error = '';
           const { error } = await supabaseClient.rpc('switch_staff_landlord', {
@@ -12917,6 +12603,7 @@
         },
 
         async switchManagementLandlord(landlordId) {
+          this.closeAiLeaseAssistant();
           if (!landlordId || landlordId === this.currentLandlordId()) return;
           this.managementContext.error = '';
           this.managementContext.activeLandlordId = landlordId;
@@ -14292,7 +13979,8 @@
 
           this.propertyUnit.saving = true;
           const { data, error } = await supabaseClient.rpc('search_tenant_by_email', {
-            p_email: email
+            p_email: email,
+            p_landlord_id: this.currentLandlordId()
           });
           this.propertyUnit.saving = false;
 
@@ -14536,7 +14224,7 @@
               .order('created_at', { ascending: false }),
             supabaseClient
               .from('payments')
-              .select('id, lease_id, submission_id, amount_paid, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, proof_file_path, proof_file_name, proof_file_size, proof_file_uploaded_by, proof_file_uploaded_at, recorded_by, created_at, payment_submissions(id, proof_image_url, proof_image_path, proof_image_name, proof_image_size), leases(id, monthly_rent, tenants(id, full_name, email), units(id, unit_number, property_id, properties(id, name, address, city)))')
+              .select('id, lease_id, submission_id, amount_paid, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, proof_file_path, proof_file_name, proof_file_size, proof_file_uploaded_by, proof_file_uploaded_at, recorded_by, created_at, payment_submissions(id, proof_image_url, proof_image_path, proof_image_name, proof_image_size), leases(id, landlord_id, monthly_rent, tenants(id, full_name, email), units(id, unit_number, property_id, properties(id, name, address, city)))')
               .order('payment_date', { ascending: false }),
             supabaseClient
               .from('leases')
@@ -14767,7 +14455,7 @@
           const [paymentsResult, statementsResult] = await Promise.all([
             supabaseClient
               .from('payments')
-              .select('id, amount_paid, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, created_at, leases(id, tenants(id, full_name, email), units(id, unit_number, properties(id, name, address, city)))')
+              .select('id, amount_paid, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, created_at, leases(id, landlord_id, tenants(id, full_name, email), units(id, unit_number, properties(id, name, address, city)))')
               .order('payment_date', { ascending: false }),
             supabaseClient
               .from('partner_reconciliations')
@@ -15745,7 +15433,7 @@
           if (!normalized.lease && payment.id) {
             const { data, error } = await supabaseClient
               .from('payments')
-              .select('id, lease_id, amount_paid, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, recorded_by, created_at, leases(id, monthly_rent, tenants(id, full_name, email), units(id, unit_number, property_id, properties(id, name, address, city)))')
+              .select('id, lease_id, amount_paid, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, recorded_by, created_at, leases(id, landlord_id, monthly_rent, tenants(id, full_name, email), units(id, unit_number, property_id, properties(id, name, address, city)))')
               .eq('id', payment.id)
               .maybeSingle();
 
@@ -15775,13 +15463,8 @@
             const unit = lease.unit || {};
             const property = unit.properties || unit.property || {};
             const tenant = lease.tenant || {};
-            const landlordName = this.profile?.role === 'landlord' ? this.profile.full_name : this.profile?.landlord_name || 'Landlord';
-            const amountPaid = Number(receiptPayment.amount_paid || 0);
-            const monthlyRent = Number(lease.monthly_rent || 0);
-            const isRentPayment = Boolean(receiptPayment.rent_period_start)
-              && (receiptPayment.payment_purpose || 'rent') === 'rent'
-              && !/^other(?::|$)/i.test(String(receiptPayment.rent_period_label || '').trim());
-            const remainingBalance = isRentPayment ? Math.max(monthlyRent - amountPaid, 0) : null;
+            const landlordName = this.leaseOwnerName(lease);
+            const amountPaid = receiptPayment.amount_paid;
             const receiptNumber = receiptPayment.receipt_number || `RR-${receiptPayment.id?.slice(0, 8) || Date.now()}`;
             const { jsPDF } = window.jspdf;
             const doc = new jsPDF();
@@ -15810,7 +15493,6 @@
               ['Payment For', this.paymentPeriodLabel(receiptPayment)],
               ['Method', this.titleCase(receiptPayment.payment_method)]
             ];
-            if (isRentPayment) rows.push(['Remaining Rent Balance', this.formatCurrency(remainingBalance)]);
 
             let y = 56;
             rows.forEach(([label, value]) => {
@@ -16080,7 +15762,7 @@
           if (type === 'workflow_notes_updated') return item.body || 'Workflow notes updated';
           if (type === 'notes_updated') return item.body || 'Resolution notes updated';
           if (String(type).startsWith('quote_')) {
-            const amount = metadata.amount !== null && metadata.amount !== undefined ? ` - ${this.formatCurrency(metadata.amount)}` : '';
+            const amount = metadata.amount !== null && metadata.amount !== undefined ? ` - ${this.formatCurrency(metadata.amount, metadata.currency_code)}` : '';
             return `${item.title || 'Quote updated'}${amount}`;
           }
           return item.body || item.title || this.titleCase(type || 'Updated');
@@ -17162,7 +16844,7 @@
             message: member.invite_id && !member.accepted
               ? `Delete the invite for ${member.full_name || member.email}? The invite link will stop working.`
               : this.profile?.role === 'management_leader'
-              ? `Permanently delete ${member.full_name || member.email} from this PMC? Their PMC staff login will be removed.`
+              ? `Permanently delete ${member.full_name || member.email} from this PMC? Their access to this company will end. They keep their own login.`
               : member.staff_type === 'freelancer'
               ? `Remove ${member.full_name || member.email} from this landlord? Their IPM login will stay available for other landlords.`
               : `Permanently delete ${member.full_name || member.email} from this landlord? Their personal staff login will be removed from Supabase and this email can be invited again.`,
@@ -17368,7 +17050,7 @@
               .order('due_date', { ascending: true }),
             supabaseClient
               .from('payments')
-              .select('id, lease_id, submission_id, amount_paid, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, recorded_by, created_at, leases(id, monthly_rent, tenants(id, full_name, email), units(id, unit_number, property_id, properties(id, name, address, city)))')
+              .select('id, lease_id, submission_id, amount_paid, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, recorded_by, created_at, leases(id, landlord_id, monthly_rent, tenants(id, full_name, email), units(id, unit_number, property_id, properties(id, name, address, city)))')
               .in('lease_id', leaseIds)
               .order('payment_date', { ascending: false }),
             supabaseClient
@@ -17636,6 +17318,8 @@
             unit: lease.units || null
           }));
 
+          if (this.aiLease.open && !this.selectedAiLeaseRecord()) this.closeAiLeaseAssistant();
+
           if (this.tenantLease.selectedTenant) {
             const refreshedTenant = this.tenantLease.tenants.find(tenant => tenant.id === this.tenantLease.selectedTenant.id);
             if (refreshedTenant) await this.viewTenant(refreshedTenant);
@@ -17721,7 +17405,8 @@
           }
 
           const { data, error } = await supabaseClient.rpc('search_tenant_by_email', {
-            p_email: this.tenantLease.lookup.email
+            p_email: this.tenantLease.lookup.email,
+            p_landlord_id: this.currentLandlordId()
           });
 
           if (error) {
@@ -18543,7 +18228,7 @@
           const property = this.leasePropertyLabel(lease);
           const unit = this.leaseUnitLabel(lease);
           const payments = this.tenantLease.selectedLeasePayments || [];
-          const rentPayments = payments.filter(payment => String(payment.payment_purpose || 'rent') === 'rent');
+          const rentPayments = payments.filter(payment => this.isRentPayment(payment));
           const totalPaid = rentPayments.reduce((sum, payment) => sum + Number(payment.amount_paid || 0), 0);
           let y = 18;
           doc.setFontSize(18);
@@ -18862,205 +18547,128 @@
           return `${tenant} - ${this.leasePropertyLabel(lease)} / Unit ${this.leaseUnitLabel(lease)} - ${this.formatDate(lease?.start_date)} to ${this.formatDate(lease?.end_date)}`;
         },
 
+        emptyLeaseWorksheet(leaseId = '') {
+          return {
+            leaseId, agreementType: '', jurisdiction: '', rentDueDay: '', gracePeriod: '',
+            lateFee: '', utilities: '', maintenance: '', pets: '', smoking: '', furnishing: '',
+            parking: '', includeInspection: false, includeDepositDeductions: false,
+            includeAccessNotice: false, includeSubletting: false, includeNoiseRules: false, customAddons: ''
+          };
+        },
+
+        worksheetLeases() {
+          if (!this.canCreateLeases() && !this.canEditLeases()) return [];
+          const landlordId = this.currentLandlordId();
+          if (!landlordId) return [];
+          return this.tenantLease.leases.filter(lease => {
+            if (lease.landlord_id !== landlordId) return false;
+            if (this.profile?.role === 'landlord' || this.permissions?.all_properties) return true;
+            const propertyId = lease.unit?.property_id || lease.units?.property_id;
+            return Boolean(propertyId && this.permissions?.property_ids?.includes(propertyId));
+          });
+        },
+
         openAiLeaseAssistant(lease = null) {
-          const selectedLease = lease || this.tenantLease.selectedLease || this.tenantLease.leases[0] || null;
+          this.closeAiLeaseAssistant();
+          const leases = this.worksheetLeases();
+          if (!leases.length) {
+            this.tenantLease.error = 'There are no leases available to prepare a worksheet.';
+            return;
+          }
+          const preferredId = lease?.id || this.tenantLease.selectedLease?.id;
           this.aiLease.open = true;
-          this.aiLease.error = '';
-          this.aiLease.copied = false;
-
-          if (selectedLease?.id) {
-            this.aiLease.form.leaseId = selectedLease.id;
-            this.syncAiLeaseFromSelectedLease();
-          }
-
-          if (!this.aiLease.draft && selectedLease?.id) {
-            this.generateAiLeaseDraft();
-          }
+          this.aiLease.form.leaseId = (leases.find(item => item.id === preferredId) || leases[0]).id;
+          this.syncAiLeaseFromSelectedLease();
+          this.generateAiLeaseDraft();
         },
 
         closeAiLeaseAssistant() {
           this.aiLease.open = false;
+          this.aiLease.draft = '';
+          this.aiLease.draftLeaseId = '';
           this.aiLease.error = '';
+          this.aiLease.copied = false;
+          this.aiLease.form = this.emptyLeaseWorksheet();
         },
 
         selectedAiLeaseRecord() {
-          return this.tenantLease.leases.find(item => item.id === this.aiLease.form.leaseId)
-            || this.tenantLease.selectedLease
-            || null;
+          return this.worksheetLeases().find(item => item.id === this.aiLease.form.leaseId) || null;
         },
 
         syncAiLeaseFromSelectedLease() {
           const lease = this.selectedAiLeaseRecord();
-          if (!lease) return;
-          const property = lease?.unit?.properties || lease?.unit?.property || lease?.units?.properties || {};
-          const countryName = property?.country?.name || property?.country_name || '';
-          const jurisdiction = [property.city, countryName].filter(Boolean).join(', ');
-          if (jurisdiction && !this.aiLease.form.jurisdiction) this.aiLease.form.jurisdiction = jurisdiction;
+          this.aiLease.form = this.emptyLeaseWorksheet(lease?.id || '');
+          this.aiLease.draft = '';
+          this.aiLease.draftLeaseId = '';
           this.aiLease.error = '';
+          this.aiLease.copied = false;
+          if (lease) {
+            const property = lease.unit?.properties || lease.unit?.property || lease.units?.properties || {};
+            this.aiLease.form.jurisdiction = [property.city, property.country?.name || property.country_name].filter(Boolean).join(', ');
+          }
         },
 
-        leaseAiContext(lease = this.selectedAiLeaseRecord()) {
-          const property = lease?.unit?.properties || lease?.unit?.property || lease?.units?.properties || {};
-          return {
-            tenantName: lease?.tenant?.full_name || 'Tenant',
-            landlordName: this.profile?.full_name || this.user?.email || 'Landlord',
-            propertyName: property.name || this.leasePropertyLabel(lease),
-            unitLabel: this.leaseUnitLabel(lease),
-            address: [property.address, property.city].filter(Boolean).join(', ') || 'Property address',
-            startDate: this.formatDate(lease?.start_date),
-            endDate: this.formatDate(lease?.end_date),
-            monthlyRent: this.formatCurrency(lease?.monthly_rent),
-            depositAmount: this.formatCurrency(lease?.deposit_amount),
-            depositPaid: this.leaseDepositLabel(lease)
-          };
+        leaseOwnerName(lease) {
+          const ownerId = lease?.landlord_id;
+          if (!ownerId) return 'Not recorded';
+          if (this.profile?.role === 'landlord' && this.profile.id === ownerId) return this.profile.full_name || 'Not recorded';
+          if (lease.landlord?.id === ownerId && lease.landlord.full_name) return lease.landlord.full_name;
+          const relationships = [...(this.staffContext?.relationships || []), ...(this.managementContext?.relationships || [])];
+          return relationships.find(row => row.landlord_id === ownerId && row.landlord?.id === ownerId)?.landlord?.full_name || 'Not recorded';
         },
 
-        aiLeaseChoiceLabel(type, value) {
-          const labels = {
-            pets: {
-              not_allowed: 'Pets are not allowed without written approval.',
-              allowed_with_approval: 'Pets require written landlord approval.',
-              allowed: 'Pets are allowed subject to cleanliness and damage rules.'
-            },
-            smoking: {
-              not_allowed: 'Smoking is not allowed inside the unit.',
-              outdoor_only: 'Smoking is allowed only in approved outdoor areas.',
-              allowed: 'Smoking rules must follow building and local regulations.'
-            },
-            furnishing: {
-              unfurnished: 'The unit is leased unfurnished.',
-              partly_furnished: 'The unit is partly furnished as listed in the inventory.',
-              fully_furnished: 'The unit is fully furnished as listed in the inventory.'
-            },
-            parking: {
-              not_included: 'Parking is not included unless separately agreed.',
-              one_space: 'One parking space is included.',
-              as_agreed: 'Parking is handled as separately agreed in writing.'
-            }
-          };
-          return labels[type]?.[value] || this.titleCase(value || '');
-        },
-
-        async generateAiLeaseDraft() {
-          this.aiLease.error = '';
+        generateAiLeaseDraft() {
           const lease = this.selectedAiLeaseRecord();
-          if (!lease) {
-            this.aiLease.error = 'Select a lease first so the draft can use tenant, unit, rent, and dates.';
+          if (!this.aiLease.open || !lease) {
+            this.syncAiLeaseFromSelectedLease();
+            this.aiLease.error = 'Select an available lease to prepare the worksheet.';
             return;
           }
-
-          this.aiLease.generating = true;
-          const context = this.leaseAiContext(lease);
-
-          try {
-            if (AI_LEASE_ENDPOINT) {
-              const response = await fetch(AI_LEASE_ENDPOINT, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  lease: context,
-                  options: this.aiLease.form
-                })
-              });
-              const result = await response.json().catch(() => ({}));
-              if (!response.ok) throw new Error(result.error || 'The AI lease service could not create a draft.');
-              if (!result.draft) throw new Error('The AI lease service did not return a draft.');
-              this.aiLease.draft = result.draft;
-            } else {
-              this.aiLease.draft = this.buildAiLeaseDraft(context);
-            }
-          } catch (error) {
-            this.aiLease.draft = this.buildAiLeaseDraft(context);
-            this.aiLease.error = `${error.message || 'The AI lease service could not be reached.'} A structured local draft was created instead.`;
-          } finally {
-            this.aiLease.generating = false;
-          }
+          if (this.aiLease.draftLeaseId && this.aiLease.draftLeaseId !== lease.id) this.syncAiLeaseFromSelectedLease();
+          this.aiLease.draft = this.buildAiLeaseDraft(lease);
+          this.aiLease.draftLeaseId = lease.id;
+          this.aiLease.copied = false;
+          this.aiLease.error = '';
         },
 
-        buildAiLeaseDraft(context) {
+        buildAiLeaseDraft(lease) {
           const form = this.aiLease.form;
-          const agreementType = this.titleCase((form.agreementType || 'fixed_term').replace(/_/g, ' '));
-          const clauses = [];
-
-          if (form.includeInspection) {
-            clauses.push('Move-in condition report: The parties should complete and sign a condition report with photos before occupation.');
-          }
-          if (form.includeDepositDeductions) {
-            clauses.push('Deposit deductions: The deposit may be used only for unpaid rent, unpaid agreed charges, or damage beyond fair wear and tear, with evidence provided.');
-          }
-          if (form.includeAccessNotice) {
-            clauses.push('Landlord access: The landlord or authorised representative may access the unit for inspection or repairs after reasonable notice, except in emergencies.');
-          }
-          if (form.includeSubletting) {
-            clauses.push('Subletting: The tenant may not sublet, assign, or transfer occupation without written approval.');
-          }
-          if (form.includeNoiseRules) {
-            clauses.push('Noise and common areas: The tenant must respect neighbours, common areas, building rules, and quiet enjoyment.');
-          }
-          if ((form.customAddons || '').trim()) {
-            clauses.push(`Additional agreed terms: ${form.customAddons.trim()}`);
-          }
-
+          const property = lease.unit?.properties || lease.unit?.property || lease.units?.properties || {};
+          const proposals = [
+            ['Type', form.agreementType], ['Jurisdiction', form.jurisdiction], ['Rent due day', form.rentDueDay],
+            ['Grace period', form.gracePeriod], ['Late fee', form.lateFee], ['Utilities', form.utilities],
+            ['Maintenance', form.maintenance], ['Pets', form.pets], ['Smoking', form.smoking],
+            ['Furnishing', form.furnishing], ['Parking', form.parking], ['Additional notes', form.customAddons]
+          ].filter(([, value]) => String(value || '').trim());
+          const topics = [
+            [form.includeInspection, 'Move-in condition report'], [form.includeDepositDeductions, 'Deposit deductions'],
+            [form.includeAccessNotice, 'Access notices'], [form.includeSubletting, 'Subletting'],
+            [form.includeNoiseRules, 'Noise and common areas']
+          ].filter(([selected]) => selected).map(([, name]) => name);
+          const financials = this.canViewFinancials() ? [
+            'Monthly rent: ' + this.formatCurrency(lease.monthly_rent), 'Deposit amount: ' + this.formatCurrency(lease.deposit_amount),
+            'Deposit status: ' + this.leaseDepositLabel(lease)
+          ] : [];
           return [
-            'DRAFT LEASE AGREEMENT',
-            '',
-            `Agreement type: ${agreementType}`,
-            `Jurisdiction: ${form.jurisdiction || 'To be confirmed'}`,
-            '',
-            '1. Parties',
-            `Landlord: ${context.landlordName}`,
-            `Tenant: ${context.tenantName}`,
-            '',
-            '2. Premises',
-            `Property: ${context.propertyName}`,
-            `Unit: ${context.unitLabel}`,
-            `Address: ${context.address}`,
-            '',
-            '3. Lease term',
-            `Start date: ${context.startDate}`,
-            `End date: ${context.endDate}`,
-            `Renewal: ${form.renewalTerms || 'Renewal must be agreed in writing.'}`,
-            '',
-            '4. Rent',
-            `Monthly rent: ${context.monthlyRent}`,
-            `Rent due day: Day ${form.rentDueDay || '1'} of each month.`,
-            `Grace period: ${form.gracePeriod || 'No grace period specified.'}`,
-            `Late fees: ${form.lateFee || 'Late fees apply only if allowed by local law and written agreement.'}`,
-            '',
-            '5. Deposit',
-            `Deposit amount: ${context.depositAmount}`,
-            `Deposit status: ${context.depositPaid}`,
-            'The deposit is refundable subject to the tenant meeting lease obligations and the agreed move-out condition process.',
-            '',
-            '6. Utilities and services',
-            form.utilities || 'Utilities and services must be agreed in writing.',
-            '',
-            '7. Maintenance and care of the property',
-            form.maintenance || 'Maintenance responsibilities must be agreed in writing.',
-            '',
-            '8. Use rules',
-            this.aiLeaseChoiceLabel('pets', form.pets),
-            this.aiLeaseChoiceLabel('smoking', form.smoking),
-            this.aiLeaseChoiceLabel('furnishing', form.furnishing),
-            this.aiLeaseChoiceLabel('parking', form.parking),
-            '',
-            '9. Notices',
-            `Ordinary notices should be given at least ${form.noticePeriod || '30 days'} before the intended date, unless local law requires a different period.`,
-            '',
-            '10. Additional clauses',
-            ...(clauses.length ? clauses : ['No additional clauses selected.']),
-            '',
-            '11. Signatures',
-            'Landlord signature: ____________________ Date: __________',
-            'Tenant signature: _____________________ Date: __________',
-            '',
-            'Important: This draft is generated as a starting point only. It should be reviewed against local law before signing.'
+            'LEASE PREPARATION WORKSHEET', 'Property details and proposals for local review.', '',
+            'Landlord: ' + this.leaseOwnerName(lease), 'Tenant: ' + (lease.tenant?.full_name || 'Not recorded'),
+            'Property: ' + this.leasePropertyLabel(lease), 'Unit: ' + this.leaseUnitLabel(lease),
+            'Address: ' + ([property.address, property.city].filter(Boolean).join(', ') || 'Not recorded'),
+            'Start: ' + this.formatDate(lease.start_date), 'End: ' + this.formatDate(lease.end_date),
+            ...financials, '', 'Proposed terms and notes',
+            ...proposals.map(([label, value]) => label + ': ' + String(value).replaceAll('_', ' ')),
+            ...(topics.length ? ['Topics for discussion: ' + topics.join(', ')] : [])
           ].join('\n');
         },
 
+        worksheetReadyToExport() {
+          const lease = this.selectedAiLeaseRecord();
+          if (!this.aiLease.open || !lease || this.aiLease.draftLeaseId !== lease.id) this.generateAiLeaseDraft();
+          return Boolean(this.aiLease.open && lease && this.aiLease.draftLeaseId === lease.id && this.aiLease.draft);
+        },
+
         async copyAiLeaseDraft() {
-          if (!this.aiLease.draft) await this.generateAiLeaseDraft();
-          if (!this.aiLease.draft) return;
+          if (!this.worksheetReadyToExport()) return;
 
           try {
             await navigator.clipboard.writeText(this.aiLease.draft);
@@ -19069,13 +18677,12 @@
               this.aiLease.copied = false;
             }, 1800);
           } catch (error) {
-            this.aiLease.error = 'Could not copy automatically. Select the draft text and copy it manually.';
+            this.aiLease.error = 'Could not copy automatically. Select the worksheet text and copy it manually.';
           }
         },
 
         async downloadAiLeaseDraft() {
-          if (!this.aiLease.draft) await this.generateAiLeaseDraft();
-          if (!this.aiLease.draft) return;
+          if (!this.worksheetReadyToExport()) return;
 
           const lease = this.selectedAiLeaseRecord();
           const tenant = (lease?.tenant?.full_name || 'lease')
@@ -19086,7 +18693,7 @@
           const url = URL.createObjectURL(blob);
           const link = document.createElement('a');
           link.href = url;
-          link.download = `mushavo-lease-draft-${tenant || 'lease'}.txt`;
+          link.download = `mushavo-lease-worksheet-${tenant || 'lease'}.txt`;
           document.body.appendChild(link);
           link.click();
           link.remove();
@@ -19147,6 +18754,7 @@
         },
 
         async viewLease(lease) {
+          if (this.aiLease.open && this.aiLease.form.leaseId !== lease.id) this.closeAiLeaseAssistant();
           this.tenantLease.error = '';
           this.resetSelectedLeaseLifecycleState();
           this.tenantLease.selectedLease = lease;
@@ -19236,7 +18844,7 @@
         accountDaysRemaining() {
           if (this.isFreeActiveSubscription(this.account.subscription)) return '-';
           if (!this.account.subscription?.expires_at) return '-';
-          const days = this.daysUntil(this.account.subscription.expires_at.slice(0, 10));
+          const days = this.subscriptionDaysUntil(this.account.subscription.expires_at.slice(0, 10));
           if (days < 0) return 'Expired';
           if (days === 0) return 'Expires today';
           return `${days} days`;
@@ -19780,6 +19388,10 @@
           this.stopRealtimeSync();
           if (!this.user?.id || ['login', 'invite', 'suspended'].includes(this.currentShell)) return;
 
+          const accountUser = this.user;
+          this.accountAccessTimer = window.setInterval(() => {
+            if (!document.hidden) this.checkServerAccountAccess(accountUser);
+          }, 30000);
           const channel = supabaseClient.channel(`mushavo-live-${this.user.id}`);
           this.realtimeTables().forEach(table => {
             channel.on(
@@ -19799,6 +19411,10 @@
         },
 
         stopRealtimeSync() {
+          if (this.accountAccessTimer) {
+            window.clearInterval(this.accountAccessTimer);
+            this.accountAccessTimer = null;
+          }
           if (this.realtimeRefreshTimer) {
             window.clearTimeout(this.realtimeRefreshTimer);
             this.realtimeRefreshTimer = null;
@@ -20038,6 +19654,63 @@
           return profile;
         },
 
+        async checkServerAccountAccess(authUser, atSignIn = false) {
+          const result = await this.withTimeout(supabaseClient.rpc('my_account_access_state'), 12000,
+            'Account check timed out.').catch(() => ({ error: true }));
+          if (authUser.id !== this.user?.id) return false;
+          const state = result.data;
+          if (!result.error && (state === 'active' || (state === 'onboarding' && atSignIn))) return true;
+          if (result.error && !atSignIn) return false;
+          this.stopUnreadRefresh();
+          this.stopRealtimeSync();
+          this.profile = null;
+          this.subscription = null;
+          if (state === 'expired' || state === 'suspended') {
+            if (state === 'expired') this.markSubscriptionPaused();
+            else this.markAccountSuspended();
+            this.currentShell = 'suspended';
+          } else {
+            this.currentShell = 'login';
+            this.authError = state === 'archived' ? 'Your account has been archived. Contact Mushavo Homes for help.'
+              : state === 'pending' ? 'Your account is waiting for setup or approval. Contact Mushavo Homes for help.'
+              : 'Mushavo Homes could not verify account access. Reconnect and sign in again.';
+          }
+          this.booting = false;
+          return false;
+        },
+
+        startVerifiedTenantSignup(authUser, error = '') {
+          const meta = authUser.user_metadata || {};
+          if (this.tenantSetup.userId !== authUser.id) {
+            this.tenantSetup = { userId: authUser.id, fullName: meta.full_name || '', phone: meta.phone || '', countryId: meta.country_id || '', idNumber: '' };
+          }
+          this.authError = error;
+          this.currentShell = 'tenant-setup';
+          this.booting = false;
+        },
+
+        async finishVerifiedTenantSignup() {
+          if (!this.user?.id || this.tenantSetup.userId !== this.user.id || this.authLoading) return;
+          this.authLoading = true;
+          this.authError = '';
+          const form = this.tenantSetup;
+          const authUser = this.user;
+          try {
+            const { error } = await supabaseClient.rpc('register_tenant_account', {
+              p_full_name: form.fullName, p_phone: form.phone, p_id_number: form.idNumber, p_country_id: form.countryId
+            });
+            if (error) throw error;
+            form.idNumber = '';
+            if (this.user?.id === authUser.id) await this.loadAuthenticatedUser(authUser);
+          } catch (error) {
+            this.authError = /market|country.*closed|self.service.*unavailable/i.test(error.message || '')
+              ? 'Self-service signup is unavailable in this country.'
+              : 'Your tenant profile could not be completed. Check your details or contact support.';
+          } finally {
+            this.authLoading = false;
+          }
+        },
+
         async loadAuthenticatedUser(authUser) {
           const previousShell = this.currentShell;
           const previousPage = this.currentPage;
@@ -20048,7 +19721,10 @@
           this.loadedDataSections = {};
           this.authError = '';
           this.clearSubscriptionPause();
+          if (!await this.checkServerAccountAccess(authUser, true)) return;
 
+          let tenantRegistrationError = null;
+          let landlordRegistrationError = null;
           let { data: profile, error: profileError } = await this.withTimeout(
             supabaseClient
               .from('profiles')
@@ -20066,6 +19742,7 @@
                 p_phone: authUser.user_metadata?.phone || '',
                 p_country_id: authUser.user_metadata?.country_id || null
               });
+              landlordRegistrationError = registerError;
               if (!registerError) {
                 const retry = await supabaseClient
                   .from('profiles')
@@ -20077,13 +19754,14 @@
               }
             }
 
-            if ((profileError || !profile) && authUser.user_metadata?.mushavo_signup === 'tenant_direct') {
+            if (!profileError && !profile && authUser.user_metadata?.mushavo_signup === 'tenant_direct' && authUser.user_metadata.id_number) {
               const { error: registerError } = await supabaseClient.rpc('register_tenant_account', {
                 p_full_name: authUser.user_metadata?.full_name || authUser.email || 'Tenant',
                 p_phone: authUser.user_metadata?.phone || '',
                 p_id_number: authUser.user_metadata?.id_number || '',
                 p_country_id: authUser.user_metadata?.country_id || null
               });
+              tenantRegistrationError = registerError;
               if (!registerError) {
                 const retry = await supabaseClient
                   .from('profiles')
@@ -20104,9 +19782,16 @@
             }
           }
 
+          if (!profile && !profileError && authUser.user_metadata?.mushavo_signup === 'tenant_direct') {
+            this.startVerifiedTenantSignup(authUser, tenantRegistrationError ? 'Please check your details to finish setup.' : '');
+            return;
+          }
+
           if (profileError || !profile) {
             await supabaseClient.auth.signOut();
-            this.authError = profileError?.message
+            this.authError = /self-service signup is unavailable/i.test(landlordRegistrationError?.message || '')
+              ? 'Self-service signup is unavailable in this country. Contact Mushavo Homes about country availability.'
+              : profileError?.message
               ? `Your login exists, but Mushavo Homes could not load your profile: ${profileError.message}`
               : 'Your account does not exist or has been removed. Please contact your landlord or Mushavo Homes administrator.';
             this.currentShell = 'login';
@@ -20122,6 +19807,10 @@
             return;
           }
 
+          if (profile.role === 'tenant' && authUser.user_metadata?.mushavo_signup === 'tenant_direct') {
+            // Cleanup rechecks the authenticated, confirmed identity against its own active tenant row.
+            await supabaseClient.rpc('clear_completed_tenant_signup_id');
+          }
           if (profile.role === 'admin_staff') {
             profile = await this.attachAdminStaffCountries(profile);
           }
@@ -20318,10 +20007,8 @@
             this.markAccountSuspended();
             return false;
           }
-          const expiresAt = new Date(data.expires_at);
           const activeStatus = data.status === 'active' || data.status === 'trial';
-          const freeActivePlan = data.subscription_plan === 'free' && data.status === 'active';
-          const hasAccess = freeActivePlan || (activeStatus && expiresAt.getTime() > Date.now());
+          const hasAccess = activeStatus && !this.isSubscriptionExpired(data);
           if (!hasAccess) this.markSubscriptionPaused();
           return hasAccess;
         },
@@ -20329,7 +20016,7 @@
         async loadStaffPermissions(staffProfileId) {
           if (this.profile?.staff_type === 'freelancer') {
             const status = this.profile.staff_subscription_status || 'free';
-            const expired = this.profile.staff_subscription_expires_at && this.daysUntil(this.profile.staff_subscription_expires_at) < 0;
+            const expired = this.profile.staff_subscription_expires_at && this.subscriptionDaysUntil(this.profile.staff_subscription_expires_at) < 0;
             if (this.profile.access_suspended_at || status === 'suspended') {
               this.markAccountSuspended();
               return false;
@@ -20404,7 +20091,7 @@
             this.markAccountSuspended();
             return false;
           }
-          if (company.subscription_expires_at && this.daysUntil(company.subscription_expires_at) < 0) {
+          if (company.subscription_expires_at && this.subscriptionDaysUntil(company.subscription_expires_at) < 0) {
             this.markSubscriptionPaused();
             return false;
           }
@@ -20479,7 +20166,7 @@
             this.markAccountSuspended();
             return false;
           }
-          if (staffPermission.company?.subscription_expires_at && this.daysUntil(staffPermission.company.subscription_expires_at) < 0) {
+          if (staffPermission.company?.subscription_expires_at && this.subscriptionDaysUntil(staffPermission.company.subscription_expires_at) < 0) {
             this.markSubscriptionPaused();
             return false;
           }
@@ -20582,6 +20269,11 @@
           return Boolean(this.permissions?.canScheduleViewings || this.permissions?.can_schedule_viewings);
         },
 
+        listingAskingRent(listing) {
+          const country = this.publicCountries.find(item => item.id === listing?.country_id);
+          return this.formatCurrency(listing?.monthly_rent, country?.currency_code);
+        },
+
         selectedListingUnit() {
           return (this.leads.units || []).find((item) => item.unit_id === this.leads.listingForm.unitId) || null;
         },
@@ -20618,9 +20310,10 @@
           this.$nextTick(() => this.$refs.listingFormSection?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
         },
 
-        listingPhotoPublicUrl(objectPath) {
-          if (!objectPath) return '';
-          return supabaseClient.storage.from(LISTING_PHOTO_BUCKET).getPublicUrl(objectPath).data?.publicUrl || '';
+        async previewListingPhoto(image, objectPath) {
+          if (!await window.loadListingPhoto(image, supabaseClient, objectPath)) {
+            image.alt = 'Listing photo unavailable';
+          }
         },
 
         listingPhotoOwnedByCurrentUser(objectPath) {
@@ -20693,14 +20386,14 @@
           const uploadedPaths = [];
           try {
             if (!this.profile?.id) throw new Error('Your account profile could not be verified. Please sign in again.');
-            for (const [index, file] of files.entries()) {
+            for (const file of files) {
               this.validateImageFile(file);
-              const safeName = this.sanitizeImageName(file.name);
-              const objectPath = `${this.profile.id}/${unitId}/${Date.now()}-${index}-${this.generateSecureToken().slice(0, 16)}-${safeName}`;
+              const extension = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
+              const objectPath = `${this.profile.id}/${unitId}/${this.generateSecureToken()}.${extension}`;
               const { error } = await supabaseClient.storage
                 .from(LISTING_PHOTO_BUCKET)
                 .upload(objectPath, file, {
-                  cacheControl: '3600',
+                  cacheControl: '0',
                   contentType: file.type || 'image/jpeg',
                   upsert: false
                 });
@@ -21181,7 +20874,8 @@
           const details = row?.details || {};
           const oldRow = details.old || {};
           const newRow = details.new || {};
-          const changed = Object.keys(newRow).filter((key) => JSON.stringify(newRow[key]) !== JSON.stringify(oldRow[key]));
+          const changed = Array.isArray(details.changed_fields) ? details.changed_fields
+            : [...new Set([...Object.keys(oldRow), ...Object.keys(newRow)])].filter((key) => JSON.stringify(newRow[key]) !== JSON.stringify(oldRow[key]));
 
           if (changed.length) {
             return `Changed: ${changed.slice(0, 8).join(', ')}${changed.length > 8 ? '...' : ''}`;
@@ -21380,6 +21074,8 @@
         },
 
         resetSessionState() {
+          this.tenantSetup = { userId: '', fullName: '', phone: '', countryId: '', idNumber: '' };
+          this.closeAiLeaseAssistant();
           this.stopUnreadRefresh();
           this.stopRealtimeSync();
           this.clearStoredPage();
@@ -21480,6 +21176,14 @@
       };
     }
   </script>
+  <footer class="mx-auto max-w-7xl px-4 py-4 text-sm text-slate-700">
+    <nav aria-label="Policies and account requests" class="flex flex-wrap justify-center gap-x-4 gap-y-2">
+      <a href="terms.html">Terms and Conditions</a><a href="privacy.html">Privacy Policy</a>
+      <a href="contact.html?request=privacy#contactForm">Privacy requests</a>
+      <a href="contact.html?request=deletion#contactForm">Account deletion</a>
+      <a href="contact.html?request=cancellation#contactForm">Plan cancellation</a>
+    </nav>
+  </footer>
 </body>
 </html>
 

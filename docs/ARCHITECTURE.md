@@ -9,7 +9,7 @@ Mushavo is a static frontend with Supabase as the backend.
 - `client.html` uses Alpine-style state and methods for all account shells.
 - Supabase JS is used directly from the browser with anon key plus RLS/RPC protection.
 - Heavy backend rules live in Postgres functions and RLS policies.
-- The AI lease writer should call a Cloudflare Worker proxy, not an AI provider directly from the browser.
+- The lease-preparation worksheet is composed in the browser from the selected rental record.
 
 ## Client State
 
@@ -59,15 +59,8 @@ Expected pattern:
 3. Refresh only the affected data set.
 4. Avoid changing unrelated shell/page state.
 
-## AI Lease Writer
+## Lease preparation worksheet
 
-Client flow should be:
+An authorised owner or manager opens the lease details and adds proposals for local review. The worksheet uses the selected lease and its recorded landlord. Copy and download are explicit browser actions. Changing the selected lease, closing the worksheet or signing out clears its contents.
 
-1. User clicks AI lease writer button.
-2. UI collects structured lease details using fields/dropdowns/add-ons.
-3. Browser sends a sanitized prompt payload to `ai-lease-worker.js`.
-4. Worker adds the provider API key from environment variables.
-5. Worker calls the AI provider.
-6. Response returns to UI for review/editing.
-
-Never place AI provider keys in `client.html`.
+The older `ai-lease-worker.js` endpoint returns HTTP 503 without reading the request body or contacting an AI provider. A separately hosted copy needs its own release or retirement.

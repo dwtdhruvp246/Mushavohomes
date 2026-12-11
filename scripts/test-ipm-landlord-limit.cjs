@@ -14,8 +14,10 @@ function fixture() {
   const db = {
     auth: {
       signOut: async () => ({}),
+      signInWithPassword: async () => ({ data: { session: {} } }),
       signUp: async () => ({ data: { session: {}, user: { id: 'ipm' } } }),
     },
+    rpc(name, params) { writes.push({ rpc: name, params }); return { error: null }; },
     from(table) {
       const query = {
         insert(data) { writes.push({ table, data }); return this; },
@@ -62,10 +64,15 @@ for (const [input, expected] of [[0, 0], [1, 1], [8, 8], [null, 2], [undefined, 
     const invite = writes.pop().data;
     assert.equal(invite.metadata.staff_max_landlords, expected);
     app.invite.tokenRow = { ...invite, id: 'invite', metadata: { ...invite.metadata, staff_max_landlords: input } };
-    Object.assign(app.invite.form, { password: 'fixture-only', confirmPassword: 'fixture-only' });
+    app.invite.token = 'test-token';
+    Object.assign(app.invite.form, { fullName: 'Fixture IPM', password: 'fixture-only', confirmPassword: 'fixture-only' });
     await app.acceptInvite();
-    const profile = writes.find(w => w.table === 'profiles').data;
-    assert.equal(profile.staff_max_landlords, expected, 'accepted invite');
+    const acceptance = writes.pop();
+    assert.equal(acceptance.rpc, 'accept_profile_invitation');
+    assert.equal(acceptance.params.p_token, 'test-token');
+    assert.deepEqual(Object.keys(acceptance.params).sort(), ['p_full_name','p_id_number','p_phone','p_token']);
+    // The SQL integration suite verifies the approved limit stored for the new IPM.
+    assert.ok(!writes.some(write => write.table === 'profiles'));
     app.profile = row;
     await app.loadMyAccountData();
     assert.equal(app.account.subscription.landlord_limit, expected, 'My Account');

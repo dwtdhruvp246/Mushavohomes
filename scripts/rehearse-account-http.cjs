@@ -1,0 +1,115 @@
+// A native, loopback-only Data API rehearsal. See docs/ACCOUNT_ACCESS.md for prerequisites.
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const net = require('node:net');
+const os = require('node:os');
+const path = require('node:path');
+const { execFileSync, spawn } = require('node:child_process');
+const { once } = require('node:events');
+const { setTimeout: delay } = require('node:timers/promises');
+const { Client } = require('pg');
+const root = path.resolve(__dirname, '..');
+
+async function freePort() {
+  const server = net.createServer();
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const { port } = server.address();
+  await new Promise(resolve => server.close(resolve));
+  return port;
+}
+
+function tokenForOwner(owner, secret) {
+  const encode = claims => Buffer.from(JSON.stringify(claims)).toString('base64url');
+  const header = encode({ alg: 'HS256', typ: 'JWT' });
+  const payload = encode({ sub: owner, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 600 });
+  const signature = crypto.createHmac('sha256', secret).update(`${header}.${payload}`).digest('base64url');
+  return `${header}.${payload}.${signature}`;
+}
+
+async function stop(child, signal) {
+  if (!child?.pid || child.exitCode !== null || child.signalCode !== null) return;
+  const finished = once(child, 'exit');
+  child.kill(signal);
+  await finished;
+}
+
+async function main() {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'mushavo-api-test-'));
+  const data = path.join(directory, 'data');
+  const passFile = path.join(directory, 'initial-password');
+  const pgTool = name => path.join(process.env.MUSHAVO_TEST_PG_BIN || '', process.platform === 'win32' ? `${name}.exe` : name);
+  const gateway = process.env.MUSHAVO_TEST_POSTGREST || 'postgrest';
+  const password = crypto.randomBytes(32).toString('hex');
+  const apiPassword = crypto.randomBytes(32).toString('hex');
+  const signingSecret = crypto.randomBytes(32).toString('hex');
+  const host = '127.0.0.1';
+  const port = await freePort();
+  const serverPort = await freePort();
+  const log = fs.openSync(path.join(directory, 'services.log'), 'w', 0o600);
+  const stdio = ['ignore', log, log];
+  let database, api, client;
+  try {
+    fs.writeFileSync(passFile, password, { mode: 0o600 });
+    execFileSync(pgTool('initdb'), ['-D',data,'--no-locale','-E','UTF8','-A','scram-sha-256','-U','postgres',`--pwfile=${passFile}`], { stdio });
+    database = spawn(pgTool('postgres'), ['-D',data,'-h',host,'-k','','-p',String(port),'-c','wal_level=logical'], { stdio });
+    for (let i = 0; i < 80; i++) {
+      const connection = new Client({ host, port, user:'postgres', database:'postgres', password });
+      try { await connection.connect(); client = connection; break; } catch { await delay(100); }
+    }
+    assert.ok(client, 'Disposable PostgreSQL must accept loopback connections');
+    await client.query(fs.readFileSync(path.join(__dirname,'test-support/account-platform.sql'),'utf8'));
+    await client.query(`create role authenticator noinherit login password '${apiPassword}'; grant authenticated,anon,service_role to authenticator`);
+    const schema = fs.readFileSync(path.join(root,'rentradar_loop1_schema.sql'),'utf8').replaceAll('\r','');
+    for (const part of schema.split(/^commit;[ \t]*$/mi)) {
+      if (part.trim()) await client.query(part + (/^begin;[ \t]*$/mi.test(part) ? '\ncommit;' : ''));
+    }
+    const owner = '00000000-0000-0000-0000-000000000001';
+    const property = '00000000-0000-0000-0000-000000000002';
+    await client.query("insert into auth.users(id,email) values($1,'owner@example.invalid')",[owner]);
+    await client.query("insert into public.profiles(id,role,full_name,email) values($1,'landlord','Fixture owner','owner@example.invalid')",[owner]);
+    await client.query('insert into public.landlord_subscriptions(landlord_id) values($1) on conflict do nothing',[owner]);
+    await client.query("insert into public.properties(id,landlord_id,name,address,city) values($1,$2,'Fixture','Fixture','Fixture')",[property,owner]);
+    await client.query(`create function public.qa_previous_hook_probe() returns text language sql stable as $$select current_setting('mushavo.lab_previous_hook',true)$$;
+      create function public.qa_composed_hook() returns void language plpgsql security definer set search_path='' as $$begin
+        perform set_config('mushavo.lab_previous_hook','retained',true); perform public.mushavo_guard_data_request(); end;$$;
+      alter role authenticator set pgrst.db_pre_request='public.qa_composed_hook'`);
+    const uri = `postgresql://authenticator:${apiPassword}@${host}:${port}/postgres`;
+    api = spawn(gateway, [], { stdio, env: { ...process.env, PGRST_DB_URI: uri, PGRST_SERVER_HOST: host,
+      PGRST_SERVER_PORT: String(serverPort), PGRST_DB_SCHEMAS: 'public', PGRST_DB_ANON_ROLE: 'anon', PGRST_JWT_SECRET: signingSecret } });
+    const origin = `http://${host}:${serverPort}`;
+    for (let i = 0; i < 100; i++) {
+      try { if ((await fetch(origin + '/')).ok) break; } catch { /* Service starting. */ }
+      await delay(100);
+    }
+    const token = tokenForOwner(owner, signingSecret);
+    async function request(route, expectedStatus, body) {
+      const response = await fetch(origin + route, { method: body ? 'POST' : 'GET',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      assert.equal(response.status, expectedStatus, route);
+      const text = await response.text();
+      return text ? JSON.parse(text) : null;
+    }
+    assert.deepEqual(await request('/properties?select=id',200), [{id:property}]);
+    assert.equal((await request('/rpc/get_current_profile',200,{})).id,owner);
+    assert.equal(await request('/rpc/qa_previous_hook_probe',200,{}),'retained');
+    assert.equal(await request('/rpc/my_account_access_state',200,{}),'active');
+    await client.query('update public.landlord_subscriptions set access_suspended_at=now() where landlord_id=$1',[owner]);
+    assert.equal((await request('/properties?select=id',403)).code,'42501');
+    assert.equal((await request('/rpc/get_current_profile',403,{})).code,'42501');
+    assert.equal(await request('/rpc/my_account_access_state',200,{}),'suspended');
+    await request('/rpc/submit_account_request',204,{p_kind:'privacy',p_email:'owner@example.invalid',p_name:'',p_country:'Zimbabwe',p_message:''});
+    await client.query('update public.landlord_subscriptions set access_suspended_at=null where landlord_id=$1',[owner]);
+    assert.deepEqual(await request('/properties?select=id',200),[{id:property}]);
+    assert.equal(await request('/rpc/qa_previous_hook_probe',200,{}),'retained');
+    console.log('PASS native HTTP: same-session Data API denial and recovery, private RPC, status, rights intake and composed hook.');
+  } finally {
+    await stop(api,'SIGTERM');
+    if (client) await client.end();
+    await stop(database,'SIGINT');
+    fs.closeSync(log);
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+}
+main().catch(error => { console.error(error.message); process.exitCode = 1; });
