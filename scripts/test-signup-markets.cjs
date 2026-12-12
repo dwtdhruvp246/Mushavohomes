@@ -22,6 +22,8 @@ test('market settings protect new direct registrations, survive migrations, and 
     assert.ok(schema.includes(migration.trim()) && cumulative.includes(migration.trim()),'market migration matches both canonical SQL files');
     await db.exec(migration);
     await db.exec(migration);
+    // Restore the current registration contract after replaying the original market migration.
+    await db.exec(read('supabase/migrations/20261212120738_phase_two_tenant_privacy.sql'));
 
     const market = id(30);
     const asUser = async n => {
@@ -31,7 +33,7 @@ test('market settings protect new direct registrations, survive migrations, and 
     };
     const enabled = async () => (await db.query('select signup_market_enabled($1) as open',[market])).rows[0].open;
     const landlord = () => db.query('select register_free_landlord($1,$2,$3) as id',['Fixture Owner','0840000006',market]);
-    const tenant = () => db.query('select register_tenant_account($1,$2,$3,$4) as id',['Fixture Tenant','0840000007','Fixture-07',market]);
+    const tenant = () => db.query('select register_tenant_account($1,$2,p_country_id => $3) as id',['Fixture Tenant','0840000007',market]);
     await db.query("insert into countries(id,name,code,currency_code) values ($1,'Fixture Market','XF','XXX')",[market]);
     for (const n of [6,7,8,15]) {
       await db.query('insert into auth.users(id,email,email_confirmed_at) values ($1,$2,now())',[id(n),'fixture'+n+'@example.invalid']);

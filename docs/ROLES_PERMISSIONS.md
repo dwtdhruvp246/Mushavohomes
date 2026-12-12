@@ -21,6 +21,10 @@ A whole-portfolio grant covers one landlord. A PMC employee needs both the compa
 
 Platform administrators can archive a landlord relationship once its leases are closed. They can restore an accepted relationship that a platform administrator archived. A tenant's withdrawal requires a new invitation. A portfolio manager's archive action checks the landlord, properties and termination permissions for every active lease. An archive retains the tenant login, lease history, receipts and evidence files.
 
+## Customer data and private files
+
+Tenant signup and invitations use contact details. No app role, including super admin, can read the retained national ID archive. An identity-labelled tenant attachment stays restricted. Delegated payment proof downloads require both payment visibility and proof access within the approved property scope. Revoking a grant or archiving a tenant relationship blocks new downloads for the former recipient. See [Phase 2](PHASE_TWO_REVIEW.md) for deployment and retention limits.
+
 ## Admin Staff Limits
 
 Admin staff may help manage assigned countries but should not:

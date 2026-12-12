@@ -60,6 +60,7 @@ Mushavo is currently a static multi-page HTML application backed by Supabase.
 | Notes | `client.html` | admin notes | Admin staff can assign notes to admin/staff; add form should be collapsible |
 | Audit | `client.html` | audit events | Admin only |
 | Automation | `client.html` | automation rules/templates/logs | Loading state should not flash zero/no data |
+| Private files | `client.html`, `private-downloads.js` | Authenticated downloads, file checks and temporary local copies for five private buckets |
 | Lease preparation worksheet | `client.html` | Selected lease and locally entered proposals | Copy or download an editable worksheet |
 
 ## When To Touch SQL

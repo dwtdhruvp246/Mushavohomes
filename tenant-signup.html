@@ -71,7 +71,7 @@
       <template x-if="hasActiveAccount">
         <p class="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">You are already signed in. <a class="font-semibold underline" href="client.html">Return to your account</a> to sign out before creating another one.</p>
       </template>
-      <form x-show="!hasActiveAccount" class="mt-8 grid gap-4 sm:grid-cols-2" @submit.prevent="awaitingId ? completeTenantAccount() : signUp()">
+      <form x-show="!hasActiveAccount" class="mt-8 grid gap-4 sm:grid-cols-2" @submit.prevent="awaitingProfile ? completeTenantAccount() : signUp()">
         <label class="block sm:col-span-2">
           <span class="mb-2 block text-sm font-semibold text-slate-700">Full name</span>
           <input class="w-full rounded-xl border border-slate-200 bg-slate-50/90 px-4 py-3 text-base text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15" type="text" autocomplete="name" x-model.trim="form.fullName" required>
@@ -101,30 +101,23 @@
 
         <label class="block">
           <span class="mb-2 block text-sm font-semibold text-slate-700">Email</span>
-          <input class="w-full rounded-xl border border-slate-200 bg-slate-50/90 px-4 py-3 text-base text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15" type="email" autocomplete="email" x-model.trim="form.email" :readonly="awaitingId" required>
+          <input class="w-full rounded-xl border border-slate-200 bg-slate-50/90 px-4 py-3 text-base text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15" type="email" autocomplete="email" x-model.trim="form.email" :readonly="awaitingProfile" required>
         </label>
 
-        <template x-if="awaitingId">
-          <label class="block">
-            <span class="mb-2 block text-sm font-semibold text-slate-700">National ID number</span>
-            <input class="w-full rounded-xl border border-slate-200 bg-slate-50/90 px-4 py-3 text-base text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15" type="text" autocomplete="off" x-model.trim="form.idNumber" :required="awaitingId" :disabled="!awaitingId">
-          </label>
-        </template>
-
-        <label class="block" x-show="!awaitingId">
+        <label class="block" x-show="!awaitingProfile">
           <span class="mb-2 block text-sm font-semibold text-slate-700">Password</span>
-          <input class="w-full rounded-xl border border-slate-200 bg-slate-50/90 px-4 py-3 text-base text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15" type="password" minlength="8" aria-describedby="password-hint" autocomplete="new-password" x-model="form.password" :disabled="awaitingId" :required="!awaitingId">
+          <input class="w-full rounded-xl border border-slate-200 bg-slate-50/90 px-4 py-3 text-base text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15" type="password" minlength="8" aria-describedby="password-hint" autocomplete="new-password" x-model="form.password" :disabled="awaitingProfile" :required="!awaitingProfile">
         </label>
 
-        <label class="block" x-show="!awaitingId">
+        <label class="block" x-show="!awaitingProfile">
           <span class="mb-2 block text-sm font-semibold text-slate-700">Confirm password</span>
-          <input class="w-full rounded-xl border border-slate-200 bg-slate-50/90 px-4 py-3 text-base text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15" type="password" minlength="8" aria-describedby="password-hint" autocomplete="new-password" x-model="form.confirmPassword" :disabled="awaitingId" :required="!awaitingId">
+          <input class="w-full rounded-xl border border-slate-200 bg-slate-50/90 px-4 py-3 text-base text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15" type="password" minlength="8" aria-describedby="password-hint" autocomplete="new-password" x-model="form.confirmPassword" :disabled="awaitingProfile" :required="!awaitingProfile">
         </label>
 
-        <p id="password-hint" class="text-sm text-slate-700 sm:col-span-2" x-show="!awaitingId">Use at least 8 characters. A unique passphrase with spaces is welcome.</p>
+        <p id="password-hint" class="text-sm text-slate-700 sm:col-span-2" x-show="!awaitingProfile">Use at least 8 characters. A unique passphrase with spaces is welcome.</p>
         <p class="text-sm text-slate-700 sm:col-span-2">Before creating an account, read the <a class="font-semibold underline" href="terms.html">Terms and Conditions</a> and <a class="font-semibold underline" href="privacy.html">Privacy Policy</a>.</p>
         <button class="mt-2 flex w-full items-center justify-center rounded-xl bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60 sm:col-span-2" type="submit" :disabled="authLoading || countrySelectionUnavailable()">
-          <span x-show="!authLoading" x-text="awaitingId ? 'Finish tenant setup' : 'Create tenant account'"></span>
+          <span x-show="!authLoading" x-text="awaitingProfile ? 'Finish tenant setup' : 'Create tenant account'"></span>
           <span x-show="authLoading">Creating account...</span>
         </button>
       </form>
@@ -157,7 +150,7 @@
       return {
         ...window.signupMarketFields(supabaseClient),
         hasActiveAccount: false,
-        awaitingId: false,
+        awaitingProfile: false,
         authLoading: false,
         authError: '',
         successMessage: '',
@@ -166,7 +159,6 @@
           countryId: '',
           phone: '',
           email: '',
-          idNumber: '',
           password: '',
           confirmPassword: ''
         },
@@ -232,24 +224,20 @@
           this.form.password = '';
           this.form.confirmPassword = '';
           if (!data.session || !data.user) {
-            this.successMessage = 'Check your email, then sign in to complete your tenant profile and enter your national ID.';
+            this.successMessage = 'Check your email, then sign in to complete your tenant profile.';
             this.authLoading = false;
             this.redirectToLogin();
             return;
           }
 
-          this.awaitingId = true;
+          this.awaitingProfile = true;
           this.authLoading = false;
-          this.successMessage = 'Your email account is ready. Enter your national ID to finish your tenant profile.';
+          await this.completeTenantAccount();
         },
 
         async completeTenantAccount() {
-          if (this.authLoading || !this.awaitingId) return;
+          if (this.authLoading || !this.awaitingProfile) return;
           this.authError = '';
-          if (!this.form.idNumber?.trim()) {
-            this.authError = 'Enter your national ID to finish setup.';
-            return;
-          }
           this.authLoading = true;
           if (!await this.canStartSignup() || !await this.confirmSignupMarket()) {
             this.authLoading = false;
@@ -258,7 +246,6 @@
           const { error: registerError } = await supabaseClient.rpc('register_tenant_account', {
             p_full_name: this.form.fullName,
             p_phone: this.form.phone || '',
-            p_id_number: this.form.idNumber || '',
             p_country_id: this.form.countryId
           });
 
@@ -268,10 +255,9 @@
             return;
           }
 
-          this.form.idNumber = '';
-          this.awaitingId = false;
+          this.awaitingProfile = false;
           await supabaseClient.auth.signOut({ scope: 'local' });
-          this.form = { fullName: '', countryId: '', phone: '', email: '', idNumber: '', password: '', confirmPassword: '' };
+          this.form = { fullName: '', countryId: '', phone: '', email: '', password: '', confirmPassword: '' };
           this.successMessage = 'Tenant account created. Sign in and accept landlord requests from Notifications.';
           this.authLoading = false;
           this.redirectToLogin();

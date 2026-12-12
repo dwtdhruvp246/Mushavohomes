@@ -23,6 +23,7 @@
   <script src="login-security.js"></script>
   <script src="monthly-billing.js"></script>
   <script src="session-security.js"></script>
+  <script src="private-downloads.js"></script>
   <script src="assets/alpine.js" defer></script>
   <script src="assets/jspdf.js"></script>
   <script src="assets/qrcode.js"></script>
@@ -345,14 +346,13 @@
       <main class="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
         <section class="w-full max-w-md space-y-5 rounded-xl border border-slate-200 bg-white p-8 shadow-soft">
           <h1 class="text-2xl font-bold text-slate-900">Finish setting up your account</h1>
-          <p class="text-sm text-slate-600">Complete your tenant profile using your verified account and national ID.</p>
+          <p class="text-sm text-slate-600">Confirm your details to complete your tenant profile.</p>
           <p role="alert" class="text-sm text-red-700" x-show="authError" x-text="authError"></p>
           <form class="space-y-4" @submit.prevent="finishVerifiedTenantSignup">
             <label class="block">Full name<input class="mt-1 block w-full rounded-lg border border-slate-300 p-3" x-model.trim="tenantSetup.fullName" autocomplete="name" required></label>
             <label class="block">Phone<input class="mt-1 block w-full rounded-lg border border-slate-300 p-3" type="tel" x-model.trim="tenantSetup.phone" autocomplete="tel" required></label>
             <label class="block">Country<select class="mt-1 block w-full rounded-lg border border-slate-300 p-3" x-model="tenantSetup.countryId" required x-effect="$nextTick(() => { $el.value = tenantSetup.countryId || '' })"><option value="">Select country</option><template x-for="country in publicCountries" :key="country.id"><option :value="country.id" x-text="country.name"></option></template></select></label>
-            <label class="block">National ID number<input class="mt-1 block w-full rounded-lg border border-slate-300 p-3" x-model.trim="tenantSetup.idNumber" autocomplete="off" required></label>
-            <p class="text-sm text-slate-700">Your ID helps check for duplicate tenant profiles. Read the <a class="font-semibold underline" href="privacy.html">Privacy Policy</a>. Self-service signup is available in enabled markets. <a class="font-semibold underline" href="contact.html?request=availability#contactForm">Ask about country availability</a>.</p>
+            <p class="text-sm text-slate-700">Read the <a class="font-semibold underline" href="privacy.html">Privacy Policy</a>. Self-service signup is available in enabled markets. <a class="font-semibold underline" href="contact.html?request=availability#contactForm">Ask about country availability</a>.</p>
             <button type="submit" :disabled="authLoading" class="w-full rounded-lg bg-emerald-700 px-4 py-3 font-bold text-white">Finish setup</button>
           </form>
           <div class="flex flex-wrap justify-between gap-3">
@@ -544,14 +544,6 @@
                       class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
                       type="tel"
                       x-model.trim="invite.form.phone"
-                      required>
-                  </label>
-                  <label class="block">
-                    <span class="mb-2 block text-sm font-medium text-slate-700">National ID number</span>
-                    <input
-                      class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
-                      type="text"
-                      x-model.trim="invite.form.idNumber"
                       required>
                   </label>
                 </div>
@@ -3582,7 +3574,7 @@
                           </label>
                           <label class="block">
                             <span class="mb-2 block text-sm font-medium text-slate-700">Photo, video, or file</span>
-                            <input class="w-full rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="file" accept="image/*,video/*,application/pdf" @change="handleInspectionEvidenceChange($event)">
+                            <input class="w-full rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,application/pdf" @change="handleInspectionEvidenceChange($event)">
                           </label>
                         </div>
                         <label class="block">
@@ -3638,7 +3630,7 @@
                             </div>
                             <div class="mt-3 flex flex-wrap gap-2">
                               <template x-for="file in inspectionFilesFor(inspection.id)" :key="file.id">
-                                <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openInspectionFile(file, 'propertyUnit')" x-text="file.caption || file.file_kind || 'Evidence'"></button>
+                                <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openInspectionFile(file)" x-text="file.caption || file.file_kind || 'Evidence'"></button>
                               </template>
                             </div>
                             <div class="mt-3 flex flex-wrap gap-2">
@@ -3893,7 +3885,7 @@
                       </template>
                     </div>
 
-                    <form x-show="canAddTenants() && tenantLease.showNewTenantForm && tenantLease.lookup.result && !tenantLease.lookup.result.account_found" class="grid gap-3 lg:grid-cols-[1fr_0.9fr_1fr_0.8fr_auto]" @submit.prevent="addTenantInvite">
+                    <form x-show="canAddTenants() && tenantLease.showNewTenantForm && tenantLease.lookup.result && !tenantLease.lookup.result.account_found" class="grid gap-3 lg:grid-cols-[1fr_0.9fr_1fr_auto_auto]" @submit.prevent="addTenantInvite">
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Full name</span>
                         <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" x-model.trim="tenantLease.tenantForm.fullName" required>
@@ -3905,10 +3897,6 @@
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Email</span>
                         <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="email" x-model.trim="tenantLease.tenantForm.email" required>
-                      </label>
-                      <label class="block">
-                        <span class="mb-2 block text-sm font-medium text-slate-700">ID number</span>
-                        <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" x-model.trim="tenantLease.tenantForm.idNumber">
                       </label>
                       <button class="self-end rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="tenantLease.saving">Add Tenant</button>
                       <button class="self-end rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60" type="button" @click="tenantLease.showNewTenantForm = false" :disabled="tenantLease.saving">Cancel</button>
@@ -3944,12 +3932,12 @@
                               <tr>
                                 <td class="px-4 py-3 font-semibold text-slate-900" x-text="tenant.full_name || '-'"></td>
                                 <td class="px-4 py-3 text-slate-700" x-text="tenant.email"></td>
-                                <td class="px-4 py-3"><span class="inline-flex rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-700" x-text="tenant.invite_token ? 'Invite not accepted' : 'Waiting for tenant'"></span></td>
+                                <td class="px-4 py-3"><span class="inline-flex rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-700" x-text="tenant.has_signup_invitation ? 'Invite not accepted' : 'Waiting for tenant'"></span></td>
                                 <td class="px-4 py-3 text-slate-700" x-text="formatDate(tenant.created_at)"></td>
                                 <td class="px-4 py-3">
-                                  <button x-show="!tenant.profile_id && tenant.invite_token" class="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="copyText(buildPublicSignupLink('tenant-signup.html'))">Copy Signup Link</button>
-                                  <button x-show="!tenant.profile_id && tenant.invite_token" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openQrDialog(buildPublicSignupLink('tenant-signup.html'), 'Tenant signup QR code')">QR</button>
-                                  <span x-show="tenant.profile_id || !tenant.invite_token" class="text-xs text-slate-500">No link needed</span>
+                                  <button x-show="tenant.has_signup_invitation" class="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="copyText(buildPublicSignupLink('tenant-signup.html'))">Copy Signup Link</button>
+                                  <button x-show="tenant.has_signup_invitation" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openQrDialog(buildPublicSignupLink('tenant-signup.html'), 'Tenant signup QR code')">QR</button>
+                                  <span x-show="!tenant.has_signup_invitation" class="text-xs text-slate-500">No link needed</span>
                                 </td>
                               </tr>
                             </template>
@@ -4020,7 +4008,7 @@
                         <button x-show="canArchiveTenants()" class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-100" type="button" @click="deleteTenant(tenantLease.selectedTenant)">Archive Tenant</button>
                       </div>
                     </div>
-                    <form x-show="tenantLease.editTenantId === tenantLease.selectedTenant?.id && canEditTenants()" class="mb-5 grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 md:grid-cols-[1fr_1fr_1fr_1fr_auto_auto]" @submit.prevent="saveTenantEdit">
+                    <form x-show="tenantLease.editTenantId === tenantLease.selectedTenant?.id && canEditTenants()" class="mb-5 grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 md:grid-cols-[1fr_1fr_1fr_auto_auto]" @submit.prevent="saveTenantEdit">
                       <label class="block">
                         <span class="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-500">Full name</span>
                         <input class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500" type="text" x-model.trim="tenantLease.editTenantForm.fullName" required>
@@ -4032,10 +4020,6 @@
                       <label class="block">
                         <span class="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-500">Email</span>
                         <input class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500" type="email" x-model.trim="tenantLease.editTenantForm.email" required>
-                      </label>
-                      <label class="block">
-                        <span class="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-500">ID number</span>
-                        <input class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500" type="text" x-model.trim="tenantLease.editTenantForm.idNumber">
                       </label>
                       <button class="self-end rounded-lg bg-emerald-500 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="tenantLease.saving">Save</button>
                       <button class="self-end rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="cancelTenantEdit">Cancel</button>
@@ -4350,13 +4334,12 @@
                       <section class="overflow-hidden rounded-lg border border-slate-200">
                         <div class="border-b border-slate-200 bg-slate-50 px-4 py-3">
                           <h3 class="text-sm font-semibold text-slate-900">Tenant Documents</h3>
-                          <p class="mt-1 text-xs text-slate-500">Identity, income proof, move-in, move-out, and reference documents.</p>
+                          <p class="mt-1 text-xs text-slate-500">Do not upload identity documents or include identification numbers in files, titles or notes.</p>
                         </div>
                         <form x-show="canUploadLeaseDocuments()" class="grid gap-3 border-b border-slate-200 p-4 sm:grid-cols-2" @submit.prevent="uploadTenantDocumentForSelectedLease">
                           <label class="block">
                             <span class="mb-2 block text-sm font-medium text-slate-700">Document type</span>
                             <select class="w-full rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="tenantLease.tenantDocumentForm.documentType">
-                              <option value="identity">Identity</option>
                               <option value="proof_of_income">Proof of income</option>
                               <option value="lease_support">Lease support</option>
                               <option value="move_in">Move-in</option>
@@ -4367,12 +4350,12 @@
                           </label>
                           <label class="block">
                             <span class="mb-2 block text-sm font-medium text-slate-700">Title</span>
-                            <input class="w-full rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" x-model.trim="tenantLease.tenantDocumentForm.title" placeholder="e.g. Tenant ID copy">
+                            <input class="w-full rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" x-model.trim="tenantLease.tenantDocumentForm.title" placeholder="e.g. Move-in checklist">
                           </label>
                           <label class="block sm:col-span-2">
                             <span class="mb-2 block text-sm font-medium text-slate-700">File</span>
-                            <input x-ref="tenantDocumentInput" class="w-full rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-slate-700 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="file" accept="application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png,.webp,.doc,.docx" @change="handleTenantDocumentSelection($event)">
-                            <span class="mt-1 block text-xs text-slate-500">PDF, image, DOC, or DOCX. Max 10 MB.</span>
+                            <input x-ref="tenantDocumentInput" class="w-full rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-slate-700 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="file" accept="application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png,.webp" @change="handleTenantDocumentSelection($event)">
+                            <span class="mt-1 block text-xs text-slate-500">PDF, JPEG, PNG or WebP. Max 10 MB.</span>
                           </label>
                           <label class="block sm:col-span-2">
                             <span class="mb-2 block text-sm font-medium text-slate-700">Notes</span>
@@ -4385,11 +4368,11 @@
                           <template x-for="document in tenantLease.selectedLeaseDocuments" :key="document.id">
                             <div class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                               <div class="min-w-0">
-                                <p class="font-semibold text-slate-900" x-text="document.title || tenantDocumentTypeLabel(document.document_type)"></p>
+                                <p class="font-semibold text-slate-900" x-text="document.document_type === 'identity' ? 'Restricted document' : (document.title || tenantDocumentTypeLabel(document.document_type))"></p>
                                 <p class="text-xs text-slate-500" x-text="`${tenantDocumentTypeLabel(document.document_type)} - ${formatDate(document.created_at)}`"></p>
-                                <p x-show="document.notes" class="mt-1 text-sm text-slate-600" x-text="document.notes"></p>
+                                <p class="mt-1 text-sm text-slate-600" x-text="document.document_type === 'identity' ? '' : document.notes"></p>
                               </div>
-                              <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openTenantDocument(document)">Download</button>
+                              <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" x-show="canViewLeaseDocuments() && document.document_type !== 'identity'" @click="openTenantDocument(document)">Download</button>
                             </div>
                           </template>
                         </div>
@@ -6382,7 +6365,7 @@
                         </div>
                         <div class="mt-3 flex flex-wrap gap-2">
                           <template x-for="file in tenantInspectionFilesFor(inspection.id)" :key="file.id">
-                            <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openInspectionFile(file, 'tenant')" x-text="file.caption || file.file_kind || 'Evidence'"></button>
+                            <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openInspectionFile(file)" x-text="file.caption || file.file_kind || 'Evidence'"></button>
                           </template>
                         </div>
                         <template x-if="!inspection.tenant_signed_at && inspection.status === 'completed'">
@@ -6809,7 +6792,7 @@
         authLoading: false,
         loadedDataSections: {},
         authError: '',
-        tenantSetup: { userId: '', fullName: '', phone: '', countryId: '', idNumber: '' },
+        tenantSetup: { userId: '', fullName: '', phone: '', countryId: '' },
         successMessage: '',
         pageFeedbackResetRegistered: false,
         currentShell: 'login',
@@ -6933,7 +6916,6 @@
             fullName: '',
             email: '',
             phone: '',
-            idNumber: '',
             password: '',
             confirmPassword: ''
           }
@@ -7545,8 +7527,7 @@
           editTenantForm: {
             fullName: '',
             phone: '',
-            email: '',
-            idNumber: ''
+            email: ''
           },
           selectedLease: null,
           selectedLeasePayments: [],
@@ -7557,7 +7538,7 @@
           selectedLeaseDocumentFile: null,
           selectedTenantDocumentFile: null,
           tenantDocumentForm: {
-            documentType: 'identity',
+            documentType: 'lease_support',
             title: '',
             notes: ''
           },
@@ -7585,8 +7566,7 @@
           tenantForm: {
             fullName: '',
             phone: '',
-            email: '',
-            idNumber: ''
+            email: ''
           },
           leaseForm: {
             tenantId: '',
@@ -7628,8 +7608,11 @@
         registerPageFeedbackReset() {
           if (this.pageFeedbackResetRegistered || typeof this.$watch !== 'function') return;
           this.pageFeedbackResetRegistered = true;
+          this.$watch('currentShell', () => window.MushavoPrivateDownloads?.close());
+          this.$watch('currentLandlordId()', () => window.MushavoPrivateDownloads?.close());
           this.$watch('currentPage', (newPage, oldPage) => {
             if (!oldPage || newPage === oldPage) return;
+            window.MushavoPrivateDownloads?.close();
             this.clearTransientFeedback();
           });
         },
@@ -7766,7 +7749,6 @@
           this.invite.form.fullName = metadata.full_name || metadata.fullName || '';
           this.invite.form.email = tokenRow.email || '';
           this.invite.form.phone = '';
-          this.invite.form.idNumber = '';
           this.invite.existingAccount = false;
           this.invite.form.password = '';
           this.invite.form.confirmPassword = '';
@@ -7788,9 +7770,9 @@
             ? (form.password ? '' : 'Enter your current password.')
             : security.validateNewPassword(form);
           if (this.invite.submitError) return;
-          if (!form.fullName || (invite.role === 'tenant' && (!form.phone || !form.idNumber))) {
+          if (!form.fullName || (invite.role === 'tenant' && !form.phone)) {
             this.invite.submitError = invite.role === 'tenant'
-              ? 'Enter your name, phone number and national ID to accept the tenant invitation.'
+              ? 'Enter your name and phone number to accept the tenant invitation.'
               : 'Enter your name to accept this invitation.';
             return;
           }
@@ -7815,8 +7797,7 @@
             const { error: acceptanceError } = await supabaseClient.rpc('accept_profile_invitation', {
               p_token: this.invite.token,
               p_full_name: form.fullName,
-              p_phone: invite.role === 'tenant' ? form.phone : null,
-              p_id_number: invite.role === 'tenant' ? form.idNumber : null
+              p_phone: invite.role === 'tenant' ? form.phone : null
             });
             if (acceptanceError) {
               this.invite.submitError = 'The invitation could not be accepted. Check that this is your current invitation and try again.';
@@ -8251,7 +8232,6 @@
               row.full_name,
               row.email,
               row.phone,
-              row.id_number,
               row.landlord?.full_name,
               row.landlord?.email,
               row.country_name,
@@ -8631,7 +8611,7 @@
               .eq('status', 'approved'),
             supabaseClient
               .from('tenants')
-              .select('id, landlord_id, profile_id, full_name, phone, email, id_number, invite_accepted, created_at, archived_at, archived_by')
+              .select('id, landlord_id, profile_id, full_name, phone, email, invite_accepted, created_at, archived_at, archived_by')
               .order('created_at', { ascending: false }),
             supabaseClient
               .from('leases')
@@ -12615,7 +12595,7 @@
             can_view_payments: Boolean(row.can_view_payments),
             can_log_payments: Boolean(row.can_log_payments),
             can_reject_payments: Boolean(row.can_reject_payments),
-            can_view_payment_proofs: Boolean(row.can_view_payment_proofs || row.can_view_payments || row.can_verify_payments),
+            can_view_payment_proofs: Boolean(row.can_view_payment_proofs && row.can_view_payments),
             can_verify_payments: Boolean(row.can_verify_payments),
             can_manage_leases: Boolean(row.can_manage_leases),
             can_manage_staff: Boolean(row.can_manage_staff),
@@ -12947,12 +12927,20 @@
 
         canViewLeaseDocuments() {
           if (['landlord', 'tenant'].includes(this.profile?.role)) return true;
+          if (this.profile?.role === 'management_staff') {
+            const company = this.managementContext.relationships.find(row => row.landlord_id === this.currentLandlordId());
+            if (!(company?.can_view_lease_documents || company?.can_manage_leases)) return false;
+          }
           return this.canViewLeases() && (
             Boolean(this.permissions.can_view_lease_documents || this.permissions.can_manage_leases)
           );
         },
 
         canUploadLeaseDocuments() {
+          if (this.profile?.role === 'management_staff') {
+            const company = this.managementContext.relationships.find(row => row.landlord_id === this.currentLandlordId());
+            if (!(company?.can_upload_lease_documents || company?.can_manage_leases)) return false;
+          }
           return this.canViewLeases() && (
             this.profile?.role === 'landlord'
             || Boolean(this.permissions.can_upload_lease_documents || this.permissions.can_manage_leases)
@@ -13292,28 +13280,13 @@
           this.propertyUnit.inspectionForm.evidenceFile = event.target.files?.[0] || null;
         },
 
-        sanitizeInspectionFileName(name) {
-          return String(name || 'inspection-file')
-            .replace(/[^a-zA-Z0-9._-]+/g, '-')
-            .replace(/-+/g, '-')
-            .slice(0, 120);
-        },
-
         async uploadInspectionFile(savedInspection) {
           const file = this.propertyUnit.inspectionForm.evidenceFile;
           if (!file || !savedInspection?.id) return savedInspection;
           if (file.size > MAX_INSPECTION_FILE_SIZE) {
             throw new Error('Inspection file is too large. Upload a file under 50 MB.');
           }
-          const objectPath = `${savedInspection.landlord_id}/${savedInspection.id}/${this.generateSecureToken().slice(0, 16)}-${this.sanitizeInspectionFileName(file.name)}`;
-          const { error: uploadError } = await supabaseClient.storage
-            .from(INSPECTION_FILE_BUCKET)
-            .upload(objectPath, file, {
-              cacheControl: '3600',
-              contentType: file.type || 'application/octet-stream',
-              upsert: false
-            });
-          if (uploadError) throw uploadError;
+          const objectPath = await this.uploadPrivateFile(INSPECTION_FILE_BUCKET, savedInspection.landlord_id, savedInspection.id, file);
 
           const { data: updated, error: fileError } = await supabaseClient.rpc('register_inspection_version_file', {
             p_expected_updated_at: savedInspection.updated_at,
@@ -13457,14 +13430,8 @@
           }
         },
 
-        async openInspectionFile(file, scope = 'propertyUnit') {
-          const targetScope = scope === 'tenant' ? 'tenant' : 'propertyUnit';
-          await this.openPrivateImage(
-            INSPECTION_FILE_BUCKET,
-            file?.object_path || '',
-            file?.caption || file?.object_path || 'inspection-file',
-            targetScope
-          );
+        openInspectionFile(file) {
+          return this.downloadPrivateFile(INSPECTION_FILE_BUCKET, file?.object_path, file?.caption || 'inspection-file');
         },
 
         async loadPropertyUnitData() {
@@ -13490,7 +13457,7 @@
               ? supabaseClient.from('units').select(unitSelect).is('archived_at', null).order('created_at', { ascending: false })
               : Promise.resolve({ data: [], error: null }),
             canLoadTenants
-              ? supabaseClient.from('tenants').select('id, landlord_id, profile_id, country_id, full_name, phone, email, id_number, invite_accepted, created_at, archived_at').is('archived_at', null).order('full_name', { ascending: true })
+              ? supabaseClient.from('tenants').select('id, landlord_id, profile_id, country_id, full_name, phone, email, invite_accepted, created_at, archived_at').is('archived_at', null).order('full_name', { ascending: true })
               : Promise.resolve({ data: [], error: null }),
             canLoadLeases
               ? supabaseClient.from('leases').select(leaseSelect).order('end_date', { ascending: true })
@@ -14139,8 +14106,7 @@
             p_landlord_id: landlordId,
             p_full_name: lookup?.full_name || fallbackName,
             p_phone: lookup?.phone || '',
-            p_email: email,
-            p_id_number: ''
+            p_email: email
           });
           this.propertyUnit.saving = false;
 
@@ -16500,7 +16466,7 @@
             const staffSelect = 'id, management_company_id, staff_profile_id, all_properties, property_ids, can_view_properties, can_add_properties, can_edit_properties, can_archive_properties, can_view_units, can_add_units, can_edit_units, can_archive_units, can_mark_units_vacant, can_view_tenants, can_add_tenants, can_edit_tenants, can_archive_tenants, can_view_leases, can_create_leases, can_edit_leases, can_terminate_leases, can_view_lease_documents, can_upload_lease_documents, can_manage_maintenance, can_create_maintenance, can_assign_maintenance, can_add_resolution_notes, can_view_payments, can_log_payments, can_reject_payments, can_view_payment_proofs, can_verify_payments, can_manage_leases, can_manage_staff, can_publish_listings, can_manage_leads, can_schedule_viewings, can_view_finance, invited_at, accepted_at, status, staff_profile:profiles!management_staff_permissions_staff_profile_id_fkey(id, landlord_id, full_name, phone, email, role, created_at)';
             const [propertiesResult, tenantsResult, leasesResult, staffResult, inviteTokensResult] = await Promise.all([
               supabaseClient.from('properties').select('id, landlord_id, name, address, city, created_at').is('archived_at', null).order('name', { ascending: true }),
-              supabaseClient.from('tenants').select('id, landlord_id, profile_id, country_id, full_name, phone, email, id_number, invite_accepted, created_at, archived_at').is('archived_at', null).order('full_name', { ascending: true }),
+              supabaseClient.from('tenants').select('id, landlord_id, profile_id, country_id, full_name, phone, email, invite_accepted, created_at, archived_at').is('archived_at', null).order('full_name', { ascending: true }),
               supabaseClient.from('leases').select('id, unit_id, tenant_id, landlord_id, start_date, end_date, monthly_rent, deposit_amount, deposit_paid, verified_deposit_total, pending_deposit_total, lease_document_url, lease_document_path, lease_document_name, lease_document_size, lease_document_uploaded_by, lease_document_uploaded_at, status, created_at, tenants(id, full_name, email, phone), units(id, unit_number, property_id, properties(id, name, address, city))').order('end_date', { ascending: true }),
               supabaseClient.from('management_staff_permissions').select(staffSelect).eq('management_company_id', this.managementContext.company.id).eq('status', 'approved').order('accepted_at', { ascending: false }),
               supabaseClient.from('invite_tokens').select('id, token, email, role, metadata, landlord_id, created_at, expires_at').eq('role', 'management_staff').eq('used', false).eq('metadata->>management_company_id', this.managementContext.company.id).order('created_at', { ascending: false })
@@ -17084,7 +17050,7 @@
 
           const { data: tenantRows, error: tenantError } = await supabaseClient
             .from('tenants')
-            .select('id, landlord_id, profile_id, full_name, phone, email, id_number, invite_accepted, created_at')
+            .select('id, landlord_id, profile_id, full_name, phone, email, invite_accepted, created_at')
             .eq('profile_id', this.profile.id)
             .is('archived_at', null)
             .order('created_at', { ascending: false });
@@ -17411,7 +17377,7 @@
               ? supabaseClient.from('units').select('id, property_id, unit_number, bedrooms, bathrooms, monthly_rent, status, properties(id, name, address, city)').is('archived_at', null).order('unit_number', { ascending: true })
               : Promise.resolve({ data: [], error: null }),
             canLoadTenants
-              ? supabaseClient.from('tenants').select('id, landlord_id, profile_id, country_id, full_name, phone, email, id_number, invite_token, invite_accepted, created_at, archived_at').is('archived_at', null).order('created_at', { ascending: false })
+              ? supabaseClient.from('tenants').select('id, landlord_id, profile_id, country_id, full_name, phone, email, has_signup_invitation, invite_accepted, created_at, archived_at').is('archived_at', null).order('created_at', { ascending: false })
               : Promise.resolve({ data: [], error: null }),
             canLoadLeases
               ? supabaseClient.from('leases').select('id, unit_id, tenant_id, landlord_id, start_date, end_date, monthly_rent, deposit_amount, deposit_paid, verified_deposit_total, pending_deposit_total, lease_document_url, lease_document_path, lease_document_name, lease_document_size, lease_document_uploaded_by, lease_document_uploaded_at, status, created_at, tenants(id, full_name, email, phone), units(id, unit_number, property_id, properties(id, name, address, city))').order('created_at', { ascending: false })
@@ -17478,8 +17444,7 @@
             p_landlord_id: this.currentLandlordId(),
             p_full_name: this.tenantLease.tenantForm.fullName,
             p_phone: this.tenantLease.tenantForm.phone || null,
-            p_email: this.tenantLease.tenantForm.email,
-            p_id_number: this.tenantLease.tenantForm.idNumber || null
+            p_email: this.tenantLease.tenantForm.email
           });
 
           if (tenantError) {
@@ -17492,7 +17457,7 @@
             this.tenantLease.generatedInviteLink = '';
             this.successMessage = 'Tenant link request sent. The tenant must accept before they appear in your accepted tenants list.';
           }
-          this.tenantLease.tenantForm = { fullName: '', phone: '', email: '', idNumber: '' };
+          this.tenantLease.tenantForm = { fullName: '', phone: '', email: '' };
           this.tenantLease.showNewTenantForm = false;
           this.tenantLease.saving = false;
           await this.loadTenantLeaseData();
@@ -17503,7 +17468,7 @@
           this.tenantLease.showNewTenantForm = false;
           this.tenantLease.generatedInviteLink = '';
           this.tenantLease.lookup = { email: '', result: null };
-          this.tenantLease.tenantForm = { fullName: '', phone: '', email: '', idNumber: '' };
+          this.tenantLease.tenantForm = { fullName: '', phone: '', email: '' };
         },
 
         async searchTenantByEmail() {
@@ -17535,8 +17500,7 @@
             this.tenantLease.tenantForm = {
               fullName: '',
               phone: '',
-              email: this.tenantLease.lookup.result.email || this.tenantLease.lookup.email,
-              idNumber: ''
+              email: this.tenantLease.lookup.result.email || this.tenantLease.lookup.email
             };
           }
         },
@@ -17549,8 +17513,7 @@
           this.tenantLease.tenantForm = {
             fullName: '',
             phone: '',
-            email: result.email || this.tenantLease.lookup.email,
-            idNumber: ''
+            email: result.email || this.tenantLease.lookup.email
           };
           this.tenantLease.showNewTenantForm = true;
         },
@@ -17563,8 +17526,7 @@
           this.tenantLease.tenantForm = {
             fullName: result.full_name || 'Tenant',
             phone: result.phone || '',
-            email: result.email || this.tenantLease.lookup.email,
-            idNumber: ''
+            email: result.email || this.tenantLease.lookup.email
           };
           await this.addTenantInvite();
         },
@@ -17615,8 +17577,7 @@
           this.tenantLease.editTenantForm = {
             fullName: tenant.full_name || '',
             phone: tenant.phone || '',
-            email: tenant.email || '',
-            idNumber: tenant.id_number || ''
+            email: tenant.email || ''
           };
         },
 
@@ -17625,8 +17586,7 @@
           this.tenantLease.editTenantForm = {
             fullName: '',
             phone: '',
-            email: '',
-            idNumber: ''
+            email: ''
           };
         },
 
@@ -17645,8 +17605,7 @@
             .update({
               full_name: this.tenantLease.editTenantForm.fullName,
               phone: this.tenantLease.editTenantForm.phone || null,
-              email: this.tenantLease.editTenantForm.email,
-              id_number: this.tenantLease.editTenantForm.idNumber || null
+              email: this.tenantLease.editTenantForm.email
             })
             .eq('id', tenantId);
 
@@ -17729,7 +17688,6 @@
             tenant.full_name,
             tenant.phone,
             tenant.email,
-            tenant.id_number,
             this.tenantPropertyLabelFromId(tenant.id),
             this.tenantUnitLabel(tenant.id),
             this.landlordNameForId(tenant.landlord_id)
@@ -17850,33 +17808,14 @@
           }
         },
 
-        sanitizeLeaseDocumentName(fileName) {
-          const cleaned = String(fileName || 'lease-agreement.pdf')
-            .replace(/[^a-zA-Z0-9._-]/g, '-')
-            .replace(/-+/g, '-')
-            .slice(0, 120);
-          return cleaned.toLowerCase().endsWith('.pdf') ? cleaned : `${cleaned}.pdf`;
-        },
-
         async uploadLeaseDocument(lease, file) {
           if (!this.canUploadLeaseDocuments()) {
             throw new Error('You do not have permission to upload lease PDFs.');
           }
           this.validateLeaseDocumentFile(file);
           const landlordId = lease.landlord_id || this.currentLandlordId();
-          const safeName = this.sanitizeLeaseDocumentName(file.name);
-          const objectPath = `${landlordId}/${lease.id}/${Date.now()}-${this.generateSecureToken().slice(0, 16)}-${safeName}`;
           const previousPath = this.leaseDocumentPath(lease);
-
-          const { error: uploadError } = await supabaseClient.storage
-            .from(LEASE_DOCUMENT_BUCKET)
-            .upload(objectPath, file, {
-              cacheControl: '3600',
-              contentType: 'application/pdf',
-              upsert: false
-            });
-
-          if (uploadError) throw uploadError;
+          const objectPath = await this.uploadPrivateFile(LEASE_DOCUMENT_BUCKET, landlordId, lease.id, file);
 
           const documentFields = {
             lease_document_url: objectPath,
@@ -17911,31 +17850,7 @@
             return;
           }
 
-          if (/^https?:\/\//i.test(documentPath)) {
-            window.open(documentPath, '_blank', 'noopener,noreferrer');
-            return;
-          }
-
-          const documentWindow = window.open('', '_blank');
-          if (documentWindow) documentWindow.opener = null;
-
-          const { data, error } = await supabaseClient.storage
-            .from(LEASE_DOCUMENT_BUCKET)
-            .createSignedUrl(documentPath, 300, {
-              download: lease?.lease_document_name || 'lease-agreement.pdf'
-            });
-
-          if (error) {
-            if (documentWindow) documentWindow.close();
-            this.setLeaseDocumentError(error.message);
-            return;
-          }
-
-          if (documentWindow) {
-            documentWindow.location.href = data.signedUrl;
-          } else {
-            window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
-          }
+          return this.downloadPrivateFile(LEASE_DOCUMENT_BUCKET, documentPath, lease.lease_document_name || 'lease-agreement.pdf');
         },
 
         async uploadDocumentForSelectedLease() {
@@ -17969,7 +17884,7 @@
           this.tenantLease.selectedLeaseReferenceRequests = [];
           this.tenantLease.selectedLeaseDocumentFile = null;
           this.tenantLease.selectedTenantDocumentFile = null;
-          this.tenantLease.tenantDocumentForm = { documentType: 'identity', title: '', notes: '' };
+          this.tenantLease.tenantDocumentForm = { documentType: 'lease_support', title: '', notes: '' };
           this.tenantLease.depositSettlementForm = { status: 'not_started', deductionsAmount: 0, notes: '', tenantNotes: '' };
           this.tenantLease.referenceRequestForm = { requesterName: '', requesterEmail: '', purpose: '' };
         },
@@ -18037,7 +17952,8 @@
               .order('sort_order', { ascending: true }),
             supabaseClient
               .from('tenant_documents')
-              .select('id, lease_id, landlord_id, tenant_id, document_type, title, file_path, file_name, file_size, notes, uploaded_by, created_at')
+              .select('id, document_type, title, file_path, file_name, notes, created_at')
+              .neq('document_type', 'identity')
               .eq('lease_id', lease.id)
               .order('created_at', { ascending: false }),
             supabaseClient
@@ -18150,20 +18066,12 @@
 
         validateTenantDocumentFile(file) {
           if (!file) return;
-          const allowedTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'];
-          const allowedExtension = /\.(pdf|jpe?g|png|webp|docx?)$/i.test(file.name);
+          const allowedTypes = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
+          const allowedExtension = /\.(pdf|jpe?g|png|webp)$/i.test(file.name);
           if (!allowedTypes.includes(file.type) && !allowedExtension) {
-            throw new Error('Tenant document must be a PDF, image, DOC, or DOCX file.');
+            throw new Error('Tenant document must be a PDF, JPEG, PNG or WebP file.');
           }
           if (file.size > MAX_TENANT_DOCUMENT_SIZE) throw new Error('Tenant document must be 10 MB or smaller.');
-        },
-
-        sanitizeTenantDocumentName(fileName) {
-          return String(fileName || 'tenant-document')
-            .replace(/[^a-z0-9._-]+/gi, '-')
-            .replace(/-+/g, '-')
-            .replace(/^-|-$/g, '')
-            .toLowerCase() || 'tenant-document';
         },
 
         handleTenantDocumentSelection(event) {
@@ -18179,22 +18087,14 @@
           }
         },
 
-        tenantDocumentContentType(file) {
-          if (file?.type) return file.type;
-          const name = String(file?.name || '').toLowerCase();
-          if (name.endsWith('.pdf')) return 'application/pdf';
-          if (name.endsWith('.jpg') || name.endsWith('.jpeg')) return 'image/jpeg';
-          if (name.endsWith('.png')) return 'image/png';
-          if (name.endsWith('.webp')) return 'image/webp';
-          if (name.endsWith('.doc')) return 'application/msword';
-          if (name.endsWith('.docx')) return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-          return 'application/octet-stream';
-        },
-
         async uploadTenantDocumentForSelectedLease() {
           const lease = this.tenantLease.selectedLease;
           const file = this.tenantLease.selectedTenantDocumentFile;
           if (!lease?.id || !file) return;
+          if (this.tenantLease.tenantDocumentForm.documentType === 'identity') {
+            this.tenantLease.error = 'Identity documents cannot be uploaded.';
+            return;
+          }
           if (!this.canUploadLeaseDocuments()) {
             this.tenantLease.error = 'You do not have permission to upload tenant documents.';
             return;
@@ -18204,12 +18104,7 @@
           this.tenantLease.saving = true;
           try {
             this.validateTenantDocumentFile(file);
-            const landlordId = lease.landlord_id || this.profile?.landlord_id || this.profile?.id;
-            const objectPath = `${landlordId}/${lease.id}/${Date.now()}-${this.generateSecureToken().slice(0, 16)}-${this.sanitizeTenantDocumentName(file.name)}`;
-            const { error: uploadError } = await supabaseClient.storage
-              .from(TENANT_DOCUMENT_BUCKET)
-              .upload(objectPath, file, { cacheControl: '3600', upsert: false, contentType: this.tenantDocumentContentType(file) });
-            if (uploadError) throw uploadError;
+            const objectPath = await this.uploadPrivateFile(TENANT_DOCUMENT_BUCKET, lease.tenant_id, lease.id, file);
 
             const payload = {
               lease_id: lease.id,
@@ -18230,7 +18125,7 @@
             }
 
             this.tenantLease.selectedTenantDocumentFile = null;
-            this.tenantLease.tenantDocumentForm = { documentType: 'identity', title: '', notes: '' };
+            this.tenantLease.tenantDocumentForm = { documentType: 'lease_support', title: '', notes: '' };
             if (this.$refs.tenantDocumentInput) this.$refs.tenantDocumentInput.value = '';
             await this.loadSelectedLeaseLifecycleData();
             this.successMessage = 'Tenant document saved.';
@@ -18240,21 +18135,9 @@
           this.tenantLease.saving = false;
         },
 
-        async openTenantDocument(document) {
-          if (!document?.file_path) return;
-          const documentWindow = window.open('', '_blank');
-          if (documentWindow) documentWindow.opener = null;
-          const { data, error } = await supabaseClient.storage
-            .from(TENANT_DOCUMENT_BUCKET)
-            .createSignedUrl(document.file_path, 300, { download: document.file_name || 'tenant-document' });
-
-          if (error) {
-            if (documentWindow) documentWindow.close();
-            this.tenantLease.error = error.message;
-            return;
-          }
-          if (documentWindow) documentWindow.location.href = data.signedUrl;
-          else window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
+        openTenantDocument(document) {
+          if (!this.canViewLeaseDocuments() || !document?.file_path || document.document_type === 'identity') return;
+          return this.downloadPrivateFile(TENANT_DOCUMENT_BUCKET, document.file_path, document.file_name || 'tenant-document');
         },
 
         async saveDepositSettlement() {
@@ -18446,60 +18329,24 @@
           }
         },
 
-        sanitizeImageName(fileName) {
-          const cleaned = String(fileName || 'upload.jpg')
-            .replace(/[^a-zA-Z0-9._-]/g, '-')
-            .replace(/-+/g, '-')
-            .slice(0, 120);
-          return /\.(jpe?g|png|webp)$/i.test(cleaned) ? cleaned : `${cleaned}.jpg`;
-        },
-
-        sanitizePaymentProofName(fileName) {
-          const cleaned = String(fileName || 'payment-proof.pdf')
-            .replace(/[^a-zA-Z0-9._-]/g, '-')
-            .replace(/-+/g, '-')
-            .slice(0, 120);
-          return /\.(jpe?g|png|webp|pdf)$/i.test(cleaned) ? cleaned : `${cleaned}.pdf`;
-        },
-
-        paymentProofContentType(file) {
-          if (file?.type) return file.type;
-          return /\.pdf$/i.test(file?.name || '') ? 'application/pdf' : 'image/jpeg';
-        },
-
-        async uploadPrivateImage(bucket, landlordId, rowId, file) {
-          this.validateImageFile(file);
-          const safeName = this.sanitizeImageName(file.name);
-          const objectPath = `${landlordId}/${rowId}/${Date.now()}-${this.generateSecureToken().slice(0, 16)}-${safeName}`;
-          const { error } = await supabaseClient.storage
-            .from(bucket)
-            .upload(objectPath, file, {
-              cacheControl: '3600',
-              contentType: file.type || 'image/jpeg',
-              upsert: false
-            });
-
+        async uploadPrivateFile(bucket, ownerId, rowId, file) {
+          if (!ownerId || !rowId) throw new Error('Select the record before uploading a file.');
+          const { extension, contentType } = await window.MushavoPrivateDownloads.fileType(bucket, file);
+          const objectPath = `${ownerId}/${rowId}/${this.generateSecureToken()}.${extension}`;
+          const { error } = await supabaseClient.storage.from(bucket)
+            .upload(objectPath, file, { cacheControl: '0', contentType, upsert: false });
           if (error) throw error;
           return objectPath;
         },
 
         async uploadPaymentProofFile(landlordId, rowId, file) {
           this.validatePaymentProofFile(file);
-          const safeName = this.sanitizePaymentProofName(file.name);
-          const objectPath = `${landlordId}/${rowId}/${Date.now()}-${this.generateSecureToken().slice(0, 16)}-${safeName}`;
-          const { error } = await supabaseClient.storage
-            .from(PAYMENT_PROOF_BUCKET)
-            .upload(objectPath, file, {
-              cacheControl: '3600',
-              contentType: this.paymentProofContentType(file),
-              upsert: false
-            });
-
-          if (error) throw error;
-          return objectPath;
+          return this.uploadPrivateFile(PAYMENT_PROOF_BUCKET, landlordId, rowId, file);
         },
 
         paymentProofPath(submission) {
+          if (!['tenant', 'landlord'].includes(this.profile?.role)
+              && !(this.permissions.can_view_payments && this.permissions.can_view_payment_proofs)) return '';
           return submission?.proof_file_path
             || submission?.proof_image_path
             || submission?.proof_image_url
@@ -18511,55 +18358,35 @@
         },
 
         maintenancePhotoPath(request) {
+          if (!['landlord', 'tenant'].includes(this.profile?.role) && !this.permissions.can_manage_maintenance) return '';
+          if (this.profile?.role === 'management_staff' && !this.managementContext.relationships.some(row =>
+            row.landlord_id === this.currentLandlordId() && row.can_manage_maintenance)) return '';
+          if (this.profile?.role === 'tenant' && request?.submitted_by_profile_id !== this.profile.id) return '';
           return request?.photo_path || request?.photo_url || '';
         },
 
-        async openPrivateImage(bucket, path, fileName, errorScope) {
+        downloadPrivateFile(bucket, path, fileName) {
           if (!path) return;
-
-          if (/^https?:\/\//i.test(path)) {
-            window.open(path, '_blank', 'noopener,noreferrer');
-            return;
-          }
-
-          const imageWindow = window.open('', '_blank');
-          if (imageWindow) imageWindow.opener = null;
-
-          const { data, error } = await supabaseClient.storage
-            .from(bucket)
-            .createSignedUrl(path, 300, { download: fileName || 'image' });
-
-          if (error) {
-            if (imageWindow) imageWindow.close();
-            this.setImageUploadError(errorScope, error.message);
-            return;
-          }
-
-          if (imageWindow) {
-            imageWindow.location.href = data.signedUrl;
-          } else {
-            window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
-          }
+          return window.MushavoPrivateDownloads.open(this, supabaseClient, SUPABASE_URL, bucket, path, fileName);
         },
 
         openPaymentProof(submission) {
+          if (!this.paymentProofPath(submission)) return;
           this.recordAuditEvent('view_financial_record', 'payment_submissions', submission?.id || submission?.payment_submissions?.id || submission?.submission?.id || null, submission?.landlord_id || null, null, {
             source: 'payment_proof'
           });
-          return this.openPrivateImage(
+          return this.downloadPrivateFile(
             PAYMENT_PROOF_BUCKET,
             this.paymentProofPath(submission),
-            submission?.proof_file_name || submission?.proof_image_name || submission?.payment_submissions?.proof_image_name || submission?.submission?.proof_image_name || 'payment-proof',
-            this.currentShell === 'tenant' ? 'tenant' : 'payments'
+            submission?.proof_file_name || submission?.proof_image_name || submission?.payment_submissions?.proof_image_name || submission?.submission?.proof_image_name || 'payment-proof'
           );
         },
 
         openMaintenancePhoto(request) {
-          return this.openPrivateImage(
+          return this.downloadPrivateFile(
             MAINTENANCE_PHOTO_BUCKET,
             this.maintenancePhotoPath(request),
-            request?.photo_name || 'maintenance-photo',
-            this.currentShell === 'tenant' ? 'tenant' : 'maintenance'
+            request?.photo_name || 'maintenance-photo'
           );
         },
 
@@ -18600,7 +18427,8 @@
         async attachMaintenancePhoto(request, file) {
           if (!file || !request?.id) return;
 
-          const objectPath = await this.uploadPrivateImage(MAINTENANCE_PHOTO_BUCKET, request.landlord_id, request.id, file);
+          this.validateImageFile(file);
+          const objectPath = await this.uploadPrivateFile(MAINTENANCE_PHOTO_BUCKET, request.landlord_id, request.id, file);
           const { error } = await supabaseClient.rpc('attach_maintenance_photo', {
             p_request_id: request.id,
             p_path: objectPath,
@@ -19479,7 +19307,7 @@
           const profileId = this.profile?.id || this.user?.id || '';
           const activeLandlordId = this.currentLandlordId?.() || this.profile?.landlord_id || '';
 
-          if (this.currentShell === 'super_admin') return false;
+          if (this.currentShell === 'super_admin' && this.profile?.role !== 'admin_staff') return false;
 
           if (table === 'profiles') {
             return this.realtimeValueMatches(row, ['id'], [profileId]);
@@ -19535,6 +19363,7 @@
         },
 
         stopRealtimeSync() {
+          window.MushavoPrivateDownloads?.close();
           if (this.realtimeRefreshTimer) {
             window.clearTimeout(this.realtimeRefreshTimer);
             this.realtimeRefreshTimer = null;
@@ -19603,7 +19432,15 @@
 
         async refreshAccountContextFromRealtime() {
           if (!this.user?.id || ['login', 'invite'].includes(this.currentShell)) return false;
+          const userId = this.user.id;
           const snapshot = this.captureViewState();
+          // A new permission set can invalidate cached details on other pages.
+          // Reload from an empty shell instead of restoring a previous selection.
+          const accessScope = () => JSON.stringify([
+            this.profile?.role, this.currentLandlordId(), this.profile?.country_ids,
+            this.profile?.management_company_id, this.permissions
+          ]);
+          const previousScope = accessScope();
 
           let { data: profile, error } = await supabaseClient
             .from('profiles')
@@ -19611,7 +19448,16 @@
             .eq('id', this.user.id)
             .maybeSingle();
 
-          if (error || !profile || profile.archived_at) return false;
+          if (userId !== this.user?.id) return false;
+          if (window.MushavoSessionSecurity.expiredResponse({ error })) {
+            await window.MushavoSessionSecurity.expired();
+            return false;
+          }
+          if (error && error.code !== '42501' && error.code !== 'PT403') return false;
+          if (error || !profile || profile.archived_at || this.isSuspendedProfile(profile)) {
+            await window.MushavoSessionSecurity.restricted();
+            return false;
+          }
           if (profile.role === 'admin_staff') profile = await this.attachAdminStaffCountries(profile);
 
           this.profile = profile;
@@ -19637,8 +19483,9 @@
             }
           }
 
-          if (!hasAccess) {
-            this.currentShell = this.accessPaused ? 'suspended' : this.currentShell;
+          if (userId !== this.user?.id) return false;
+          if (!hasAccess || previousScope !== accessScope()) {
+            await window.MushavoSessionSecurity.restricted();
             return false;
           }
 
@@ -19649,6 +19496,7 @@
 
         scheduleRealtimeProfileRefresh(table = 'profiles') {
           if (this.realtimeProfileTimer) window.clearTimeout(this.realtimeProfileTimer);
+          window.MushavoPrivateDownloads?.close();
           this.realtimeProfileTimer = window.setTimeout(async () => {
             if (!this.user || ['login', 'invite'].includes(this.currentShell)) return;
             const refreshed = await this.refreshAccountContextFromRealtime();
@@ -19837,12 +19685,12 @@
           return false;
         },
 
-        startVerifiedTenantSignup(authUser, error = '') {
+        startVerifiedTenantSignup(authUser) {
           const meta = authUser.user_metadata || {};
           if (this.tenantSetup.userId !== authUser.id) {
-            this.tenantSetup = { userId: authUser.id, fullName: meta.full_name || '', phone: meta.phone || '', countryId: meta.country_id || '', idNumber: '' };
+            this.tenantSetup = { userId: authUser.id, fullName: meta.full_name || '', phone: meta.phone || '', countryId: meta.country_id || '' };
           }
-          this.authError = error;
+          this.authError = '';
           this.currentShell = 'tenant-setup';
           this.booting = false;
         },
@@ -19855,10 +19703,9 @@
           const authUser = this.user;
           try {
             const { error } = await supabaseClient.rpc('register_tenant_account', {
-              p_full_name: form.fullName, p_phone: form.phone, p_id_number: form.idNumber, p_country_id: form.countryId
+              p_full_name: form.fullName, p_phone: form.phone, p_country_id: form.countryId
             });
             if (error) throw error;
-            form.idNumber = '';
             if (this.user?.id === authUser.id) await this.loadAuthenticatedUser(authUser);
           } catch (error) {
             this.authError = /market|country.*closed|self.service.*unavailable/i.test(error.message || '')
@@ -19888,7 +19735,6 @@
           this.clearSubscriptionPause();
           if (!await this.checkServerAccountAccess(authUser, true)) return;
 
-          let tenantRegistrationError = null;
           let landlordRegistrationError = null;
           let { data: profile, error: profileError } = await this.withTimeout(
             supabaseClient
@@ -19918,25 +19764,6 @@
                 profileError = retry.error;
               }
             }
-
-            if (!profileError && !profile && authUser.user_metadata?.mushavo_signup === 'tenant_direct' && authUser.user_metadata.id_number) {
-              const { error: registerError } = await supabaseClient.rpc('register_tenant_account', {
-                p_full_name: authUser.user_metadata?.full_name || authUser.email || 'Tenant',
-                p_phone: authUser.user_metadata?.phone || '',
-                p_id_number: authUser.user_metadata?.id_number || '',
-                p_country_id: authUser.user_metadata?.country_id || null
-              });
-              tenantRegistrationError = registerError;
-              if (!registerError) {
-                const retry = await supabaseClient
-                  .from('profiles')
-                  .select('*')
-                  .eq('id', authUser.id)
-                  .maybeSingle();
-                profile = retry.data;
-                profileError = retry.error;
-              }
-            }
           }
 
           if (profileError || !profile) {
@@ -19948,7 +19775,7 @@
           }
 
           if (!profile && !profileError && authUser.user_metadata?.mushavo_signup === 'tenant_direct') {
-            this.startVerifiedTenantSignup(authUser, tenantRegistrationError ? 'Please check your details to finish setup.' : '');
+            this.startVerifiedTenantSignup(authUser);
             return;
           }
 
@@ -19972,10 +19799,6 @@
             return;
           }
 
-          if (profile.role === 'tenant' && authUser.user_metadata?.mushavo_signup === 'tenant_direct') {
-            // Cleanup rechecks the authenticated, confirmed identity against its own active tenant row.
-            await supabaseClient.rpc('clear_completed_tenant_signup_id');
-          }
           if (profile.role === 'admin_staff') {
             profile = await this.attachAdminStaffCountries(profile);
           }
@@ -20349,7 +20172,7 @@
 
           const { data: landlordPermission, error: landlordError } = await supabaseClient
             .from('management_landlord_permissions')
-            .select('id, management_company_id, leader_profile_id, landlord_id, all_properties, property_ids, can_view_payments, can_verify_payments, can_reject_payments, status, landlord:profiles!management_landlord_permissions_landlord_id_fkey(id, full_name, email, landlord_code)')
+            .select('id, management_company_id, leader_profile_id, landlord_id, all_properties, property_ids, can_view_payments, can_view_payment_proofs, can_view_lease_documents, can_upload_lease_documents, can_manage_leases, can_manage_maintenance, can_verify_payments, can_reject_payments, status, landlord:profiles!management_landlord_permissions_landlord_id_fkey(id, full_name, email, landlord_code)')
             .eq('management_company_id', staffPermission.management_company_id)
             .eq('landlord_id', this.profile.landlord_id)
             .eq('status', 'approved')
@@ -20367,6 +20190,8 @@
           this.managementContext.relationships = [landlordPermission];
           this.managementContext.activeLandlordId = this.profile.landlord_id;
           this.permissions = this.permissionStateFromRow(staffPermission);
+          this.permissions.can_view_payment_proofs = Boolean(this.permissions.can_view_payment_proofs
+            && landlordPermission.can_view_payments && landlordPermission.can_view_payment_proofs);
           return true;
         },
 
@@ -21246,8 +21071,9 @@
         },
 
         resetSessionState() {
+          window.MushavoPrivateDownloads?.close();
           window.MushavoMonthlyBilling?.close();
-          this.tenantSetup = { userId: '', fullName: '', phone: '', countryId: '', idNumber: '' };
+          this.tenantSetup = { userId: '', fullName: '', phone: '', countryId: '' };
           this.closeAiLeaseAssistant();
           this.stopUnreadRefresh();
           this.stopRealtimeSync();
