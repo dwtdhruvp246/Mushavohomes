@@ -215,7 +215,7 @@
     </section>
 
     <section class="status-grid" aria-label="PWA status">
-      <article class="status-card"><span>App version</span><strong id="appVersion">1.0.0</strong></article>
+      <article class="status-card"><span>App version</span><strong id="appVersion">Development</strong></article>
       <article class="status-card"><span>Running standalone</span><strong id="standaloneStatus">Checking...</strong></article>
       <article class="status-card"><span>Manifest detected</span><strong id="manifestStatus">Checking...</strong></article>
       <article class="status-card"><span>Manifest start URL</span><strong id="manifestStartUrl">Checking...</strong></article>
@@ -280,6 +280,9 @@
         };
         worker.postMessage({ type }, [channel.port2]);
       });
+
+      const build = document.querySelector('meta[name="mushavo-build"]')?.content;
+      if (build) document.getElementById('appVersion').textContent = build;
 
       const readLatestBuild = async () => {
         try {
