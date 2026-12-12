@@ -6,6 +6,7 @@ const { test } = require('node:test');
 const { chromium } = require('playwright');
 
 const root = path.resolve(process.env.MUSHAVO_TEST_SITE || path.join(__dirname, '..', 'dist'));
+const headers = require('../scripts/test-support/site-headers.cjs')(root);
 const mime = {'.html':'text/html', '.js':'application/javascript', '.webmanifest':'application/manifest+json', '.png':'image/png', '.css':'text/css', '.woff2':'font/woff2'};
 
 test('a real installed service worker returns a generic offline screen and never caches synthetic private data', async t => {
@@ -13,6 +14,7 @@ test('a real installed service worker returns a generic offline screen and never
   const server = http.createServer((req, res) => {
     if (!online) return req.socket.destroy();
     const url = new URL(req.url, 'http://localhost');
+    for (const [name,value] of Object.entries(headers)) res.setHeader(name,value);
     res.setHeader('Cache-Control','no-store');
     if (url.pathname === '/sample-private') {
       res.setHeader('Content-Type','text/html');

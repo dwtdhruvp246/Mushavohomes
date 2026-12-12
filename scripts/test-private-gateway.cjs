@@ -109,5 +109,5 @@ test('a file is withheld if permission changes during retrieval or the upstream 
     assert.equal(out.status,code);
     assert.deepEqual(await out.json(),{error:'File unavailable'});
   }
-  assert.doesNotMatch(readFileSync(resolve(__dirname,'../scripts/build-static.cjs'),'utf8'),/supabase\/functions/);
+  assert.doesNotMatch(readFileSync(resolve(__dirname,'../scripts/public-files.json'),'utf8'),/supabase\/functions/);
 });

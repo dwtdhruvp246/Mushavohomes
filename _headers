@@ -1,0 +1,8 @@
+# The static build fills in the script hashes and copies the enforced rules
+# into the trial policy. Keep violation diagnostics in the tester's browser.
+/*
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Content-Security-Policy: base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-eval' __MUSHAVO_SCRIPT_HASHES__; script-src-attr 'unsafe-hashes' __MUSHAVO_RELOAD_HASH__
+  Content-Security-Policy-Report-Only: __MUSHAVO_ENFORCED_POLICY__; default-src 'self'; connect-src 'self' https://rmbvgtaadkvbsasbvdmb.supabase.co wss://rmbvgtaadkvbsasbvdmb.supabase.co; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src 'none'; worker-src 'self'; report-to mushavo-local
