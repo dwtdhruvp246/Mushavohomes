@@ -30,7 +30,7 @@ function signup(mode) {
   const window = {supabase:{createClient: () => provider}, setTimeout() {}};
   const source = [...read('tenant-signup.html').matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
     .map(m=>m[1]).find(s=>s.includes('function tenantSignupPage()'));
-  const page = vm.runInNewContext(read('signup-markets.js')+'\n'+source+'\ntenantSignupPage()', {window,URLSearchParams});
+  const page = vm.runInNewContext(read('password-security.js')+'\n'+read('signup-markets.js')+'\n'+source+'\ntenantSignupPage()', {window,URLSearchParams,TextEncoder});
   Object.assign(page.form,{fullName:'Sample Tenant',phone:'+00 123456',countryId:'market',email:'tenant@example.invalid',password:'synthetic-password',confirmPassword:'synthetic-password'});
   page.publicCountries = [{id:'market',signup_enabled:true}];
   return {page,signups,calls};

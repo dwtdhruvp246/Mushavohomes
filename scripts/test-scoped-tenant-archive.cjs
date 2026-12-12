@@ -21,6 +21,7 @@ async function checkClientActions() {
     window:{supabase:{createClient:() => database}}
   });
   app.requestConfirm = async () => true;
+  app.confirmRecentSignIn = async () => true;
   app.loadSuperAdminData = async () => {};
   const row = {id:id(33),landlord_id:id(1),full_name:'Demo tenant'};
   await app.archiveAdminTenant(row);

@@ -4,6 +4,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { randomUUID } = require('node:crypto');
 const { test, before, after } = require('node:test');
 const { chromium } = require('playwright');
 
@@ -20,6 +21,7 @@ const user = {
 const signup = fs.readFileSync(path.join(root, 'landlord-signup.html'), 'utf8');
 const api = new URL(signup.match(/SUPABASE_URL\s*=\s*['"]([^'"]+)['"]/)[1]);
 const sessionKey = 'sb-' + api.hostname.split('.')[0] + '-auth-token';
+const newPassword = 'Tide desk rain!';
 const mime = {'.html':'text/html', '.js':'application/javascript', '.css':'text/css', '.png':'image/png', '.woff2':'font/woff2', '.webmanifest':'application/manifest+json', '.txt':'text/plain'};
 const healthy = (data, status = 200) => ({ status, data });
 const unavailable = () => healthy({ code:'unavailable', message:'Unavailable fixture' }, 503);
@@ -33,16 +35,26 @@ before(async () => {
 });
 after(async () => { await browser?.close(); });
 
-function session() {
+function session(ageSeconds = 0) {
+  const now = Math.floor(Date.now() / 1000);
+  const part = data => Buffer.from(JSON.stringify(data)).toString('base64url');
+  const claims = {
+    sub:user.id, role:'authenticated', aud:user.aud, session_id:randomUUID(),
+    iat:now, exp:now + 3600, amr:[{method:'password',timestamp:now - ageSeconds}]
+  };
   return {
-    access_token:'fixture-access-token', refresh_token:'fixture-refresh-token',
-    token_type:'bearer', expires_in:3600, expires_at:Math.floor(Date.now() / 1000) + 3600, user
+    access_token:[part({alg:'HS256',typ:'JWT'}),part(claims),'Zml4dHVyZQ'].join('.'),
+    refresh_token:'fixture-' + randomUUID(), token_type:'bearer', expires_in:3600, expires_at:claims.exp, user
   };
 }
 
 async function journey(t, options = {}) {
   const context = await browser.newContext({
-    viewport:{width:390,height:844}, timezoneId:'Europe/London', serviceWorkers:'block'
+    viewport:{width:390,height:844}, timezoneId:'Europe/London', serviceWorkers:'block',
+    // Seed only once. Reloading after logout must never recreate the old session.
+    storageState:options.session ? {cookies:[], origins:[{
+      origin:site, localStorage:[{name:sessionKey,value:JSON.stringify(options.session)}]
+    }]} : undefined
   });
   const page = await context.newPage();
   page.setDefaultTimeout(7500);
@@ -80,11 +92,8 @@ async function journey(t, options = {}) {
     if (response.offline) return route.abort('internetdisconnected');
     return route.fulfill({status:response.status, headers, contentType:'application/json', body:response.status === 204 ? '' : JSON.stringify(response.data)});
   });
-  if (options.session || options.flash) {
-    await context.addInitScript(({key,value,flash}) => {
-      if (value) localStorage.setItem(key, JSON.stringify(value));
-      if (flash) sessionStorage.setItem('mushavo_success', flash);
-    }, {key:sessionKey,value:options.session,flash:options.flash});
+  if (options.flash) {
+    await context.addInitScript(flash => sessionStorage.setItem('mushavo_success', flash),options.flash);
   }
   t.after(async () => {
     await context.close();
@@ -244,6 +253,13 @@ test('a signed-out customer reviews a cancellation, retries it, and keeps a priv
   assert.ok(!calls.some(c => /billing_|payments/.test(c.path)));
 });
 
+async function signIn(page, password) {
+  const form = page.locator('form:visible');
+  await form.getByLabel('Email',{exact:true}).fill(user.email);
+  await form.getByLabel('Password',{exact:true}).fill(password);
+  await form.getByRole('button',{name:'Sign in',exact:true}).click();
+}
+
 test('login preserves the one-time message and announces an invalid password', async t => {
   const flash = 'Fixture invitation accepted. Sign in to continue.';
   const {page,visit,calls} = await journey(t,{flash,respond(call) {
@@ -252,11 +268,28 @@ test('login preserves the one-time message and announces an invalid password', a
   await visit('client.html');
   await page.getByRole('status').getByText(flash).waitFor();
   assert.equal(calls.filter(c => c.path === '/rest/v1/countries').length,1);
-  const form = page.locator('form:visible');
-  await form.getByLabel('Email',{exact:true}).fill(user.email);
-  await form.getByLabel('Password',{exact:true}).fill('fixture-password');
-  await form.getByRole('button',{name:'Sign in',exact:true}).click();
-  await page.getByRole('alert').getByText(/invalid login credentials/i).waitFor();
+  await signIn(page,'fixture-password');
+  await page.getByRole('alert').getByText(/incorrect email or password/i).waitFor();
+});
+
+test('a provider rate limit pauses sign-in attempts for one minute and allows retry', async t => {
+  let limited = true;
+  const {page,visit,calls} = await journey(t,{respond(call) {
+    if (call.path === '/auth/v1/token') return limited
+      ? healthy({error_code:'over_request_rate_limit',msg:'Fixture provider detail'},429)
+      : healthy({error_code:'invalid_credentials',msg:'Invalid login credentials'},400);
+  }});
+  await page.clock.install();
+  await visit('client.html');
+  await signIn(page,'older-secret');
+  const alert = page.getByRole('alert');
+  await alert.getByText(/too many sign-in attempts.*wait a minute/i).waitFor();
+  limited = false;
+  await page.getByRole('button',{name:'Sign in',exact:true}).click();
+  await page.clock.fastForward(61000);
+  await signIn(page,'older-secret');
+  await alert.getByText(/incorrect email or password/i).waitFor();
+  assert.equal(calls.filter(c => c.path === '/auth/v1/token').length,2);
 });
 
 for (const role of ['landlord','tenant']) {
@@ -271,17 +304,28 @@ for (const role of ['landlord','tenant']) {
   });
 }
 
-async function fillSignup(page, name, countryId = country.id) {
+async function fillSignup(page, name, countryId = country.id, password = newPassword) {
   const form = page.locator('form');
   await form.getByLabel('Full name').fill(name);
   await form.getByLabel('Country').selectOption(countryId);
   await form.getByLabel('Phone').fill('0005550102');
   await form.getByLabel('Email',{exact:true}).fill(user.email);
-  await form.getByLabel('Password',{exact:true}).fill('fixture-password');
-  await form.getByLabel('Confirm password').fill('fixture-password');
+  await form.getByLabel('Password',{exact:true}).fill(password);
+  await form.getByLabel('Confirm password').fill(password);
   const box = form.getByRole('checkbox');
   if (await box.count()) await box.check();
   return form;
+}
+
+for (const role of ['landlord','tenant']) {
+  test(role + ' signup blocks passwords shorter than 15 characters before sending credentials', async t => {
+    const {page,visit,calls} = await journey(t);
+    await visit(role + '-signup.html');
+    const form = await fillSignup(page,'Fixture Visitor',country.id,newPassword.slice(0,14));
+    await form.locator('[type=submit]').click();
+    assert.ok(await form.getByLabel('Password',{exact:true}).evaluate(el => el.validity.tooShort));
+    assert.ok(!calls.some(c => c.path.startsWith('/auth/')));
+  });
 }
 
 test('free landlord signup validates passwords, registers, and ends only its temporary session', async t => {
@@ -294,11 +338,11 @@ test('free landlord signup validates passwords, registers, and ends only its tem
   const form = await fillSignup(page,'Fixture Landlord');
   assert.ok(await form.locator('a[href="terms.html"]').isVisible());
   assert.ok(await form.locator('a[href="privacy.html"]').isVisible());
-  await form.getByLabel('Confirm password').fill('does-not-match');
+  await form.getByLabel('Confirm password').fill('different password');
   await form.locator('[type=submit]').click();
   await page.getByRole('alert').filter({hasText:/do not match/i}).waitFor();
   assert.equal(calls.filter(c => c.path === '/auth/v1/signup').length,0);
-  await form.getByLabel('Confirm password').fill('fixture-password');
+  await form.getByLabel('Confirm password').fill(newPassword);
   await form.locator('[type=submit]').click();
   await page.waitForURL('**/client.html');
   await page.getByRole('status').filter({hasText:/free landlord account created/i}).waitFor();
@@ -347,6 +391,108 @@ function emptyDashboardReads(call) {
   if (/^\/rest\/v1\/rpc\/(get_|list_|can_|has_)/.test(call.path)) return healthy([]);
 }
 
+function accountReads(call,role) {
+  if (call.path.endsWith('/my_account_access_state')) return healthy('active');
+  if (call.path.endsWith('/has_recent_sign_in')) return healthy(true);
+  if (call.path === '/rest/v1/profiles' && call.method === 'GET' && call.url.searchParams.has('id')) {
+    return healthy([{id:user.id,role,email:user.email,full_name:'Fixture Member',country_id:country.id}]);
+  }
+  if (role === 'super_admin') {
+    if (call.path.endsWith('/admin_note_assignees') || call.path.endsWith('/admin_platform_cash_report')) return healthy([]);
+    if (call.path.endsWith('/record_admin_activity')) return healthy(true);
+  } else if (call.path === '/rest/v1/landlord_subscriptions') {
+    return healthy([{status:'active',subscription_plan:'free'}]);
+  }
+  return emptyDashboardReads(call);
+}
+
+test('an existing account can use its shorter password and end only its other sessions', async t => {
+  const active = session();
+  const now = new Date().toISOString();
+  const here = {is_current:true,device_label:'Current browser',created_at:now,last_active_at:now};
+  const other = {...here,is_current:false,device_label:'Other browser'};
+  let devices = [here,other];
+  const {page,visit,calls} = await journey(t,{respond(call) {
+    if (call.path === '/auth/v1/token') return healthy(active);
+    if (call.path.endsWith('/my_active_sessions')) return healthy(devices);
+    if (call.path === '/auth/v1/logout' && call.url.searchParams.get('scope') === 'others') {
+      devices = [here];
+      return healthy(null,204);
+    }
+    return accountReads(call,'landlord');
+  }});
+  await page.setViewportSize({width:1366,height:900});
+  await visit('client.html');
+  await signIn(page,'older-secret');
+  await page.getByRole('button',{name:'Settings',exact:true}).first().click();
+  await page.getByRole('button',{name:'Manage sessions'}).click();
+  const dialog = page.getByRole('dialog',{name:'Signed-in devices'});
+  await dialog.getByText('Other browser').waitFor();
+  const endOthers = dialog.getByRole('button',{name:'Sign out other devices'});
+  await endOthers.click();
+  await dialog.getByRole('status').filter({hasText:'Other devices signed out.'}).waitFor();
+  assert.equal(await dialog.getByText('Other browser').count(),0);
+  assert.ok(await dialog.getByText(/This device/).isVisible());
+  assert.ok(await endOthers.isDisabled());
+  assert.equal(calls.filter(c => c.path.endsWith('/my_active_sessions')).length,2);
+  assert.equal(calls.filter(c => c.path === '/auth/v1/logout').length,1);
+  assert.equal(calls.find(c => c.path === '/auth/v1/token').body.password,'older-secret');
+  assert.equal(await page.evaluate(k => JSON.parse(localStorage.getItem(k)).refresh_token,sessionKey),active.refresh_token);
+});
+
+async function checkAccessLoss(t, nextState) {
+  let state = 'active';
+  const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
+    if (call.path.endsWith('/my_account_access_state')) return healthy(state);
+    if (call.path.endsWith('/billing_my_overview')) return healthy({quotes:[monthlyQuote]});
+    if (call.path === '/auth/v1/logout') return healthy(null,204);
+    return accountReads(call,'landlord');
+  }});
+  await page.setViewportSize({width:1366,height:900});
+  await page.clock.install();
+  await visit('client.html');
+  await page.getByRole('button',{name:'My Account',exact:true}).first().click();
+  await page.getByRole('button',{name:'Monthly billing',exact:true}).click();
+  const dialog = page.getByRole('dialog',{name:'Monthly billing'});
+  await dialog.locator('summary').filter({hasText:/^Quote · growth/}).click();
+  assert.match(await dialog.innerText(),/Fixture Seller/);
+  state = nextState;
+  await page.clock.fastForward(31000);
+  if (state === 'suspended') await page.getByRole('heading',{name:'Account suspended'}).waitFor();
+  else await page.getByRole('button',{name:'Sign in',exact:true}).waitFor();
+  assert.equal(await page.locator('dialog').filter({hasText:'Fixture Seller'}).count(),0);
+  assert.equal(await page.getByText('Fixture Member').count(),0);
+  if (state === 'suspended') await page.getByRole('button',{name:'Logout'}).click();
+  await page.getByRole('button',{name:'Sign in',exact:true}).waitFor();
+  await page.reload();
+  await page.getByRole('button',{name:'Sign in',exact:true}).waitFor();
+  assert.equal(await page.evaluate(k => localStorage.getItem(k),sessionKey),null);
+  assert.equal(calls.filter(c => c.path === '/auth/v1/logout').length,1);
+}
+
+test('account suspension removes open private records and logout survives reload',t => checkAccessLoss(t,'suspended'));
+test('a revoked session closes the billing dialog and returns to sign-in',t => checkAccessLoss(t,'session_expired'));
+
+test('admin activity extends the session but 15 idle minutes remove private content', async t => {
+  const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
+    if (call.path === '/auth/v1/logout') return healthy(null,204);
+    return accountReads(call,'super_admin');
+  }});
+  await page.clock.install();
+  await visit('client.html');
+  const shell = page.locator('#super-admin-shell');
+  await shell.waitFor();
+  await page.clock.fastForward(14 * 60000);
+  await page.getByRole('button',{name:'Open navigation'}).click();
+  await page.clock.fastForward(2 * 60000);
+  assert.ok(await shell.isVisible());
+  assert.ok(calls.some(c => c.path.endsWith('/record_admin_activity')));
+  await page.clock.fastForward(13 * 60000 + 1000);
+  await page.getByRole('button',{name:'Sign in',exact:true}).waitFor();
+  assert.equal(await shell.count(),0);
+  assert.equal(await page.evaluate(k => localStorage.getItem(k),sessionKey),null);
+});
+
 test('tenant gives national ID only during authenticated registration and can retry a rejected completion', async t => {
   let accepts = false;
   const {page,visit,calls} = await journey(t,{respond(call) {
@@ -394,10 +540,7 @@ test('email verification moves ID collection to the next sign-in and opens the t
   await page.getByRole('status').filter({hasText:/check your email/i}).waitFor();
   assert.ok(!calls.some(c => c.path.endsWith('/register_tenant_account')));
   assert.ok(!('id_number' in calls.find(c => c.path === '/auth/v1/signup').body.data));
-  const login = page.locator('form:visible');
-  await login.getByLabel('Email',{exact:true}).fill(user.email);
-  await login.getByLabel('Password',{exact:true}).fill('fixture-password');
-  await login.getByRole('button',{name:'Sign in',exact:true}).click();
+  await signIn(page,newPassword);
   await page.getByRole('heading',{name:'Finish setting up your account'}).waitFor();
   await page.getByLabel(/National ID number/).fill('FIXTURE-ID-03');
   await page.getByRole('button',{name:'Finish setup'}).click();
@@ -448,6 +591,7 @@ for (const state of ['expired','suspended']) {
     assert.ok(activationIndex >= 0 && activationIndex < calls.findIndex(c => c.path.endsWith('/my_account_access_state')));
     assert.ok(await page.locator('a[href="privacy.html"]:visible').first().isVisible());
     assert.ok(await page.locator('a[href*="request=deletion"]:visible').first().isVisible());
+    assert.ok(await page.getByRole('button',{name:'Manage sessions'}).isVisible());
   });
 }
 
@@ -516,14 +660,11 @@ test('an older catalogue offers a country enquiry without starting registration'
 test('super admin opens and closes a market without archiving it or changing recorded currency', async t => {
   let market = {...country,market_enabled_at:null,market_enabled_by:null};
   const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
-    if (call.path.endsWith('/my_account_access_state')) return healthy('active');
-    if (call.path.endsWith('/admin_note_assignees') || call.path.endsWith('/admin_platform_cash_report')) return healthy([]);
-    if (call.path === '/rest/v1/profiles' && call.url.searchParams.has('id')) return healthy([{id:user.id,role:'super_admin',full_name:'Fixture Operator',country_id:country.id}]);
     if (call.path === '/rest/v1/countries') {
       if (call.method === 'PATCH') { market = {...market,...call.body}; return healthy({id:market.id}); }
       return healthy([market]);
     }
-    return emptyDashboardReads(call);
+    return accountReads(call,'super_admin');
   }});
   await page.setViewportSize({width:1366,height:900});
   await visit('client.html');
@@ -557,16 +698,20 @@ const monthlyQuote = {
   terms_version:'ZW-monthly-2026-12-11', issued_at:new Date().toISOString(), setup_milestones:[]
 };
 
-test('the signed-in payer can keep a quote and explicitly accept without triggering payment',async t => {
-  let accepted = false;
-  const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
-    if (call.path.endsWith('/my_account_access_state')) return healthy('active');
-    if (call.path === '/rest/v1/profiles') return healthy([{id:user.id,role:'landlord',email:user.email,full_name:'Payer',country_id:zw.id}]);
+test('a payer can keep a quote and accept only after confirming identity, without triggering payment',async t => {
+  const previous = session(11 * 60), fresh = session();
+  let accepted = false, recent = false;
+  const {page,visit,calls} = await journey(t,{session:previous,respond(call) {
+    if (call.path.endsWith('/has_recent_sign_in')) return healthy(recent);
+    if (call.path === '/auth/v1/token') {
+      recent = call.body.email === user.email && call.body.password === 'older-secret';
+      return recent ? healthy(fresh) : healthy({error_code:'invalid_credentials',msg:'Invalid login credentials'},400);
+    }
+    if (call.path === '/auth/v1/logout' && call.url.searchParams.get('scope') === 'local') return healthy(null,204);
     if (call.path === '/rest/v1/countries') return healthy([zw]);
-    if (call.path === '/rest/v1/landlord_subscriptions') return healthy([{status:'active',subscription_plan:'free'}]);
     if (call.path.endsWith('/billing_my_overview')) return healthy({quotes:[{...monthlyQuote,accepted_at:accepted ? new Date().toISOString() : null}]});
     if (call.path.endsWith('/billing_accept_quote')) { accepted = true; return healthy(null); }
-    return emptyDashboardReads(call);
+    return accountReads(call,'landlord');
   }});
   await page.setViewportSize({width:1366,height:900});
   await visit('client.html');
@@ -586,7 +731,20 @@ test('the signed-in payer can keep a quote and explicitly accept without trigger
   assert.equal(accepted,false);
   await dialog.getByRole('checkbox',{name:/I accept this amount/}).check();
   await dialog.getByRole('button',{name:'Accept quote'}).click();
+  const identity = page.getByRole('dialog',{name:'Confirm your identity'});
+  const currentPassword = identity.getByLabel('Current password');
+  await currentPassword.fill('incorrect');
+  await identity.getByRole('button',{name:'Confirm',exact:true}).click();
+  await identity.getByText(/incorrect email or password/i).waitFor();
+  assert.equal(accepted,false);
+  await currentPassword.fill('older-secret');
+  const [revoked] = await Promise.all([
+    page.waitForRequest(req => req.method() === 'POST' && req.url().includes('/auth/v1/logout?scope=local')),
+    identity.getByRole('button',{name:'Confirm',exact:true}).click()
+  ]);
   await dialog.getByText('Acceptance recorded.',{exact:true}).waitFor();
+  assert.equal(revoked.headers().authorization,'Bearer ' + previous.access_token);
+  assert.equal(await page.evaluate(k => JSON.parse(localStorage.getItem(k)).refresh_token,sessionKey),fresh.refresh_token);
   assert.deepEqual(calls.filter(c => c.path.endsWith('/billing_accept_quote')).map(c => c.body),[{p_quote_id:monthlyQuote.id}]);
   assert.ok(!calls.some(c => c.path.includes('billing_record_payment') || c.path.includes('billing_admin_overview')));
 });
@@ -596,16 +754,13 @@ test('a super admin records a verified refund once through the payer account', a
     reason:'cancellation', amount:4, currency:'USD', due_on:'2027-01-01'};
   let recorded = false;
   const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
-    if (call.path.endsWith('/my_account_access_state')) return healthy('active');
-    if (call.path.endsWith('/admin_note_assignees') || call.path.endsWith('/admin_platform_cash_report')) return healthy([]);
-    if (call.path === '/rest/v1/profiles') {
-      if (call.url.searchParams.has('id')) return healthy([{id:user.id,role:'super_admin',full_name:'Operator',country_id:zw.id}]);
-      if (call.url.searchParams.get('role') === 'eq.landlord') return healthy([{id:billingPayerId,role:'landlord',email:'payer@example.invalid',full_name:'Monthly Payer',country_id:zw.id}]);
+    if (call.path === '/rest/v1/profiles' && call.url.searchParams.get('role') === 'eq.landlord') {
+      return healthy([{id:billingPayerId,role:'landlord',email:'payer@example.invalid',full_name:'Monthly Payer',country_id:zw.id}]);
     }
     if (call.path === '/rest/v1/countries') return healthy([zw]);
     if (call.path.endsWith('/billing_admin_overview')) return healthy({quotes:[],refunds:[{...refund,returned_at: recorded ? '2026-12-19T10:00:00Z' : null}]});
     if (call.path.endsWith('/billing_record_refund')) { recorded = true; return healthy(null); }
-    return emptyDashboardReads(call);
+    return accountReads(call,'super_admin');
   }});
   await page.setViewportSize({width:1366,height:900});
   await visit('client.html');

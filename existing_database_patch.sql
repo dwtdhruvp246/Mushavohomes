@@ -7300,3 +7300,555 @@ $$;
 revoke all on function public.admin_platform_cash_report() from public, anon, authenticated;
 grant execute on function public.admin_platform_cash_report() to authenticated;
 notify pgrst, 'reload schema';
+
+-- Phase 1 access security: 20261212110000_phase_one_permissions.sql
+begin;
+-- Mushavo Phase 1.3. Apply as the app's migration owner, in one transaction.
+-- A schema-specific REVOKE cannot cancel PostgreSQL's global PUBLIC default.
+-- For this creator only, future functions in *any* schema must now grant access
+-- explicitly. Also remove additive API-role defaults on the two app schemas.
+-- Existing provider functions, other owners and service_role defaults are untouched.
+alter default privileges revoke execute on functions from public, anon, authenticated;
+alter default privileges in schema public, mushavo_private
+  revoke execute on functions from public, anon, authenticated;
+
+-- Anonymous pricing reads need no account or admin helpers. Authenticated users
+-- keep published plans and staff visibility. The existing super-admin ALL policy
+-- and restrictive account access policy continue to apply independently.
+alter policy "pricing plans public read" on public.pricing_plans
+  to anon, authenticated using (public_active);
+drop policy if exists "pricing plans admin staff read" on public.pricing_plans;
+create policy "pricing plans admin staff read" on public.pricing_plans
+  for select to authenticated using (public.current_profile_role() = 'admin_staff');
+
+-- These invoker routines use built-ins and explicitly qualified app relations.
+-- Avoid inheriting an API caller's or job's search_path.
+alter function public.external_assignment_scopes_overlap(boolean,uuid[],boolean,uuid[]) set search_path = '';
+alter function public.generate_invite_token(integer) set search_path = '';
+alter function public.generate_six_digit_code() set search_path = '';
+alter function public.inspection_file_inspection_id(text) set search_path = '';
+alter function public.lease_document_lease_id(text) set search_path = '';
+alter function public.media_object_row_id(text) set search_path = '';
+alter function public.normalize_permission_dependencies() set search_path = '';
+alter function public.sorted_uuid_array(uuid[]) set search_path = '';
+alter function public.staff_property_assignment_count(uuid,boolean,uuid[]) set search_path = '';
+alter function public.tenant_document_lease_id(text) set search_path = '';
+alter function public.tenant_document_tenant_id(text) set search_path = '';
+alter function public.touch_updated_at() set search_path = '';
+alter function public.uuid_array_from_jsonb(jsonb) set search_path = '';
+
+-- Match only checked-in app signatures. New overloads, extensions and unrelated
+-- routines are never selected by schema-wide wildcards. A missing signature
+-- stops the migration so drift can be reviewed before granting access.
+do $permissions$
+declare
+  -- Public website, pre-login checks, listing object reads and PostgREST hook.
+  shared constant text[] := array[
+    'can_read_listing_photo(text)',
+    'get_public_unit_listings(uuid,text,numeric,numeric,numeric,text)',
+    'mushavo_guard_data_request()',
+    'signup_market_enabled(uuid)',
+    'signup_markets(uuid)',
+    'submit_account_request(text,text,text,text,text)',
+    'submit_cancellation_request(uuid,text,text,text,text,text)',
+    'submit_listing_lead(uuid,text,text,text,text,timestamptz)',
+    'validate_invite_token(text)',
+    'validate_landlord_code(text)'
+  ];
+  -- Browser RPCs. Actor, account status, relationship and permission checks
+  -- remain mandatory inside the existing functions and request hook.
+  signed_in constant text[] := array[
+    'accept_payment_submission(uuid)',
+    'accept_profile_invitation(text,text,text,text)',
+    'add_listing_lead_followup(uuid,timestamptz,text,uuid)',
+    'admin_note_assignees()',
+    'admin_platform_cash_report()',
+    'approve_management_landlord_request_with_permissions(uuid,jsonb)',
+    'approve_staff_landlord_request_with_permissions(uuid,jsonb)',
+    'archive_management_company(uuid)',
+    'attach_maintenance_photo(uuid,text,text,integer)',
+    'attach_payment_proof(uuid,text,text,integer)',
+    'attach_payment_record_proof(uuid,text,text,integer)',
+    'billing_accept_quote(uuid)',
+    'billing_activate_due_access()',
+    'billing_activate_due_entitlements(uuid)',
+    'billing_admin_overview(uuid)',
+    'billing_complete_setup(uuid,integer)',
+    'billing_decline_quote(uuid,text)',
+    'billing_issue_invoice(uuid,uuid)',
+    'billing_issue_quote(uuid,text,text,numeric,jsonb,text,uuid,jsonb)',
+    'billing_log_cancellation_notice(uuid,text,timestamptz,text,uuid)',
+    'billing_my_overview()',
+    'billing_record_duplicate(uuid,text,uuid)',
+    'billing_record_payment(uuid,text,uuid,timestamptz)',
+    'billing_record_refund(uuid,text,timestamptz)',
+    'billing_verify_cancellation(uuid,uuid,text)',
+    'clear_completed_tenant_signup_id()',
+    'convert_listing_lead(uuid)',
+    'create_inspection_revision(uuid)',
+    'create_tenant_invite(uuid,text,text,text,text)',
+    'create_tenant_reference_request(uuid,text,text,text)',
+    'current_tenant_landlord()',
+    'delete_landlord_account(uuid,uuid)',
+    'delete_staff_account(uuid)',
+    'delete_tenant_account(uuid)',
+    'drop_tenant_landlord(uuid)',
+    'get_active_rent_periods(uuid)',
+    'get_current_profile()',
+    'get_ended_lease_rent()',
+    'get_listing_leads(text)',
+    'get_manageable_listing_units()',
+    'get_my_property_inspections()',
+    'get_payment_form_rent_periods(uuid)',
+    'link_current_tenant_account()',
+    'lock_property_inspection(uuid)',
+    'maintenance_assignable_staff(uuid)',
+    'maintenance_assignable_units()',
+    'my_account_access_state()',
+    'permanently_delete_landlord_account(uuid,uuid)',
+    'permanently_delete_management_company(uuid,uuid)',
+    'permanently_delete_management_staff_account(uuid)',
+    'permanently_delete_staff_account(uuid)',
+    'permanently_delete_tenant_account(uuid)',
+    'record_audit_event(text,text,uuid,uuid,uuid,jsonb)',
+    'regenerate_landlord_code()',
+    'register_free_landlord(text,text,uuid)',
+    'register_inspection_version_file(uuid,text,text,text,text,text,bigint,timestamptz)',
+    'register_staff_with_landlord_code(text,text,text)',
+    'register_tenant_account(text,text,text,uuid)',
+    'reject_management_landlord_request(uuid)',
+    'reject_payment_submission(uuid,text)',
+    'reject_staff_landlord_request(uuid)',
+    'request_management_landlord_access(text)',
+    'request_management_landlord_access_by_email(text)',
+    'request_staff_landlord_access(text)',
+    'request_staff_landlord_access_by_email(text)',
+    'respond_tenant_link_request(uuid,boolean)',
+    'respond_tenant_reference_request(uuid,boolean)',
+    'run_automation_checks()',
+    'save_inspection_version(uuid,uuid,text,text,date,timestamptz,uuid,jsonb,jsonb,text,numeric,text,timestamptz)',
+    'schedule_listing_viewing(uuid,timestamptz,text)',
+    'search_landlord_by_email(text)',
+    'search_tenant_by_email(text,uuid)',
+    'set_listing_lead_status(uuid,text,text)',
+    'set_tenant_relationship_archived(uuid,boolean)',
+    'sign_inspection_version(uuid,text,timestamptz)',
+    'switch_staff_landlord(uuid)',
+    'tenant_landlord_relationships()',
+    'tenant_unit_contacts(uuid)',
+    'toggle_listing_lead_saved(uuid,boolean)',
+    'unarchive_landlord_account(uuid)',
+    'unarchive_management_company(uuid)',
+    'unarchive_staff_account(uuid)',
+    'unassign_management_landlord_permission(uuid)',
+    'unit_assigned_staff(uuid)',
+    'upsert_unit_listing(uuid,text,text,text,text,text,date,boolean,boolean,text[],text[])',
+    -- Computed lease columns, invite defaults and the signed-in push API.
+    'delete_push_subscription(text)',
+    'generate_invite_token(integer)',
+    'pending_deposit_total(public.leases)',
+    'upsert_push_subscription(text,text,text,text,text,text,text)',
+    'verified_deposit_total(public.leases)',
+    -- Direct dependencies of authenticated table and Storage policies.
+    'admin_staff_can_access_landlord(uuid)',
+    'admin_staff_can_access_unit(uuid)',
+    'can_access_enquiry(uuid,text)',
+    'can_access_inspection(uuid)',
+    'can_manage_inspection(uuid)',
+    'can_manage_inspection_file(text)',
+    'can_manage_lease_document(text)',
+    'can_manage_listing_photo(text)',
+    'can_manage_maintenance_photo(text)',
+    'can_manage_payment_proof(text)',
+    'can_manage_tenant_document(text)',
+    'can_read_inspection_file(text)',
+    'can_read_lease_document(text)',
+    'can_read_maintenance_photo(text)',
+    'can_read_payment_proof(text)',
+    'can_read_tenant_document(text)',
+    'crm_can_access_lead(uuid,text)',
+    'crm_can_access_property(uuid,text)',
+    'current_landlord_id()',
+    'current_management_company_id()',
+    'current_profile_role()',
+    'current_user_can_access_lease_finance(uuid)',
+    'current_user_can_manage_lease_finance(uuid)',
+    'is_admin_or_admin_staff()',
+    'is_admin_staff_for_country(uuid)',
+    'is_landlord()',
+    'is_management_leader_for_company(uuid)',
+    'is_management_staff_for_company(uuid)',
+    'is_super_admin()',
+    'is_super_admin_profile(uuid)',
+    'landlord_can_add_property(uuid)',
+    'landlord_can_invite_personal_staff(uuid)',
+    'management_can_access_lease(uuid)',
+    'management_can_access_property(uuid)',
+    'management_can_access_tenant(uuid)',
+    'management_can_access_unit(uuid)',
+    'management_permission_flag(text,uuid)',
+    'staff_can_access_lease(uuid)',
+    'staff_can_access_property(uuid)',
+    'staff_can_access_tenant(uuid)',
+    'staff_can_access_unit(uuid)',
+    'staff_permission_flag(text)',
+    'tenant_can_access_property(uuid)'
+  ];
+  -- No browser entry point. Includes nested definer calls, superseded APIs,
+  -- provisioning and service jobs. Existing explicit service grants are kept.
+  internal_only constant text[] := array[
+    'accept_tenant_invite(uuid)',
+    'accept_tenant_invite(uuid,text,text,text)',
+    'admin_staff_can_access_lease(uuid)',
+    'admin_staff_can_access_property(uuid)',
+    'admin_staff_can_access_tenant(uuid)',
+    'allocate_payment_to_charge(uuid,uuid,numeric)',
+    'approve_management_landlord_request(uuid)',
+    'approve_staff_landlord_request(uuid)',
+    'automation_preference_enabled(uuid,text)',
+    'automation_template_message(text,text)',
+    'can_create_inspection_for_unit(uuid)',
+    'check_lease_expiries()',
+    'complete_listing_followup(uuid)',
+    'create_automation_notification(text,uuid,uuid,public.notification_type,text,uuid,text,uuid,text)',
+    'create_super_admin(text,text)',
+    'current_admin_staff_country_id()',
+    'current_user_can_assign_maintenance_unit(uuid)',
+    'drop_partner_landlord(text,uuid)',
+    'ensure_deposit_charge_for_lease(uuid)',
+    'ensure_rent_charges_for_lease(uuid,date)',
+    'external_assignment_scopes_overlap(boolean,uuid[],boolean,uuid[])',
+    'generate_six_digit_code()',
+    'inspection_file_inspection_id(text)',
+    'invite_landlord_from_ipm(text)',
+    'invite_landlord_from_management(text)',
+    'landlord_can_accept_partner_connection(uuid)',
+    'landlord_can_add_unit(uuid)',
+    'lease_document_lease_id(text)',
+    'maintenance_assignee_allowed(uuid,uuid,uuid)',
+    'management_permission_flag(text)',
+    'management_staff_permission_insert_allowed(uuid,uuid,boolean,uuid[],boolean,boolean,boolean,boolean,boolean)',
+    'media_object_row_id(text)',
+    'profile_insert_allowed(text,public.user_role,uuid)',
+    'property_unit_permission_allowed(text)',
+    'property_unit_permission_allowed(text,uuid)',
+    'recalculate_charge_paid(uuid)',
+    'register_inspection_file(uuid,text,text,text,text,text,bigint)',
+    'save_property_inspection(uuid,uuid,text,text,date,timestamptz,uuid,jsonb,jsonb,text,numeric,text)',
+    'search_tenant_by_email(text)',
+    'signup_identity_exists(text,text)',
+    'sorted_uuid_array(uuid[])',
+    'staff_permission_insert_allowed(uuid,boolean,uuid[],boolean,boolean,boolean,boolean,boolean)',
+    'staff_property_assignment_count(uuid,boolean,uuid[])',
+    'tenant_document_lease_id(text)',
+    'tenant_document_tenant_id(text)',
+    'tenant_link_allowed(uuid,uuid,text)',
+    'tenant_sign_inspection(uuid,text)',
+    'tenant_signup_identity_exists(text,text,text)',
+    'update_partner_landlord_contract(text,uuid,date,date)',
+    'uuid_array_from_jsonb(jsonb)',
+    -- PostgreSQL invokes attached triggers independently of caller EXECUTE.
+    'assign_enquiry_country_id()',
+    'assign_landlord_code()',
+    'audit_finance_change()',
+    'audit_table_change()',
+    'enforce_active_tenant_relationship_unique()',
+    'enforce_ipm_property_assignment_limit()',
+    'enforce_lease_update_permissions()',
+    'enforce_maintenance_assignment_scope()',
+    'enforce_platform_payment_currency()',
+    'enforce_property_update_permissions()',
+    'enforce_tenant_update_permissions()',
+    'enforce_unit_subscription_limit()',
+    'enforce_unit_update_permissions()',
+    'generate_receipt_number()',
+    'guard_inspection_evidence_changes()',
+    'guard_listing_lead_conversion()',
+    'handle_admin_staff_country_assignments()',
+    'handle_landlord_subscription_link()',
+    'handle_management_company_link()',
+    'handle_unit_status_from_lease()',
+    'normalize_permission_dependencies()',
+    'notify_maintenance_created()',
+    'notify_maintenance_status_updated()',
+    'notify_management_landlord_request_pending()',
+    'notify_payment_recorded()',
+    'notify_payment_submission_created()',
+    'notify_payment_submission_reviewed()',
+    'notify_staff_landlord_request_pending()',
+    'prevent_external_assignment_overlap()',
+    'prevent_locked_inspection_changes()',
+    'prevent_management_staff_permission_overreach()',
+    'record_maintenance_request_activity()',
+    'sync_maintenance_quote_workflow()',
+    'sync_payment_finance_entries()',
+    'touch_updated_at()'
+  ];
+  signature text;
+begin
+  foreach signature in array shared || signed_in || internal_only loop
+    -- Signatures are fixed constants above, with app-specific types qualified.
+    execute format('revoke execute on function public.%s from public, anon, authenticated', signature);
+    if signature = any(shared) then
+      execute format('grant execute on function public.%s to anon, authenticated', signature);
+    elsif signature = any(signed_in) then
+      execute format('grant execute on function public.%s to authenticated', signature);
+    end if;
+  end loop;
+end;
+$permissions$;
+
+notify pgrst, 'reload schema';
+commit;
+
+-- Phase 1 access security: 20261212120000_phase_one_sessions.sql
+begin;
+
+-- Check the provider schema and read privilege before replacing any policy
+-- dependency. Do not read account records or modify the managed Auth schema.
+do $$
+begin
+  perform s.id, s.user_id, s.created_at, s.updated_at, s.refreshed_at, s.not_after, s.user_agent
+    from auth.sessions s limit 0;
+end;
+$$;
+
+-- Auth owns session creation and revocation. This app only reads provider session
+-- metadata. Never store a password, token, user agent or IP address here.
+create table if not exists mushavo_private.admin_session_activity (
+  session_id uuid primary key,
+  last_active_at timestamptz not null
+);
+alter table mushavo_private.admin_session_activity enable row level security;
+revoke all on mushavo_private.admin_session_activity from public, anon, authenticated, service_role;
+
+-- A refreshed JWT alone cannot extend the administrator's activity window.
+-- Missing, mismatched, expired and signed-out sessions all fail closed.
+create or replace function mushavo_private.current_session_id()
+returns uuid language plpgsql stable security definer set search_path = '' as $$
+declare
+  claimed text := auth.jwt()->>'session_id';
+  result uuid;
+begin
+  if claimed is null or claimed !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+    return null;
+  end if;
+  select s.id into result
+    from auth.sessions s
+    left join public.profiles p on p.id = s.user_id
+    left join mushavo_private.admin_session_activity a on a.session_id = s.id
+   where s.id = claimed::uuid and s.user_id = auth.uid()
+     and (s.not_after is null or s.not_after > statement_timestamp())
+     and (p.role is null or p.role not in ('super_admin','admin_staff')
+       or coalesce(a.last_active_at, s.created_at) > statement_timestamp() - interval '15 minutes');
+  return result;
+end;
+$$;
+revoke all on function mushavo_private.current_session_id() from public, anon, authenticated, service_role;
+
+-- Use the provider's signed password event, not token issuance, token refresh,
+-- user-editable profile metadata or a caller-supplied timestamp.
+create or replace function public.has_recent_sign_in()
+returns boolean language plpgsql stable security definer set search_path = '' as $$
+declare
+  methods jsonb := auth.jwt()->'amr';
+  current_epoch numeric := extract(epoch from statement_timestamp());
+begin
+  if mushavo_private.current_session_id() is null or jsonb_typeof(methods) is distinct from 'array' then
+    return false;
+  end if;
+  return exists (
+    select from jsonb_array_elements(methods) as m
+    where m->>'method' = 'password'
+      and case when jsonb_typeof(m->'timestamp') = 'number'
+        then (m->>'timestamp')::numeric between current_epoch - 600 and current_epoch + 5
+        else false end
+  );
+end;
+$$;
+
+create or replace function public.record_admin_activity()
+returns boolean language plpgsql volatile security definer set search_path = '' as $$
+declare
+  current_id uuid := mushavo_private.current_session_id();
+begin
+  if current_id is null then
+    raise sqlstate 'PT401' using message = 'Session expired. Please sign in again.';
+  end if;
+  if not exists(select from public.profiles where id = auth.uid() and role in ('super_admin','admin_staff')) then
+    raise insufficient_privilege using message = 'Administrator sign-in required.';
+  end if;
+  insert into mushavo_private.admin_session_activity as a(session_id,last_active_at)
+    values(current_id,statement_timestamp())
+    on conflict(session_id) do update set last_active_at = greatest(a.last_active_at,excluded.last_active_at);
+  -- Discard old timestamps without attaching triggers or keys to Auth tables.
+  delete from mushavo_private.admin_session_activity
+    where last_active_at <= statement_timestamp() - interval '15 minutes';
+  return true;
+end;
+$$;
+
+-- Only return coarse labels. Last activity is an estimate from the provider
+-- refresh, session update or an administrator interaction.
+create or replace function public.my_active_sessions()
+returns table(is_current boolean, device_label text, last_active_at timestamptz, created_at timestamptz)
+language plpgsql stable security definer set search_path = '' set timezone = 'UTC' as $$
+declare
+  current_id uuid := mushavo_private.current_session_id();
+  is_admin boolean;
+begin
+  if current_id is null then
+    raise sqlstate 'PT401' using message = 'Session expired. Please sign in again.';
+  end if;
+  select exists(select from public.profiles where id = auth.uid() and role in ('super_admin','admin_staff')) into is_admin;
+  return query
+    select s.id = current_id,
+      case when s.user_agent ~* '(Edg|EdgA|EdgiOS|Edge)/' then 'Edge'
+           when s.user_agent ~* '(Firefox|FxiOS)/' then 'Firefox'
+           when s.user_agent ~* '(Chrome|CriOS)/' then 'Chrome'
+           when s.user_agent ~* 'Safari/' then 'Safari'
+           else 'Browser' end ||
+      case when s.user_agent ~* '(iPhone|iPad|iPod)' then ' on iOS'
+           when s.user_agent ~* 'Android' then ' on Android'
+           when s.user_agent ~* 'Windows' then ' on Windows'
+           when s.user_agent ~* 'Macintosh' then ' on macOS'
+           when s.user_agent ~* 'Linux' then ' on Linux'
+           else '' end,
+      greatest(s.created_at,s.updated_at,s.refreshed_at::timestamptz,a.last_active_at),s.created_at
+    from auth.sessions s
+    left join mushavo_private.admin_session_activity a on a.session_id = s.id
+    where s.user_id = auth.uid()
+      and (s.not_after is null or s.not_after > statement_timestamp())
+      and (not is_admin or coalesce(a.last_active_at,s.created_at) > statement_timestamp() - interval '15 minutes')
+    order by 1 desc, 3 desc nulls last;
+end;
+$$;
+
+revoke all on function public.my_active_sessions(), public.record_admin_activity(), public.has_recent_sign_in()
+  from public, anon, authenticated, service_role;
+grant execute on function public.my_active_sessions(), public.record_admin_activity(), public.has_recent_sign_in()
+  to authenticated;
+
+-- Retain the established entitlement checks and the existing function binding
+-- used by restrictive row and Storage policies, including outside the Data API.
+create or replace function public.my_account_access_state()
+returns text language plpgsql stable security definer set search_path = '' as $$
+declare
+  actor public.profiles;
+  owner_profile public.profiles;
+  plan public.landlord_subscriptions;
+  company public.management_companies;
+  parent_id uuid;
+  parent_ids uuid[];
+  today_utc date := (now() at time zone 'UTC')::date;
+begin
+  if mushavo_private.current_session_id() is null then return 'session_expired'; end if;
+  select * into actor from public.profiles where id = auth.uid();
+  if not found then return 'onboarding'; end if;
+  if actor.archived_at is not null then return 'archived'; end if;
+  if actor.access_suspended_at is not null or actor.staff_subscription_status = 'suspended' then return 'suspended'; end if;
+
+  if actor.role = 'staff' and actor.staff_type = 'freelancer' then
+    if actor.staff_subscription_expires_at < today_utc then return 'expired'; end if;
+  elsif actor.role in ('landlord', 'staff') then
+    if actor.role = 'landlord' then
+      parent_id := actor.id;
+    else
+      -- Legacy personal staff can have a single approved parent before the profile pointer is populated.
+      select array_agg(sp.landlord_id) into parent_ids from public.staff_permissions sp
+      where sp.staff_profile_id = actor.id and sp.status = 'approved'
+        and (actor.landlord_id is null or sp.landlord_id = actor.landlord_id);
+      if coalesce(cardinality(parent_ids), 0) <> 1 then return 'pending'; end if;
+      parent_id := parent_ids[1];
+      select * into owner_profile from public.profiles where id = parent_id and role = 'landlord';
+      if not found or owner_profile.archived_at is not null or owner_profile.access_suspended_at is not null
+         or owner_profile.staff_subscription_status = 'suspended' then return 'suspended'; end if;
+    end if;
+    select * into plan from public.landlord_subscriptions where landlord_id = parent_id
+      order by coalesce(updated_at, created_at, expires_at) desc, created_at desc, id desc limit 1;
+    if not found then return 'pending'; end if;
+    if plan.access_suspended_at is not null or plan.status = 'suspended' then return 'suspended'; end if;
+    if not (plan.status = 'active' and plan.subscription_plan = 'free')
+       and (plan.expires_at at time zone 'UTC')::date < today_utc then return 'expired'; end if;
+  elsif actor.role in ('management_leader', 'management_staff') then
+    if actor.role = 'management_leader' then
+      select * into company from public.management_companies where leader_profile_id = actor.id;
+    else
+      select array_agg(msp.management_company_id) into parent_ids from public.management_staff_permissions msp
+        where msp.staff_profile_id = actor.id and msp.status = 'approved';
+      if coalesce(cardinality(parent_ids), 0) <> 1 then return 'pending'; end if;
+      select * into company from public.management_companies where id = parent_ids[1];
+    end if;
+    if company.id is null then return 'pending'; end if;
+    if company.archived_at is not null or company.access_suspended_at is not null or company.subscription_status = 'suspended'
+       then return 'suspended'; end if;
+    if actor.role = 'management_staff' and exists (select from public.profiles where id = company.leader_profile_id
+       and (archived_at is not null or access_suspended_at is not null or staff_subscription_status = 'suspended')) then return 'suspended'; end if;
+    if company.subscription_expires_at < today_utc then return 'expired'; end if;
+  end if;
+  return 'active';
+end;
+$$;
+revoke all on function public.my_account_access_state() from public, anon, authenticated;
+grant execute on function public.my_account_access_state() to authenticated;
+
+-- Preserve existing account exceptions, but only after validating the session.
+-- The Data API must run this hook before EVERY request, including definer RPCs.
+-- Keep the existing deployment hook composition described in docs/ACCOUNT_ACCESS.md.
+create or replace function public.mushavo_guard_data_request()
+returns void language plpgsql stable security invoker set search_path = '' as $$
+declare
+  request_path text := rtrim(current_setting('request.path', true), '/');
+  request_method text := current_setting('request.method', true);
+  state text;
+begin
+  if current_user <> 'authenticated' and current_setting('role', true) is distinct from 'authenticated' then return; end if;
+  if request_path = '/rpc/my_account_access_state' then return; end if;
+  state := public.my_account_access_state();
+  if state = 'session_expired' then
+    raise sqlstate 'PT401' using message = 'Session expired. Please sign in again.';
+  end if;
+
+  if request_path in (
+    '/rpc/billing_accept_quote','/rpc/billing_issue_quote','/rpc/billing_issue_invoice',
+    '/rpc/billing_record_payment','/rpc/billing_record_duplicate','/rpc/billing_complete_setup',
+    '/rpc/billing_verify_cancellation','/rpc/billing_log_cancellation_notice','/rpc/billing_record_refund',
+    '/rpc/archive_management_company','/rpc/unarchive_management_company','/rpc/delete_landlord_account',
+    '/rpc/unarchive_landlord_account','/rpc/unarchive_staff_account','/rpc/delete_staff_account',
+    '/rpc/delete_tenant_account','/rpc/set_tenant_relationship_archived',
+    '/rpc/permanently_delete_landlord_account','/rpc/permanently_delete_management_staff_account',
+    '/rpc/permanently_delete_staff_account','/rpc/permanently_delete_tenant_account',
+    '/rpc/permanently_delete_management_company',
+    '/rpc/approve_staff_landlord_request','/rpc/approve_staff_landlord_request_with_permissions',
+    '/rpc/approve_management_landlord_request','/rpc/approve_management_landlord_request_with_permissions',
+    '/rpc/unassign_management_landlord_permission'
+  ) or (request_method in ('POST','PATCH','PUT','DELETE') and (
+    request_path in ('/profiles','/admin_staff_country_assignments','/platform_payments',
+      '/landlord_subscriptions','/pricing_plans','/countries','/management_companies',
+      '/management_landlord_permissions','/management_staff_permissions','/staff_permissions')
+    or (request_path = '/invite_tokens' and public.current_profile_role() in ('super_admin','admin_staff'))
+  )) then
+    if not public.has_recent_sign_in() then
+      raise sqlstate 'PT403' using message = 'Please sign in with your password again to continue.';
+    end if;
+  end if;
+
+  if state = 'active' or request_path in (
+    '/rpc/my_active_sessions','/rpc/has_recent_sign_in','/rpc/submit_account_request',
+    '/rpc/submit_cancellation_request','/rpc/delete_push_subscription','/rpc/billing_activate_due_access',
+    '/rpc/billing_my_overview','/rpc/billing_accept_quote','/rpc/billing_decline_quote'
+  ) then return; end if;
+  if state = 'onboarding' and (
+    request_path in ('/rpc/get_current_profile','/rpc/register_tenant_account','/rpc/register_free_landlord',
+                     '/rpc/register_staff_with_landlord_code','/rpc/accept_profile_invitation',
+                     '/rpc/validate_invite_token','/rpc/validate_landlord_code',
+                     '/rpc/signup_markets','/rpc/signup_market_enabled')
+    or (request_method in ('GET','HEAD') and request_path in ('/countries','/profiles'))
+  ) then return; end if;
+  raise insufficient_privilege using message = 'Account access is paused. Contact Mushavo Homes for support.';
+end;
+$$;
+revoke all on function public.mushavo_guard_data_request() from public, anon, authenticated;
+grant execute on function public.mushavo_guard_data_request() to anon, authenticated, service_role;
+notify pgrst, 'reload schema';
+commit;

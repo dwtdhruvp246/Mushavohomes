@@ -23,7 +23,7 @@ async function freePort() {
 function tokenForOwner(owner, secret) {
   const encode = claims => Buffer.from(JSON.stringify(claims)).toString('base64url');
   const header = encode({ alg: 'HS256', typ: 'JWT' });
-  const payload = encode({ sub: owner, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 600 });
+  const payload = encode({ sub: owner, session_id: owner, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 600 });
   const signature = crypto.createHmac('sha256', secret).update(`${header}.${payload}`).digest('base64url');
   return `${header}.${payload}.${signature}`;
 }
@@ -59,12 +59,23 @@ async function main() {
       try { await connection.connect(); client = connection; break; } catch { await delay(100); }
     }
     assert.ok(client, 'Disposable PostgreSQL must accept loopback connections');
-    await client.query(fs.readFileSync(path.join(__dirname,'test-support/account-platform.sql'),'utf8'));
-    await client.query(`create role authenticator noinherit login password '${apiPassword}'; grant authenticated,anon,service_role to authenticator`);
-    const schema = fs.readFileSync(path.join(root,'rentradar_loop1_schema.sql'),'utf8').replaceAll('\r','');
-    for (const part of schema.split(/^commit;[ \t]*$/mi)) {
-      if (part.trim()) await client.query(part + (/^begin;[ \t]*$/mi.test(part) ? '\ncommit;' : ''));
+    async function installSchema() {
+      const schema = fs.readFileSync(path.join(root,'rentradar_loop1_schema.sql'),'utf8').replaceAll('\r','');
+      for (const part of schema.split(/^commit;[ \t]*$/mi)) {
+        if (part.trim()) await client.query(part + (/^begin;[ \t]*$/mi.test(part) ? '\ncommit;' : ''));
+      }
     }
+    if (process.argv.includes('--auth')) {
+      assert.ok(process.env.MUSHAVO_TEST_AUTH_BIN, 'Set MUSHAVO_TEST_AUTH_BIN to a local Supabase Auth binary.');
+      await require('./test-support/local-auth.cjs')({
+        client, port, password, signingSecret, directory, freePort, stop, stdio, installSchema
+      });
+      return;
+    }
+    await client.query(fs.readFileSync(path.join(__dirname,'test-support/account-platform.sql'),'utf8'));
+    await client.query(fs.readFileSync(path.join(__dirname,'test-support/session-fixture.sql'),'utf8'));
+    await client.query(`create role authenticator noinherit login password '${apiPassword}'; grant authenticated,anon,service_role to authenticator`);
+    await installSchema();
     const owner = '00000000-0000-0000-0000-000000000001';
     const property = '00000000-0000-0000-0000-000000000002';
     await client.query("insert into auth.users(id,email) values($1,'owner@example.invalid')",[owner]);
@@ -74,6 +85,8 @@ async function main() {
     await client.query(`create function public.qa_previous_hook_probe() returns text language sql stable as $$select current_setting('mushavo.lab_previous_hook',true)$$;
       create function public.qa_composed_hook() returns void language plpgsql security definer set search_path='' as $$begin
         perform set_config('mushavo.lab_previous_hook','retained',true); perform public.mushavo_guard_data_request(); end;$$;
+      grant execute on function public.qa_composed_hook() to anon, authenticated, service_role;
+      grant execute on function public.qa_previous_hook_probe() to authenticated;
       alter role authenticator set pgrst.db_pre_request='public.qa_composed_hook'`);
     const uri = `postgresql://authenticator:${apiPassword}@${host}:${port}/postgres`;
     api = spawn(gateway, [], { stdio, env: { ...process.env, PGRST_DB_URI: uri, PGRST_SERVER_HOST: host,
@@ -95,15 +108,24 @@ async function main() {
     assert.equal((await request('/rpc/get_current_profile',200,{})).id,owner);
     assert.equal(await request('/rpc/qa_previous_hook_probe',200,{}),'retained');
     assert.equal(await request('/rpc/my_account_access_state',200,{}),'active');
+    assert.equal(await request('/rpc/has_recent_sign_in',200,{}),false);
+    assert.deepEqual((await request('/rpc/my_active_sessions',200,{})).map(s => s.is_current),[true]);
+    assert.equal((await request('/profiles',403,{full_name:'Reauthentication required'})).code,'PT403');
     await client.query('update public.landlord_subscriptions set access_suspended_at=now() where landlord_id=$1',[owner]);
     assert.equal((await request('/properties?select=id',403)).code,'42501');
     assert.equal((await request('/rpc/get_current_profile',403,{})).code,'42501');
     assert.equal(await request('/rpc/my_account_access_state',200,{}),'suspended');
-    await request('/rpc/submit_account_request',204,{p_kind:'privacy',p_email:'owner@example.invalid',p_name:'',p_country:'Zimbabwe',p_message:''});
+    const support = {p_kind:'privacy',p_email:'owner@example.invalid',p_name:'',p_country:'Zimbabwe',p_message:''};
+    await request('/rpc/submit_account_request',204,support);
     await client.query('update public.landlord_subscriptions set access_suspended_at=null where landlord_id=$1',[owner]);
     assert.deepEqual(await request('/properties?select=id',200),[{id:property}]);
     assert.equal(await request('/rpc/qa_previous_hook_probe',200,{}),'retained');
-    console.log('PASS native HTTP: same-session Data API denial and recovery, private RPC, status, rights intake and composed hook.');
+    await client.query('delete from auth.sessions where id=$1',[owner]);
+    assert.equal(await request('/rpc/my_account_access_state',200,{}),'session_expired');
+    assert.equal((await request('/properties?select=id',401)).code,'PT401');
+    assert.equal((await request('/rpc/get_current_profile',401,{})).code,'PT401');
+    assert.equal((await request('/rpc/submit_account_request',401,support)).code,'PT401');
+    console.log('PASS native HTTP: session revocation, account pause and recovery, private RPC, status, rights intake and composed hook.');
   } finally {
     await stop(api,'SIGTERM');
     if (client) await client.end();

@@ -6,6 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'client.html'), 'utf8');
+const passwordSecurity = fs.readFileSync(path.join(__dirname, '..', 'password-security.js'), 'utf8');
 const source = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
   .map(match => match[1]).find(script => script.includes('function mushavoApp()'));
 
@@ -28,11 +29,12 @@ function fixture() {
       return query;
     },
   };
-  const app = vm.runInNewContext(source + '\nmushavoApp()', {
-    window: { supabase: { createClient: () => db } }, sessionStorage: { setItem() {} },
+  const app = vm.runInNewContext(passwordSecurity + '\n' + source + '\nmushavoApp()', {
+    TextEncoder, window: { supabase: { createClient: () => db } }, sessionStorage: { setItem() {} },
   });
   // Stub display, navigation and network refreshes unrelated to the limit.
   Object.assign(app, {
+    confirmRecentSignIn: async () => true,
     inferIpmPlanStatus: () => 'custom:active', adminStaffCountryId: () => 'market',
     loadSuperAdminData() {}, closeAdminModal() {}, blockUnassignedAdminStaffCountry: () => false,
     generateSecureToken: () => 'test-token', buildInviteLink: () => '', goToLogin() {},
@@ -65,7 +67,7 @@ for (const [input, expected] of [[0, 0], [1, 1], [8, 8], [null, 2], [undefined, 
     assert.equal(invite.metadata.staff_max_landlords, expected);
     app.invite.tokenRow = { ...invite, id: 'invite', metadata: { ...invite.metadata, staff_max_landlords: input } };
     app.invite.token = 'test-token';
-    Object.assign(app.invite.form, { fullName: 'Fixture IPM', password: 'fixture-only', confirmPassword: 'fixture-only' });
+    Object.assign(app.invite.form, { fullName: 'Fixture IPM', password: 'fixture-password', confirmPassword: 'fixture-password' });
     await app.acceptInvite();
     const acceptance = writes.pop();
     assert.equal(acceptance.rpc, 'accept_profile_invitation');

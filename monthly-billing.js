@@ -178,6 +178,16 @@
     busy(state, true);
     notice(state, 'Saving…');
     try {
+      // Viewing records, declining and checking scheduled access remain available.
+      if (rpc !== 'billing_decline_quote' && rpc !== 'billing_activate_due_entitlements') {
+        const verified = await state.confirmRecentSignIn?.();
+        if (current !== state || !state.dialog.open) return;
+        if (!verified) {
+          busy(state, false);
+          notice(state, 'Nothing was saved. Confirm your password to continue.', true);
+          return;
+        }
+      }
       const payload = useKey ? { ...args, p_request_id: uuidFor(state, rpc, args) } : args;
       const result = await state.client.rpc(rpc, payload);
       if (result.error) throw result.error;

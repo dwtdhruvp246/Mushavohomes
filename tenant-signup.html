@@ -17,6 +17,7 @@
   <link rel="stylesheet" href="assets/fonts/inter.css">
   <link rel="stylesheet" href="assets/site.css">
   <script src="assets/supabase.js"></script>
+  <script src="password-security.js"></script>
   <script src="assets/alpine.js" defer></script>
   <style>
     [x-cloak] { display: none !important; }
@@ -112,14 +113,15 @@
 
         <label class="block" x-show="!awaitingId">
           <span class="mb-2 block text-sm font-semibold text-slate-700">Password</span>
-          <input class="w-full rounded-xl border border-slate-200 bg-slate-50/90 px-4 py-3 text-base text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15" type="password" minlength="8" autocomplete="new-password" x-model="form.password" :disabled="awaitingId" :required="!awaitingId">
+          <input class="w-full rounded-xl border border-slate-200 bg-slate-50/90 px-4 py-3 text-base text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15" type="password" minlength="15" aria-describedby="password-hint" autocomplete="new-password" x-model="form.password" :disabled="awaitingId" :required="!awaitingId">
         </label>
 
         <label class="block" x-show="!awaitingId">
           <span class="mb-2 block text-sm font-semibold text-slate-700">Confirm password</span>
-          <input class="w-full rounded-xl border border-slate-200 bg-slate-50/90 px-4 py-3 text-base text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15" type="password" minlength="8" autocomplete="new-password" x-model="form.confirmPassword" :disabled="awaitingId" :required="!awaitingId">
+          <input class="w-full rounded-xl border border-slate-200 bg-slate-50/90 px-4 py-3 text-base text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15" type="password" minlength="15" aria-describedby="password-hint" autocomplete="new-password" x-model="form.confirmPassword" :disabled="awaitingId" :required="!awaitingId">
         </label>
 
+        <p id="password-hint" class="text-sm text-slate-700 sm:col-span-2" x-show="!awaitingId">Use at least 15 characters. A unique passphrase with spaces is welcome.</p>
         <p class="text-sm text-slate-700 sm:col-span-2">Before creating an account, read the <a class="font-semibold underline" href="terms.html">Terms and Conditions</a> and <a class="font-semibold underline" href="privacy.html">Privacy Policy</a>.</p>
         <button class="mt-2 flex w-full items-center justify-center rounded-xl bg-emerald-700 px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-500/20 transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-60 sm:col-span-2" type="submit" :disabled="authLoading || countrySelectionUnavailable()">
           <span x-show="!authLoading" x-text="awaitingId ? 'Finish tenant setup' : 'Create tenant account'"></span>
@@ -200,16 +202,9 @@
             return;
           }
 
-          if (this.form.password !== this.form.confirmPassword) {
-            this.authError = 'Passwords do not match.';
-            return;
-          }
-
-          if (this.form.password.length < 8) {
-            this.authError = 'Password must be at least 8 characters.';
-            return;
-          }
-
+          this.authError = window.MushavoPasswordSecurity.validateNewPassword(this.form);
+          if (this.authError) return;
+          const { password } = this.form;
           this.authLoading = true;
           if (!await this.canStartSignup() || !await this.confirmSignupMarket()) {
             this.authLoading = false;
@@ -217,7 +212,7 @@
           }
           const { data, error } = await supabaseClient.auth.signUp({
             email: this.form.email,
-            password: this.form.password,
+            password,
             options: {
               data: {
                 mushavo_signup: 'tenant_direct',
@@ -229,9 +224,7 @@
           });
 
           if (error) {
-            this.authError = /already registered|already exists|user exists/i.test(error.message || '')
-              ? 'Your account already exists. Please contact Mushavo Homes support.'
-              : error.message;
+            this.authError = window.MushavoPasswordSecurity.errorMessage(error, 'Could not create an account. Check your details or try signing in.');
             this.authLoading = false;
             return;
           }

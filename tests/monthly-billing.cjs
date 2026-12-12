@@ -15,7 +15,7 @@ const admin = randomUUID(), payer = randomUUID(), resident = randomUUID();
 const payerEmail = 'payer@example.invalid';
 
 async function rpc(db, actor, name, args = {}) {
-  assert.match(name,/^(billing_[a-z_]+|my_account_access_state|submit_cancellation_request|admin_platform_cash_report)$/);
+  assert.match(name,/^(billing_[a-z_]+|my_account_access_state|has_recent_sign_in|submit_cancellation_request|admin_platform_cash_report)$/);
   const entries = Object.entries(args);
   const parameters = entries.map(([key], index) => {
     assert.match(key,/^p_[a-z_]+$/);
@@ -45,7 +45,10 @@ async function billingDialog(browser,db,actor,plan,errors) {
   });
   const assetRoot = process.env.MUSHAVO_TEST_SITE || path.join(root,'dist');
   await page.addScriptTag({path:path.join(assetRoot,'monthly-billing.js')});
-  await page.evaluate(options => window.MushavoMonthlyBilling.open({...options,client:{rpc:window.billingRpc}}),
+  await page.evaluate(options => window.MushavoMonthlyBilling.open({
+    ...options, client:{rpc:window.billingRpc},
+    confirmRecentSignIn:async () => (await window.billingRpc('has_recent_sign_in',{})).data === true
+  }),
     {accountId:payer,actorId:actor,admin:actor===admin,mayQuote:actor===admin,accountName:'Fixture Payer',plans:[plan]});
   return page.getByRole('dialog',{name:'Monthly billing'});
 }

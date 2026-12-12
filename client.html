@@ -18,8 +18,11 @@
   <link rel="stylesheet" href="assets/site.css">
   <script src="i18n.js" defer></script>
   <script src="assets/supabase.js"></script>
+  <script src="password-security.js"></script>
   <script src="listing-photos.js"></script>
+  <script src="login-security.js"></script>
   <script src="monthly-billing.js"></script>
+  <script src="session-security.js"></script>
   <script src="assets/alpine.js" defer></script>
   <script src="assets/jspdf.js"></script>
   <script src="assets/qrcode.js"></script>
@@ -352,7 +355,10 @@
             <p class="text-sm text-slate-700">Your ID helps check for duplicate tenant profiles. Read the <a class="font-semibold underline" href="privacy.html">Privacy Policy</a>. Self-service signup is available in enabled markets. <a class="font-semibold underline" href="contact.html?request=availability#contactForm">Ask about country availability</a>.</p>
             <button type="submit" :disabled="authLoading" class="w-full rounded-lg bg-emerald-700 px-4 py-3 font-bold text-white">Finish setup</button>
           </form>
-          <button type="button" class="font-semibold text-emerald-800" @click="logout">Sign out</button>
+          <div class="flex flex-wrap justify-between gap-3">
+            <button type="button" class="font-semibold text-emerald-800" @click="showDevices">Manage sessions</button>
+            <button type="button" class="font-semibold text-emerald-800" @click="logout">Sign out</button>
+          </div>
         </section>
       </main>
     </template>
@@ -377,7 +383,11 @@
             </template>
           </div>
 
-          <button x-show="user?.id && !profile" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50" type="button" @click="openMonthlyBilling()">View my monthly billing</button>
+          <div x-show="user?.id && !profile" class="mb-4 flex flex-wrap items-center gap-3 text-sm">
+            <button class="rounded-lg border border-emerald-200 bg-white px-3 py-2 font-semibold text-emerald-800 hover:bg-emerald-50" type="button" @click="openMonthlyBilling()">View my monthly billing</button>
+            <button type="button" class="font-semibold text-emerald-800" @click="showDevices">Manage sessions</button>
+            <button type="button" class="font-semibold text-emerald-800" @click="logout">Sign out</button>
+          </div>
           <form x-show="authMode === 'login'" class="space-y-5" @submit.prevent="signIn">
             <label class="block">
               <span class="mb-2 block text-sm font-medium text-slate-700">Email</span>
@@ -433,13 +443,14 @@
             <div class="grid gap-3 sm:grid-cols-2">
               <label class="block">
                 <span class="mb-2 block text-sm font-medium text-slate-700">Password</span>
-                <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="password" minlength="8" autocomplete="new-password" x-model="staffSignupForm.password" required>
+                <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="password" minlength="15" aria-describedby="staff-password-hint" autocomplete="new-password" x-model="staffSignupForm.password" required>
               </label>
               <label class="block">
                 <span class="mb-2 block text-sm font-medium text-slate-700">Confirm</span>
-                <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="password" minlength="8" autocomplete="new-password" x-model="staffSignupForm.confirmPassword" required>
+                <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="password" minlength="15" aria-describedby="staff-password-hint" autocomplete="new-password" x-model="staffSignupForm.confirmPassword" required>
               </label>
             </div>
+            <p id="staff-password-hint" class="text-sm text-slate-700">Use at least 15 characters. A unique passphrase with spaces is welcome.</p>
             <p class="text-sm text-slate-700 sm:col-span-2">Before creating an account, read the <a class="font-semibold underline" href="terms.html">Terms and Conditions</a> and <a class="font-semibold underline" href="privacy.html">Privacy Policy</a>.</p>
               <button class="flex w-full items-center justify-center rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-60" type="submit" :disabled="authLoading">
               <span x-show="!authLoading">Create staff account</span>
@@ -462,6 +473,7 @@
           <button class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50" type="button" @click="openMonthlyBilling()">Monthly billing</button>
           <h1 class="text-xl font-bold text-slate-900" x-text="suspendedTitle"></h1>
           <p class="mt-3 whitespace-pre-line text-sm leading-6 text-slate-600" x-text="suspendedMessage"></p>
+          <button class="mt-3 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50" type="button" @click="showDevices">Manage sessions</button>
           <div class="mt-7 flex flex-col gap-3 sm:flex-row sm:justify-center">
             <a
               class="rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-emerald-600"
@@ -485,7 +497,7 @@
           <div class="mb-8">
             <img class="brand-logo mx-auto mb-5 h-48 w-auto" src="mushavo-logo.png" alt="Mushavo Homes logo">
             <h1 class="text-2xl font-bold tracking-normal text-slate-900">Welcome to Mushavo Homes</h1>
-            <p class="mt-2 text-sm leading-6 text-slate-500">Set your password to activate your invited account.</p>
+            <p class="mt-2 text-sm leading-6 text-slate-500">Create an account or sign in with the invited email address.</p>
           </div>
 
           <template x-if="invite.loading">
@@ -545,27 +557,48 @@
                 </div>
               </template>
 
-              <label class="block">
-                <span class="mb-2 block text-sm font-medium text-slate-700">Password</span>
-                <input
-                  class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
-                  type="password"
-                  autocomplete="new-password"
-                  x-model="invite.form.password"
-                  minlength="8"
-                  required>
+              <label class="flex items-center gap-2 text-sm font-medium text-slate-700">
+                <input type="checkbox" x-model="invite.existingAccount" :disabled="invite.submitting"
+                  @change="invite.form.password = ''; invite.form.confirmPassword = ''; invite.submitError = ''">
+                I already have a Mushavo Homes account
               </label>
+              <template x-if="invite.existingAccount">
+                <label class="block">
+                  <span class="mb-2 block text-sm font-medium text-slate-700">Current password</span>
+                  <input
+                    class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+                    type="password"
+                    autocomplete="current-password"
+                    x-model="invite.form.password"
+                    required>
+                </label>
+              </template>
+              <template x-if="!invite.existingAccount">
+                <div class="space-y-4">
+                  <label class="block">
+                    <span class="mb-2 block text-sm font-medium text-slate-700">Password</span>
+                    <input
+                      class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+                      type="password"
+                      autocomplete="new-password"
+                      x-model="invite.form.password"
+                      minlength="15" aria-describedby="invite-password-hint"
+                      required>
+                  </label>
 
-              <label class="block">
-                <span class="mb-2 block text-sm font-medium text-slate-700">Confirm password</span>
-                <input
-                  class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
-                  type="password"
-                  autocomplete="new-password"
-                  x-model="invite.form.confirmPassword"
-                  minlength="8"
-                  required>
-              </label>
+                  <label class="block">
+                    <span class="mb-2 block text-sm font-medium text-slate-700">Confirm password</span>
+                    <input
+                      class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+                      type="password"
+                      autocomplete="new-password"
+                      x-model="invite.form.confirmPassword"
+                      minlength="15" aria-describedby="invite-password-hint"
+                      required>
+                  </label>
+                  <p id="invite-password-hint" class="text-sm text-slate-700">Use at least 15 characters. A unique passphrase with spaces is welcome.</p>
+                </div>
+              </template>
 
               <template x-if="invite.submitError">
                 <div class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" x-text="invite.submitError"></div>
@@ -576,8 +609,8 @@
                 class="flex w-full items-center justify-center rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-60"
                 type="submit"
                 :disabled="invite.submitting">
-                <span x-show="!invite.submitting">Create account</span>
-                <span x-show="invite.submitting">Creating account...</span>
+                <span x-show="!invite.submitting" x-text="invite.existingAccount ? 'Sign in and accept invitation' : 'Create account'"></span>
+                <span x-show="invite.submitting">Accepting invitation...</span>
               </button>
             </form>
           </template>
@@ -637,6 +670,7 @@
               <div class="border-t border-slate-200 p-4 text-xs text-slate-500">
                 <p x-text="copyrightText()"></p>
                 <a class="mt-2 inline-flex font-semibold text-emerald-700 hover:underline" :href="supportMailto()">Contact Support</a>
+                <button class="mt-3 w-full rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50" type="button" @click="showDevices">Manage sessions</button>
                 <button class="mt-4 w-full rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 transition hover:bg-slate-50" type="button" @click="logout">Logout</button>
               </div>
             </aside>
@@ -6048,18 +6082,30 @@
                   </section>
 
                   <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
+                    <h2 class="text-lg font-bold text-slate-900">Signed-in devices</h2>
+                    <p class="mt-2 text-sm text-slate-600">Review where you are signed in and sign out other devices.</p>
+                    <button class="mt-3 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50" type="button" @click="showDevices">Manage sessions</button>
+                  </section>
+                  <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
                     <h2 class="text-lg font-bold text-slate-900">Change Password</h2>
-                    <form class="mt-5 grid gap-4 md:grid-cols-[1fr_1fr_auto]" @submit.prevent="changePassword">
+                    <form class="mt-5 grid gap-4 md:grid-cols-3" @submit.prevent="changePassword">
+                      <label class="block">
+                        <span class="mb-2 block text-sm font-medium text-slate-700">Current password</span>
+                        <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="password" autocomplete="current-password" x-model="settings.passwordForm.currentPassword" required>
+                      </label>
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">New password</span>
-                        <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="password" autocomplete="new-password" minlength="8" x-model="settings.passwordForm.password" required>
+                        <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="password" autocomplete="new-password" minlength="15" aria-describedby="settings-password-hint-1" x-model="settings.passwordForm.password" required>
                       </label>
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Confirm password</span>
-                        <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="password" autocomplete="new-password" minlength="8" x-model="settings.passwordForm.confirmPassword" required>
+                        <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="password" autocomplete="new-password" minlength="15" aria-describedby="settings-password-hint-1" x-model="settings.passwordForm.confirmPassword" required>
                       </label>
+                      <p id="settings-password-hint-1" class="text-sm text-slate-700 md:col-span-2">Use at least 15 characters. A unique passphrase with spaces is welcome.</p>
                       <button class="self-end rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="settings.savingPassword">Update Password</button>
                     </form>
+                    <p class="mt-3 text-sm font-medium text-red-700" role="alert" x-show="settings.passwordFeedback.error" x-text="settings.passwordFeedback.error"></p>
+                    <p class="mt-3 text-sm font-medium text-emerald-700" role="status" x-show="settings.passwordFeedback.message" x-text="settings.passwordFeedback.message"></p>
                   </section>
                 </div>
               </template>
@@ -6598,12 +6644,21 @@
                 </form>
               </section>
               <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
+                <h2 class="text-sm font-semibold text-slate-900">Signed-in devices</h2>
+                <p class="mt-2 text-sm text-slate-600">Review where you are signed in and sign out other devices.</p>
+                <button class="mt-3 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50" type="button" @click="showDevices">Manage sessions</button>
+              </section>
+              <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
                 <h2 class="text-sm font-semibold text-slate-900">Change Password</h2>
                 <form class="mt-4 space-y-4" @submit.prevent="changePassword">
-                  <label class="block"><span class="mb-2 block text-sm font-medium text-slate-700">New password</span><input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="password" autocomplete="new-password" minlength="8" x-model="settings.passwordForm.password" required></label>
-                  <label class="block"><span class="mb-2 block text-sm font-medium text-slate-700">Confirm password</span><input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="password" autocomplete="new-password" minlength="8" x-model="settings.passwordForm.confirmPassword" required></label>
+                  <label class="block"><span class="mb-2 block text-sm font-medium text-slate-700">Current password</span><input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="password" autocomplete="current-password" x-model="settings.passwordForm.currentPassword" required></label>
+                  <label class="block"><span class="mb-2 block text-sm font-medium text-slate-700">New password</span><input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="password" autocomplete="new-password" minlength="15" aria-describedby="settings-password-hint-2" x-model="settings.passwordForm.password" required></label>
+                  <label class="block"><span class="mb-2 block text-sm font-medium text-slate-700">Confirm password</span><input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="password" autocomplete="new-password" minlength="15" aria-describedby="settings-password-hint-2" x-model="settings.passwordForm.confirmPassword" required></label>
+                  <p id="settings-password-hint-2" class="text-sm text-slate-700">Use at least 15 characters. A unique passphrase with spaces is welcome.</p>
                   <button class="w-full rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="settings.savingPassword">Update Password</button>
                 </form>
+                <p class="mt-3 text-sm font-medium text-red-700" role="alert" x-show="settings.passwordFeedback.error" x-text="settings.passwordFeedback.error"></p>
+                <p class="mt-3 text-sm font-medium text-emerald-700" role="status" x-show="settings.passwordFeedback.message" x-text="settings.passwordFeedback.message"></p>
               </section>
             </div>
           </template>
@@ -6770,7 +6825,6 @@
         authMode: 'login',
         unreadRefreshTimer: null,
         realtimeChannel: null,
-        accountAccessTimer: null,
         realtimeRefreshTimer: null,
         realtimeProfileTimer: null,
         realtimeUnreadTimer: null,
@@ -6868,6 +6922,7 @@
           landlordCode: ''
         },
         invite: {
+          existingAccount: false,
           token: '',
           tokenRow: null,
           loading: false,
@@ -7434,7 +7489,9 @@
             phone: '',
             email: ''
           },
+          passwordFeedback: { error: '', message: '' },
           passwordForm: {
+            currentPassword: '',
             password: '',
             confirmPassword: ''
           }
@@ -7579,6 +7636,7 @@
 
         async init() {
           try {
+            this.authError = window.MushavoSessionSecurity.init(this, supabaseClient, SUPABASE_URL, SUPABASE_ANON_KEY);
             this.registerPageFeedbackReset();
             this.enableTableSorting();
             this.successMessage = sessionStorage.getItem('mushavo_success') || '';
@@ -7621,35 +7679,6 @@
             }
 
             await this.loadAuthenticatedUser(data.session.user);
-
-            supabaseClient.auth.onAuthStateChange(async (event, session) => {
-              try {
-                if (event === 'SIGNED_OUT') {
-                  this.resetSessionState();
-                  return;
-                }
-
-                if (!session?.user) return;
-
-                const sameLoadedUser = this.user?.id === session.user.id
-                  && this.profile?.id === session.user.id
-                  && !['login', 'invite'].includes(this.currentShell);
-
-                if (sameLoadedUser) {
-                  this.user = session.user;
-                  this.authError = '';
-                  return;
-                }
-
-                if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') {
-                  await this.loadAuthenticatedUser(session.user);
-                }
-              } catch (error) {
-                this.authError = error.message || 'Authentication state could not be restored.';
-                this.currentShell = 'login';
-                this.booting = false;
-              }
-            });
           } catch (error) {
             this.authError = error.message || 'Mushavo Homes could not finish loading. Please refresh once or sign in again.';
             this.currentShell = 'login';
@@ -7738,12 +7767,14 @@
           this.invite.form.email = tokenRow.email || '';
           this.invite.form.phone = '';
           this.invite.form.idNumber = '';
+          this.invite.existingAccount = false;
           this.invite.form.password = '';
           this.invite.form.confirmPassword = '';
           this.invite.loading = false;
         },
 
         async acceptInvite() {
+          if (this.invite.submitting) return;
           this.invite.submitError = '';
           const invite = this.invite.tokenRow;
           const form = this.invite.form;
@@ -7751,10 +7782,12 @@
             this.invite.submitError = 'Reopen the invitation link to continue.';
             return;
           }
-          if (form.password !== form.confirmPassword || form.password.length < 8) {
-            this.invite.submitError = 'Enter matching passwords of at least 8 characters.';
-            return;
-          }
+          const existing = this.invite.existingAccount;
+          const security = window.MushavoPasswordSecurity;
+          this.invite.submitError = existing
+            ? (form.password ? '' : 'Enter your current password.')
+            : security.validateNewPassword(form);
+          if (this.invite.submitError) return;
           if (!form.fullName || (invite.role === 'tenant' && (!form.phone || !form.idNumber))) {
             this.invite.submitError = invite.role === 'tenant'
               ? 'Enter your name, phone number and national ID to accept the tenant invitation.'
@@ -7764,20 +7797,19 @@
           this.invite.submitting = true;
           try {
             const credentials = { email: invite.email, password: form.password };
-            let { data, error } = await supabaseClient.auth.signInWithPassword(credentials);
-            if (error?.code === 'email_not_confirmed') {
-              this.invite.submitError = 'Confirm your email, then reopen this invitation and enter your password.';
+            const { data, error } = existing
+              ? await window.MushavoLogin.signIn(supabaseClient.auth, credentials)
+              : await supabaseClient.auth.signUp(credentials);
+            if (error) {
+              this.invite.submitError = security.errorMessage(error, existing
+                ? 'Could not sign in. Check your password and confirm your email, then try again.'
+                : 'Could not create an account. Check your details or select the existing account option.');
               return;
             }
-            if (error && error.code !== 'invalid_credentials') {
-              throw new Error('Sign-in is unavailable. Please try again.');
-            }
             if (!data?.session) {
-              ({ data, error } = await supabaseClient.auth.signUp(credentials));
-              if (error) throw new Error('Check your password or use password recovery, then reopen this invitation.');
-            }
-            if (!data?.session) {
-              this.invite.submitError = 'Check your email, then reopen this invitation and enter your password to finish.';
+              this.invite.submitError = existing
+                ? 'Could not sign in. Please try again.'
+                : 'Check your email, then reopen this invitation and select “I already have a Mushavo Homes account” to finish.';
               return;
             }
             const { error: acceptanceError } = await supabaseClient.rpc('accept_profile_invitation', {
@@ -7787,14 +7819,17 @@
               p_id_number: invite.role === 'tenant' ? form.idNumber : null
             });
             if (acceptanceError) {
-              throw new Error('The invitation could not be accepted. Check that this is your current invitation and try again.');
+              this.invite.submitError = 'The invitation could not be accepted. Check that this is your current invitation and try again.';
+              return;
             }
-            await supabaseClient.auth.signOut();
+            await supabaseClient.auth.signOut({ scope: 'local' });
             sessionStorage.setItem('mushavo_success', 'Invitation accepted. Please sign in.');
             this.goToLogin(invite.email);
           } catch (error) {
-            this.invite.submitError = error.message || 'The invitation could not be accepted. Please try again.';
+            this.invite.submitError = security.errorMessage(error, 'The invitation could not be accepted. Please try again.');
           } finally {
+            form.password = '';
+            form.confirmPassword = '';
             this.invite.submitting = false;
           }
         },
@@ -9469,7 +9504,6 @@
         async createAdminTeamStaffInvite() {
           this.admin.formError = '';
           this.admin.generatedInviteLink = '';
-          this.admin.saving = true;
 
           const countryIds = this.normalizeCountryIds(this.admin.adminTeamForm.countryIds);
           const countryId = countryIds[0] || '';
@@ -9479,6 +9513,8 @@
             return;
           }
 
+          if (!await this.confirmRecentSignIn()) return;
+          this.admin.saving = true;
           const token = this.generateSecureToken();
           const metadata = {
             full_name: this.admin.adminTeamForm.fullName,
@@ -9517,7 +9553,6 @@
           const row = this.admin.selectedRow;
           if (!row) return;
           this.admin.formError = '';
-          this.admin.saving = true;
 
           const countryIds = this.normalizeCountryIds(this.admin.adminTeamForm.countryIds);
           const countryId = countryIds[0] || null;
@@ -9526,6 +9561,8 @@
             this.admin.saving = false;
             return;
           }
+          if (!await this.confirmRecentSignIn() || row !== this.admin.selectedRow) return;
+          this.admin.saving = true;
           const payload = {
             full_name: this.admin.adminTeamForm.fullName,
             email: this.admin.adminTeamForm.email,
@@ -9610,6 +9647,7 @@
             confirmText: 'Suspend'
           });
           if (!confirmed) return;
+          if (!await this.confirmRecentSignIn()) return;
 
           const { error } = await supabaseClient
             .from('profiles')
@@ -9635,6 +9673,7 @@
             tone: 'success'
           });
           if (!confirmed) return;
+          if (!await this.confirmRecentSignIn()) return;
 
           const { error } = await supabaseClient
             .from('profiles')
@@ -9659,6 +9698,7 @@
             confirmText: 'Archive'
           });
           if (!confirmed) return;
+          if (!await this.confirmRecentSignIn()) return;
 
           const { error } = await supabaseClient
             .from('profiles')
@@ -9677,6 +9717,7 @@
 
         async unarchiveAdminTeamStaff(staffRow) {
           if (!staffRow?.id) return;
+          if (!await this.confirmRecentSignIn()) return;
           const { error } = await supabaseClient
             .from('profiles')
             .update({ archived_at: null, archived_by: null })
@@ -9700,6 +9741,7 @@
             confirmText: 'Delete'
           });
           if (!confirmed) return;
+          if (!await this.confirmRecentSignIn()) return;
 
           const { error } = await supabaseClient
             .from('invite_tokens')
@@ -9742,10 +9784,11 @@
           const row = this.admin.selectedRow;
           if (!row) return;
           this.admin.formError = '';
-          this.admin.saving = true;
 
           const countryId = this.admin.freelancerForm.countryId || null;
           if (this.blockUnassignedAdminStaffCountry(countryId, 'IPM')) return;
+          if (!await this.confirmRecentSignIn() || row !== this.admin.selectedRow) return;
+          this.admin.saving = true;
           const payload = {
             full_name: this.admin.freelancerForm.fullName,
             email: this.admin.freelancerForm.email,
@@ -9853,7 +9896,6 @@
         async recordPlatformPayment() {
           this.admin.error = '';
           this.admin.message = '';
-          this.admin.saving = true;
 
           const payerType = this.admin.financeForm.payerType || 'landlord';
           const accountId = this.admin.financeForm.accountId || this.admin.financeForm.landlordId || this.admin.financeForm.staffId || this.admin.financeForm.managementCompanyId || '';
@@ -9902,16 +9944,16 @@
             notes: this.admin.financeForm.notes || null,
             ...(!form.id && { recorded_by: this.profile.id })
           };
-          const query = this.admin.financeForm.id
-            ? supabaseClient.from('platform_payments').update(payload).eq('id', this.admin.financeForm.id)
-            : supabaseClient.from('platform_payments').insert(payload);
-
-          if (this.admin.financeForm.id && this.profile?.role !== 'super_admin') {
+          const paymentId = form.id;
+          if (paymentId && this.profile?.role !== 'super_admin') {
             this.admin.error = 'Only the admin can edit existing payment records.';
-            this.admin.saving = false;
             return;
           }
-
+          if (!await this.confirmRecentSignIn() || form !== this.admin.financeForm || form.id !== paymentId) return;
+          this.admin.saving = true;
+          const query = paymentId
+            ? supabaseClient.from('platform_payments').update(payload).eq('id', paymentId)
+            : supabaseClient.from('platform_payments').insert(payload);
           const { error } = await query;
 
           if (error) {
@@ -9920,7 +9962,7 @@
             return;
           }
 
-          this.admin.message = this.admin.financeForm.id ? 'Payment updated.' : 'Payment recorded.';
+          this.admin.message = paymentId ? 'Payment updated.' : 'Payment recorded.';
           this.admin.saving = false;
           this.resetAdminFinanceForm();
           await this.loadSuperAdminData();
@@ -9970,6 +10012,7 @@
             confirmText: 'Delete'
           });
           if (!confirmed) return;
+          if (!await this.confirmRecentSignIn()) return;
 
           this.admin.error = '';
           this.admin.message = '';
@@ -10480,7 +10523,6 @@
 
         async createLandlordInvite() {
           this.admin.formError = '';
-          this.admin.saving = true;
 
           const countryId = this.admin.addForm.countryId || this.admin.selectedCountryId;
           if (!countryId || countryId === 'all' || countryId === 'unassigned') {
@@ -10490,6 +10532,8 @@
           }
           if (this.blockUnassignedAdminStaffCountry(countryId, 'landlord')) return;
 
+          if (!await this.confirmRecentSignIn()) return;
+          this.admin.saving = true;
           const token = this.generateSecureToken();
           const metadata = {
             full_name: this.admin.addForm.fullName,
@@ -10550,7 +10594,6 @@
         async createCountry() {
           if (this.profile?.role !== 'super_admin') return;
           this.admin.formError = '';
-          this.admin.saving = true;
           const selectedCountry = this.countryById(this.admin.countryForm.countryId);
           if (!selectedCountry) {
             this.admin.formError = 'Select a country from the list.';
@@ -10558,6 +10601,8 @@
             return;
           }
 
+          if (!await this.confirmRecentSignIn()) return;
+          this.admin.saving = true;
           const payload = {
             currency_code: selectedCountry.currency_code || this.admin.countryForm.currencyCode.toUpperCase() || null,
             market_enabled_at: this.admin.countryForm.openForSignup ? selectedCountry.market_enabled_at || new Date().toISOString() : null,
@@ -10585,7 +10630,6 @@
 
         async savePricingPlan() {
           this.admin.formError = '';
-          this.admin.saving = true;
           this.syncPricingFormCountry();
 
           const form = this.admin.pricingForm;
@@ -10633,8 +10677,11 @@
             updated_by: this.profile.id
           };
 
-          const query = form.id
-            ? supabaseClient.from('pricing_plans').update(payload).eq('id', form.id)
+          const planId = form.id;
+          if (!await this.confirmRecentSignIn() || form !== this.admin.pricingForm || form.id !== planId) return;
+          this.admin.saving = true;
+          const query = planId
+            ? supabaseClient.from('pricing_plans').update(payload).eq('id', planId)
             : supabaseClient.from('pricing_plans').upsert(payload, { onConflict: 'country_code,account_type,plan_key' });
           const { error } = await query;
 
@@ -10652,7 +10699,6 @@
         async createFreelancerInvite() {
           this.admin.formError = '';
           this.admin.generatedInviteLink = '';
-          this.admin.saving = true;
 
           const countryId = this.admin.freelancerForm.countryId || this.admin.selectedCountryId;
           if (!countryId || countryId === 'all' || countryId === 'unassigned') {
@@ -10662,6 +10708,8 @@
           }
           if (this.blockUnassignedAdminStaffCountry(countryId, 'IPM')) return;
 
+          if (!await this.confirmRecentSignIn()) return;
+          this.admin.saving = true;
           const token = this.generateSecureToken();
           const metadata = {
             staff_type: 'freelancer',
@@ -10702,7 +10750,6 @@
 
         async createManagementInvite() {
           this.admin.formError = '';
-          this.admin.saving = true;
 
           const countryId = this.admin.managementAddForm.countryId || this.admin.selectedCountryId;
           if (!countryId || countryId === 'all' || countryId === 'unassigned') {
@@ -10712,6 +10759,8 @@
           }
           if (this.blockUnassignedAdminStaffCountry(countryId, 'PMC')) return;
 
+          if (!await this.confirmRecentSignIn()) return;
+          this.admin.saving = true;
           const token = this.generateSecureToken();
           const metadata = {
             company_name: this.admin.managementAddForm.companyName,
@@ -10755,10 +10804,11 @@
           const row = this.admin.selectedRow;
           if (!row) return;
           this.admin.formError = '';
-          this.admin.saving = true;
 
           const countryId = this.admin.managementAddForm.countryId || row.country_id || null;
           if (this.blockUnassignedAdminStaffCountry(countryId, 'PMC')) return;
+          if (!await this.confirmRecentSignIn() || row !== this.admin.selectedRow) return;
+          this.admin.saving = true;
           const metadata = {
             company_name: this.admin.managementAddForm.companyName,
             full_name: this.admin.managementAddForm.leaderName,
@@ -10853,6 +10903,8 @@
         async saveManagementLimit() {
           if (!this.admin.selectedRow?.id) return;
           this.admin.formError = '';
+          const row = this.admin.selectedRow;
+          if (!await this.confirmRecentSignIn() || row !== this.admin.selectedRow) return;
           this.admin.saving = true;
 
           const { error } = await supabaseClient
@@ -10886,6 +10938,7 @@
             confirmText: 'Suspend'
           });
           if (!confirmed) return;
+          if (!await this.confirmRecentSignIn()) return;
 
           this.admin.error = '';
           this.admin.message = '';
@@ -10914,6 +10967,7 @@
             confirmText: 'Unsuspend'
           });
           if (!confirmed) return;
+          if (!await this.confirmRecentSignIn()) return;
 
           const nextStatus = company.subscription_status === 'suspended' ? 'active' : (company.subscription_status || 'trial');
           this.admin.error = '';
@@ -10948,6 +11002,7 @@
             confirmText: 'Archive'
           });
           if (!confirmed) return;
+          if (!await this.confirmRecentSignIn()) return;
 
           this.admin.error = '';
           this.admin.message = '';
@@ -10978,6 +11033,7 @@
             tone: 'success'
           });
           if (!confirmed) return;
+          if (!await this.confirmRecentSignIn()) return;
 
           this.admin.error = '';
           this.admin.message = '';
@@ -11009,6 +11065,7 @@
             confirmText: 'Delete permanently'
           });
           if (!confirmed) return;
+          if (!await this.confirmRecentSignIn()) return;
 
           this.admin.error = '';
           this.admin.message = '';
@@ -11048,6 +11105,8 @@
         async saveAdminStaffLimit() {
           if (!this.admin.selectedRow?.id && !this.admin.selectedRow?.invite_id) return;
           this.admin.formError = '';
+          const row = this.admin.selectedRow;
+          if (!await this.confirmRecentSignIn() || row !== this.admin.selectedRow) return;
           this.admin.saving = true;
 
           if (this.admin.selectedRow?.accepted === false) {
@@ -11113,6 +11172,7 @@
             confirmText: 'Suspend'
           });
           if (!confirmed) return;
+          if (!await this.confirmRecentSignIn()) return;
 
           this.admin.error = '';
           this.admin.message = '';
@@ -11143,6 +11203,7 @@
             confirmText: 'Unsuspend'
           });
           if (!confirmed) return;
+          if (!await this.confirmRecentSignIn()) return;
 
           const nextStatus = staffRow.staff_subscription_status === 'suspended' ? 'active' : (staffRow.staff_subscription_status || 'active');
           this.admin.error = '';
@@ -11179,6 +11240,7 @@
             confirmText: 'Archive'
           });
           if (!confirmed) return;
+          if (!await this.confirmRecentSignIn()) return;
 
           this.admin.error = '';
           this.admin.message = '';
@@ -11216,6 +11278,7 @@
             tone: 'success'
           });
           if (!confirmed) return;
+          if (!await this.confirmRecentSignIn()) return;
 
           this.admin.error = '';
           this.admin.message = '';
@@ -11249,6 +11312,7 @@
             confirmText: staffRow.accepted === false ? 'Delete invite' : 'Delete permanently'
           });
           if (!confirmed) return;
+          if (!await this.confirmRecentSignIn()) return;
 
           this.admin.error = '';
           this.admin.message = '';
@@ -11307,6 +11371,7 @@
             confirmText: action
           });
           if (!confirmed) return;
+          if (!await this.confirmRecentSignIn()) return;
           this.admin.error = '';
           this.admin.message = '';
           this.admin.saving = true;
@@ -11343,6 +11408,7 @@
             confirmText: 'Delete permanently'
           });
           if (!confirmed) return;
+          if (!await this.confirmRecentSignIn()) return;
 
           this.admin.error = '';
           this.admin.message = '';
@@ -11365,10 +11431,12 @@
         async saveLandlordEdit() {
           if (!this.admin.selectedRow) return;
           this.admin.formError = '';
-          this.admin.saving = true;
           const selectedCountryId = this.resolveAdminCountryId(this.admin.editForm.countryId);
           if (this.blockUnassignedAdminStaffCountry(selectedCountryId, 'landlord')) return;
 
+          const row = this.admin.selectedRow;
+          if (!await this.confirmRecentSignIn() || row !== this.admin.selectedRow) return;
+          this.admin.saving = true;
           if (this.admin.selectedRow.accepted) {
             const { error } = await supabaseClient
               .from('profiles')
@@ -11460,6 +11528,8 @@
           }
 
           this.admin.formError = '';
+          const row = this.admin.selectedRow;
+          if (!await this.confirmRecentSignIn() || row !== this.admin.selectedRow) return;
           this.admin.saving = true;
           this.applySubscriptionPlanStatusSelection();
           const [selectedPlan = 'free', selectedStatus = 'active'] = String(this.admin.subscriptionForm.planStatus || 'free:active').split(':');
@@ -11532,6 +11602,7 @@
             confirmText: 'Suspend'
           });
           if (!confirmed) return;
+          if (!await this.confirmRecentSignIn()) return;
 
           this.admin.error = '';
           const { error } = await supabaseClient
@@ -11564,6 +11635,7 @@
             confirmText: 'Unsuspend'
           });
           if (!confirmed) return;
+          if (!await this.confirmRecentSignIn()) return;
 
           const nextStatus = row.subscription.status === 'suspended' ? 'active' : (row.subscription.status || 'active');
           this.admin.error = '';
@@ -11598,6 +11670,7 @@
             confirmText: 'Archive'
           });
           if (!confirmed) return;
+          if (!await this.confirmRecentSignIn()) return;
 
           this.admin.error = '';
           this.admin.message = '';
@@ -11628,6 +11701,7 @@
             tone: 'success'
           });
           if (!confirmed) return;
+          if (!await this.confirmRecentSignIn()) return;
 
           this.admin.error = '';
           this.admin.message = '';
@@ -11656,6 +11730,7 @@
             confirmText: 'Delete permanently'
           });
           if (!confirmed) return;
+          if (!await this.confirmRecentSignIn()) return;
 
           this.admin.error = '';
           this.admin.message = '';
@@ -16638,7 +16713,6 @@
           if (!target) return;
 
           this.staff.error = '';
-          this.staff.saving = true;
           const permissions = this.staffFormPayload();
           const scope = this.staffScopeFromPermissions(permissions);
 
@@ -16657,6 +16731,8 @@
             return;
           }
 
+          if (!await this.confirmRecentSignIn()) return;
+          this.staff.saving = true;
           if (target.managementMode === 'request') {
             const { error } = await supabaseClient.rpc('approve_management_landlord_request_with_permissions', {
               p_request_id: target.id,
@@ -16690,7 +16766,6 @@
           if (!this.staff.selectedMember) return;
 
           this.staff.error = '';
-          this.staff.saving = true;
           const permissions = this.staffFormPayload();
           const member = this.staff.selectedMember;
           const validationError = this.staffAssignmentValidationError(member, permissions);
@@ -16708,6 +16783,8 @@
               return;
             }
 
+            if (!await this.confirmRecentSignIn()) return;
+            this.staff.saving = true;
             const { error } = await supabaseClient
               .from('management_staff_permissions')
               .update(permissions)
@@ -16725,6 +16802,8 @@
             return;
           }
 
+          if ((member.accepted || member.request_id) && !await this.confirmRecentSignIn()) return;
+          this.staff.saving = true;
           if (member.accepted) {
             const permissionPayload = {
               landlord_id: this.currentLandlordId(),
@@ -16856,6 +16935,7 @@
             confirmText: 'Unassign'
           });
           if (!confirmed) return;
+          if (!await this.confirmRecentSignIn()) return;
 
           this.staff.error = '';
           this.staff.saving = true;
@@ -16886,6 +16966,7 @@
             confirmText: member.invite_id && !member.accepted ? 'Delete Invite' : (this.profile?.role === 'landlord' && member.staff_type !== 'freelancer' ? 'Delete Staff' : 'Remove')
           });
           if (!confirmed) return;
+          if (!(member.invite_id && !member.accepted) && !await this.confirmRecentSignIn()) return;
 
           this.staff.error = '';
           this.staff.saving = true;
@@ -17500,6 +17581,7 @@
             confirmText: 'Archive'
           });
           if (!confirmed) return;
+          if (!await this.confirmRecentSignIn()) return;
 
           this.tenantLease.error = '';
           const { error } = await supabaseClient.rpc('delete_tenant_account', {
@@ -18903,10 +18985,15 @@
             phone: this.profile?.phone || '',
             email: this.profile?.email || ''
           };
-          this.settings.passwordForm = {
-            password: '',
-            confirmPassword: ''
-          };
+          // A background reconnect must not erase an in-progress password change or its result.
+          if (!this.realtimeRefreshInProgress || !['settings', 'tenant-settings'].includes(this.currentPage)) {
+            this.settings.passwordFeedback = { error: '', message: '' };
+            this.settings.passwordForm = {
+              currentPassword: '',
+              password: '',
+              confirmPassword: ''
+            };
+          }
           if (this.profile?.role === 'tenant') {
             this.loadTenantSettingsLandlords();
           } else {
@@ -18958,6 +19045,9 @@
 
           this.settings.error = '';
           this.settings.message = '';
+          if (this.settings.savingProfile) return;
+          const owner = this.profile.id;
+          if (!await this.confirmRecentSignIn() || this.profile?.id !== owner) return;
           this.settings.savingProfile = true;
 
           const { data, error } = await supabaseClient
@@ -18982,37 +19072,40 @@
         },
 
         async changePassword() {
-          this.settings.error = '';
-          this.settings.message = '';
-
-          if (this.settings.passwordForm.password !== this.settings.passwordForm.confirmPassword) {
-            this.settings.error = 'Passwords do not match.';
+          const settings = this.settings;
+          if (settings.savingPassword) return;
+          const security = window.MushavoPasswordSecurity;
+          const form = settings.passwordForm;
+          const feedback = settings.passwordFeedback;
+          feedback.message = '';
+          feedback.error = !form.currentPassword ? 'Enter your current password.' : security.validateNewPassword(form);
+          if (feedback.error) return;
+          if (form.currentPassword === form.password) {
+            feedback.error = 'Choose a new password different from your current one.';
             return;
           }
 
-          if (this.settings.passwordForm.password.length < 8) {
-            this.settings.error = 'Password must be at least 8 characters.';
-            return;
+          settings.savingPassword = true;
+          const fallback = 'Could not change your password. Check your current password and try again.';
+          try {
+            // Enable Require current password in Supabase Auth before releasing this form.
+            const { data, error } = await supabaseClient.auth.updateUser({
+              current_password: form.currentPassword,
+              password: form.password
+            });
+            if (error || !data?.user) {
+              feedback.error = security.errorMessage(error, fallback);
+              return;
+            }
+            feedback.message = 'Password updated.';
+          } catch (error) {
+            feedback.error = security.errorMessage(error, fallback);
+          } finally {
+            form.currentPassword = '';
+            form.password = '';
+            form.confirmPassword = '';
+            settings.savingPassword = false;
           }
-
-          this.settings.savingPassword = true;
-
-          const { error } = await supabaseClient.auth.updateUser({
-            password: this.settings.passwordForm.password
-          });
-
-          if (error) {
-            this.settings.error = error.message;
-            this.settings.savingPassword = false;
-            return;
-          }
-
-          this.settings.passwordForm = {
-            password: '',
-            confirmPassword: ''
-          };
-          this.settings.message = 'Password updated.';
-          this.settings.savingPassword = false;
         },
 
         async loadNotifications() {
@@ -19423,10 +19516,6 @@
           this.stopRealtimeSync();
           if (!this.user?.id || ['login', 'invite', 'suspended'].includes(this.currentShell)) return;
 
-          const accountUser = this.user;
-          this.accountAccessTimer = window.setInterval(() => {
-            if (!document.hidden) this.checkServerAccountAccess(accountUser);
-          }, 30000);
           const channel = supabaseClient.channel(`mushavo-live-${this.user.id}`);
           this.realtimeTables().forEach(table => {
             channel.on(
@@ -19446,10 +19535,6 @@
         },
 
         stopRealtimeSync() {
-          if (this.accountAccessTimer) {
-            window.clearInterval(this.accountAccessTimer);
-            this.accountAccessTimer = null;
-          }
           if (this.realtimeRefreshTimer) {
             window.clearTimeout(this.realtimeRefreshTimer);
             this.realtimeRefreshTimer = null;
@@ -19574,14 +19659,16 @@
         },
 
         async signIn() {
+          if (this.authLoading) return;
           this.authError = '';
           this.successMessage = '';
           this.authLoading = true;
 
-          const { data, error } = await supabaseClient.auth.signInWithPassword({
+          const { data, error } = await window.MushavoLogin.signIn(supabaseClient.auth, {
             email: this.loginForm.email,
             password: this.loginForm.password
           });
+          this.loginForm.password = '';
 
           this.authLoading = false;
 
@@ -19604,10 +19691,9 @@
           this.authError = '';
           this.successMessage = '';
 
-          if (this.staffSignupForm.password !== this.staffSignupForm.confirmPassword) {
-            this.authError = 'Passwords do not match.';
-            return;
-          }
+          this.authError = window.MushavoPasswordSecurity.validateNewPassword(this.staffSignupForm);
+          if (this.authError) return;
+          const { password } = this.staffSignupForm;
 
           if (!/^\d{6}$/.test(this.staffSignupForm.landlordCode)) {
             this.authError = 'Enter the 6 digit landlord code.';
@@ -19615,7 +19701,7 @@
           }
 
           this.authLoading = true;
-          await supabaseClient.auth.signOut();
+          await supabaseClient.auth.signOut({ scope: 'local' });
 
           const { data: codeValid, error: codeError } = await supabaseClient.rpc('validate_landlord_code', {
             p_landlord_code: this.staffSignupForm.landlordCode
@@ -19629,11 +19715,13 @@
 
           const { data, error } = await supabaseClient.auth.signUp({
             email: this.staffSignupForm.email,
-            password: this.staffSignupForm.password
+            password
           });
+          this.staffSignupForm.password = '';
+          this.staffSignupForm.confirmPassword = '';
 
           if (error) {
-            this.authError = error.message;
+            this.authError = window.MushavoPasswordSecurity.errorMessage(error, 'Could not create an account. Check your details or try signing in.');
             this.authLoading = false;
             return;
           }
@@ -19657,7 +19745,7 @@
             return;
           }
 
-          await supabaseClient.auth.signOut();
+          await supabaseClient.auth.signOut({ scope: 'local' });
           this.authLoading = false;
           this.authMode = 'login';
           this.loginForm.email = this.staffSignupForm.email;
@@ -19697,8 +19785,11 @@
           const plans = account && country?.code === 'ZW'
             ? this.pricingPlanRows(payerType, countryId).filter(plan => plan.public_active && Number(plan.monthly_amount) > 0)
             : [];
+          const actor = this.user.id;
           window.MushavoMonthlyBilling.open({
             client: supabaseClient,
+            confirmRecentSignIn: async () => this.user?.id === actor
+              && await this.confirmRecentSignIn() && this.user?.id === actor,
             accountId: account ? ({ landlord: account.profile_id, management: account.leader_profile_id, staff: account.id })[kind] : this.user.id,
             actorId: this.user.id,
             admin: !!account,
@@ -19717,8 +19808,16 @@
             'Account check timed out.').catch(() => ({ error: true }));
           if (authUser.id !== this.user?.id) return false;
           const state = result.data;
+          if (state === 'session_expired' || window.MushavoSessionSecurity.expiredResponse(result)) {
+            await window.MushavoSessionSecurity.expired();
+            return false;
+          }
           if (!result.error && (state === 'active' || (state === 'onboarding' && atSignIn))) return true;
-          if (result.error && !atSignIn) return false;
+          if (!atSignIn && (result.error || ['login', 'tenant-setup', 'suspended'].includes(this.currentShell))) return false;
+          if (!atSignIn && ['app', 'tenant', 'super_admin'].includes(this.currentShell)) {
+            await window.MushavoSessionSecurity.restricted();
+            return false;
+          }
           if (this.currentShell === 'super_admin') window.MushavoMonthlyBilling?.close();
           this.stopUnreadRefresh();
           this.stopRealtimeSync();
@@ -19768,6 +19867,12 @@
           } finally {
             this.authLoading = false;
           }
+        },
+
+        async rejectSignIn() {
+          this.profile = null;
+          this.user = null;
+          await supabaseClient.auth.signOut({ scope: 'local' });
         },
 
         async loadAuthenticatedUser(authUser) {
@@ -19848,7 +19953,7 @@
           }
 
           if (profileError || !profile) {
-            await supabaseClient.auth.signOut();
+            await this.rejectSignIn();
             this.authError = /self-service signup is unavailable/i.test(landlordRegistrationError?.message || '')
               ? 'Self-service signup is unavailable in this country. Contact Mushavo Homes about country availability.'
               : profileError?.message
@@ -19860,7 +19965,7 @@
           }
 
           if (profile.archived_at) {
-            await supabaseClient.auth.signOut();
+            await this.rejectSignIn();
             this.authError = 'Your account has been archived. Please contact your landlord or Mushavo Homes administrator.';
             this.currentShell = 'login';
             this.booting = false;
@@ -19879,20 +19984,21 @@
 
           if (profile.role === 'super_admin' || profile.role === 'admin_staff') {
             if (profile.role === 'admin_staff' && this.isSuspendedProfile(profile)) {
-              await supabaseClient.auth.signOut();
+              await this.rejectSignIn();
               this.authError = this.suspendedAdminStaffMessage();
               this.currentShell = 'login';
               this.booting = false;
               return;
             }
             if (profile.role === 'admin_staff' && !this.normalizeCountryIds(profile.country_ids || (profile.country_id ? [profile.country_id] : [])).length) {
-              await supabaseClient.auth.signOut();
+              await this.rejectSignIn();
               this.authError = 'Your admin staff account does not have a country assigned yet. Please contact the Mushavo Homes administrator.';
               this.currentShell = 'login';
               this.booting = false;
               return;
             }
             this.currentShell = 'super_admin';
+            window.MushavoSessionSecurity.startAdminTimer();
             if (profile.role === 'admin_staff') this.admin.selectedCountryId = profile.country_ids?.[0] || profile.country_id;
             this.currentPage = this.resolveActivePage('admin-dashboard', previousShell, previousPage);
             this.pageTitle = this.titleForPage(this.currentPage);
@@ -19939,7 +20045,7 @@
               if (this.accessPaused) {
                 this.currentShell = 'suspended';
               } else {
-                await supabaseClient.auth.signOut();
+                await this.rejectSignIn();
                 this.authError = 'Your staff account is waiting for landlord approval. Please try again after the landlord approves your request.';
                 this.currentShell = 'login';
               }
@@ -19971,7 +20077,7 @@
               if (this.accessPaused) {
                 this.currentShell = 'suspended';
               } else {
-                await supabaseClient.auth.signOut();
+                await this.rejectSignIn();
                 this.authError = 'Your Property Management Company (PMC) account is not active. Please contact the Mushavo Homes administrator.';
                 this.currentShell = 'login';
               }
@@ -20001,7 +20107,7 @@
               if (this.accessPaused) {
                 this.currentShell = 'suspended';
               } else {
-                await supabaseClient.auth.signOut();
+                await this.rejectSignIn();
                 this.authError = 'Your PMC staff account could not be loaded. Please ask your PMC leader to resend the invite.';
                 this.currentShell = 'login';
               }
@@ -20036,14 +20142,14 @@
           }
 
           if (this.isSuspendedProfile(profile)) {
-            await supabaseClient.auth.signOut();
+            await this.rejectSignIn();
             this.authError = this.suspendedAdminStaffMessage();
             this.currentShell = 'login';
             this.booting = false;
             return;
           }
 
-          await supabaseClient.auth.signOut();
+          await this.rejectSignIn();
           this.authError = 'This account role is not supported.';
           this.currentShell = 'login';
           this.booting = false;
@@ -21127,11 +21233,16 @@
           return titles[page] || 'Mushavo Homes';
         },
 
+        confirmRecentSignIn() {
+          return window.MushavoSessionSecurity.confirmRecentSignIn();
+        },
+
+        showDevices() {
+          window.MushavoSessionSecurity.showDevices();
+        },
+
         async logout() {
-          window.MushavoMonthlyBilling?.close();
-          this.clearStoredPage();
-          await supabaseClient.auth.signOut();
-          this.resetSessionState();
+          await window.MushavoSessionSecurity.logout();
         },
 
         resetSessionState() {
@@ -21224,7 +21335,9 @@
               phone: '',
               email: ''
             },
+            passwordFeedback: { error: '', message: '' },
             passwordForm: {
+              currentPassword: '',
               password: '',
               confirmPassword: ''
             }

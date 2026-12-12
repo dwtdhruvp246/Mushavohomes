@@ -28,7 +28,7 @@ async function main() {
       create table storage.objects (id uuid primary key default gen_random_uuid(),bucket_id text,name text,owner uuid,owner_id text,metadata jsonb);
       create function storage.allow_any_operation(operations text[]) returns boolean language sql stable as $$select coalesce(current_setting('storage.operation',true) = any(operations),false)$$;
       create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
-      create function auth.jwt() returns jsonb language sql stable as $$select '{}'::jsonb$$;
+      ${source('scripts/test-support/session-fixture.sql')}
       grant usage on schema auth,storage,public to anon,authenticated,service_role;
       create publication supabase_realtime;`);
     const schema = source('rentradar_loop1_schema.sql');

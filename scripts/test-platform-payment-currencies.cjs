@@ -25,7 +25,7 @@ function fixture() {
     window: { supabase: { createClient: () => db }, jspdf: { jsPDF: PDF } },
   });
   app.profile = { id: 'operator', role: 'super_admin' };
-  Object.assign(app, { $nextTick() {}, recordAuditEvent() {}, loadSuperAdminData() {} });
+  Object.assign(app, { confirmRecentSignIn: async () => true, $nextTick() {}, recordAuditEvent() {}, loadSuperAdminData() {} });
   return { app, writes, receipt };
 }
 

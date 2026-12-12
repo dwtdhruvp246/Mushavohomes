@@ -12,6 +12,7 @@ test('market settings protect new direct registrations, survive migrations, and 
   const db = new PGlite({extensions:{pgcrypto}});
   try {
     await db.exec(read('scripts/test-support/account-platform.sql'));
+    await db.exec(read('scripts/test-support/session-fixture.sql'));
     const schema = read('rentradar_loop1_schema.sql');
     for (const part of schema.split(/^commit;[ \t]*$/mi)) {
       if (part.trim()) await db.exec(part + (/^begin;[ \t]*$/mi.test(part) ? '\ncommit;' : ''));
