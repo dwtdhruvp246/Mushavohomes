@@ -3,8 +3,8 @@
   'use strict';
 
   function validateNewPassword({ password, confirmPassword }) {
-    if (typeof password !== 'string' || Array.from(password).length < 15) {
-      return 'Use at least 15 characters for your new password.';
+    if (typeof password !== 'string' || Array.from(password).length < 8) {
+      return 'Use at least 8 characters for your new password.';
     }
     // Supabase Auth checks the bcrypt limit in UTF-8 bytes. Never truncate a passphrase.
     if (new TextEncoder().encode(password).byteLength > 72) {
@@ -23,7 +23,7 @@
     if (isRateLimited(error)) return 'Too many requests. Wait a few minutes and try again.';
     switch (error?.code) {
       case 'weak_password':
-        return 'Choose a different, unique password of at least 15 characters.';
+        return 'Choose a different, unique password of at least 8 characters.';
       case 'same_password':
         return 'Choose a new password different from your current one.';
       case 'reauthentication_needed':

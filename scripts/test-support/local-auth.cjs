@@ -62,7 +62,7 @@ module.exports = async function rehearseAuth({ client, port, password, signingSe
         GOTRUE_JWT_AUD: 'authenticated', GOTRUE_API_HOST: host, GOTRUE_API_PORT: String(authPort), PORT: String(authPort),
         GOTRUE_SITE_URL: url, API_EXTERNAL_URL: url, GOTRUE_API_EXTERNAL_URL: url,
         GOTRUE_EXTERNAL_EMAIL_ENABLED: 'true', GOTRUE_MAILER_AUTOCONFIRM: 'true',
-        GOTRUE_PASSWORD_MIN_LENGTH: '15', GOTRUE_PASSWORD_HIBP_ENABLED: 'false',
+        GOTRUE_PASSWORD_MIN_LENGTH: '8', GOTRUE_PASSWORD_HIBP_ENABLED: 'false',
         GOTRUE_SECURITY_UPDATE_PASSWORD_REQUIRE_CURRENT_PASSWORD: 'true',
         GOTRUE_MAILER_NOTIFICATIONS_PASSWORD_CHANGED_ENABLED: 'true',
         GOTRUE_SMTP_HOST: host, GOTRUE_SMTP_PORT: String(smtp.server.address().port),
@@ -110,10 +110,10 @@ module.exports = async function rehearseAuth({ client, port, password, signingSe
       }
     }
 
-    const oldPassword = crypto.randomBytes(16).toString('hex').slice(0, 15);
+    const oldPassword = crypto.randomBytes(16).toString('hex').slice(0, 8);
     const updated = crypto.randomBytes(20).toString('hex');
     const email = 'fixture@example.invalid';
-    assert.equal((await request('/signup', {email, password: oldPassword.slice(0,14)}, null, 422)).error_code, 'weak_password');
+    assert.equal((await request('/signup', {email, password: oldPassword.slice(0,7)}, null, 422)).error_code, 'weak_password');
     const first = await request('/signup', {email, password: oldPassword});
     const second = await request('/token?grant_type=password', {email, password: oldPassword});
     assert.deepEqual(await check(second.access_token), {state:'onboarding', fresh:true, sessions:2});

@@ -6,7 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
-const passphrase = '  wild lupins  '; // Exactly 15 code points, including significant whitespace.
+const passphrase = '  wild  '; // Exactly 8 code points, including significant whitespace.
 const credentials = password => ({ password, confirmPassword: password });
 
 function fixture(page = 'client') {
@@ -52,8 +52,8 @@ function fixture(page = 'client') {
 test('new passwords count Unicode code points and UTF-8 bytes, preserving whitespace and exact confirmation', () => {
   const { security } = fixture();
   const check = value => security.validateNewPassword(credentials(value));
-  assert.match(check('😄'.repeat(14)), /15 characters/);
-  assert.equal(check('😄'.repeat(15)), '');
+  assert.match(check('😄'.repeat(7)), /8 characters/);
+  assert.equal(check('😄'.repeat(8)), '');
   assert.equal(check('😄'.repeat(18)), '');
   assert.match(check('😄'.repeat(18) + 'a'), /72 bytes/);
   assert.equal(check(passphrase), '');
@@ -67,11 +67,11 @@ for (const page of ['landlord', 'tenant']) {
     const { app, auth, calls } = fixture(page);
     Object.assign(app.form, {
       fullName: 'Fixture', email: 'person@example.invalid', phone: '000123456',
-      countryId: 'test', ...credentials('😄'.repeat(14))
+      countryId: 'test', ...credentials('😄'.repeat(7))
     });
     app.publicCountries = [{ id: 'test', signup_enabled: true }];
     await app.signUp();
-    assert.match(app.authError, /15 characters/);
+    assert.match(app.authError, /8 characters/);
     assert.deepEqual(calls, []);
     Object.assign(app.form, credentials(passphrase));
     auth.signUp = async input => {
@@ -89,7 +89,7 @@ test('staff signup checks the policy before landlord lookup and clears credentia
   const { app, calls } = fixture();
   Object.assign(app.staffSignupForm, { landlordCode: '123456', ...credentials('short') });
   await app.signUpStaff();
-  assert.match(app.authError, /15 characters/);
+  assert.match(app.authError, /8 characters/);
   assert.deepEqual(calls, []);
   Object.assign(app.staffSignupForm, credentials(passphrase));
   await app.signUpStaff();
@@ -108,7 +108,7 @@ function invitation() {
 test('new invitations validate first, send no failed sign-in and await email confirmation', async () => {
   const { app, calls } = invitation();
   await app.acceptInvite();
-  assert.match(app.invite.submitError, /15 characters/);
+  assert.match(app.invite.submitError, /8 characters/);
   assert.deepEqual(calls, []);
   Object.assign(app.invite.form, credentials(passphrase));
   await app.acceptInvite();
@@ -138,7 +138,7 @@ test('password changes reject missing, short, mismatched or unchanged inputs bef
   const { app, calls } = fixture();
   for (const fields of [
     { currentPassword: '', ...credentials(passphrase) },
-    { currentPassword: 'old', ...credentials('too short') },
+    { currentPassword: 'old', ...credentials('shorter') },
     { currentPassword: 'old', password: passphrase, confirmPassword: passphrase.trim() },
     { currentPassword: passphrase, ...credentials(passphrase) }
   ]) {
@@ -197,7 +197,7 @@ test('client alerts and account controls have Malay and Chinese translations', (
   });
   for (const lang of ['ms', 'zh']) {
     for (const message of [
-      'Current password', 'Use at least 15 characters for your new password.',
+      'Current password', 'Use at least 8 characters for your new password.',
       'Too many sign-in attempts. Please wait a minute and try again.',
       'I already have a Mushavo Homes account', 'Manage sessions', 'Confirm your identity',
       'Signed-in devices', 'This device', 'Last active', 'Sign out other devices'

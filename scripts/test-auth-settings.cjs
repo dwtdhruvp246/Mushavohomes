@@ -18,6 +18,7 @@ test('Auth readiness accepts strict settings and does not treat missing or malfo
     assert.equal(checkSettings({[key]: false})[key], 'review');
   }
   for (const n of [0,-1,151]) assert.equal(checkSettings({rate_limit_token_refresh:n}).rate_limit_token_refresh, 'review');
-  for (const n of [0,14,73]) assert.equal(checkSettings({password_min_length:n}).password_min_length, 'review');
+  assert.equal(checkSettings({password_min_length:8}).password_min_length, 'pass');
+  for (const n of [0,7,73]) assert.equal(checkSettings({password_min_length:n}).password_min_length, 'review');
   assert.throws(() => checkSettings({...settings, unexpected:'do not echo'}), /non-secret/);
 });
