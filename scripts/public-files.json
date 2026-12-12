@@ -11,6 +11,8 @@
   "tenant-signup.html",
   "pwa-diagnostics.html",
   "i18n.js",
+  "assets/site-motion.css",
+  "assets/site-motion.js",
   "signup-markets.js",
   "listing-photos.js",
   "monthly-billing.js",

@@ -16,9 +16,10 @@
   <link rel="stylesheet" href="assets/site.css">
   <script src="i18n.js" defer></script>
   <style>
-    html { scroll-behavior: smooth; }
     body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
   </style>
+  <link rel="stylesheet" href="assets/site-motion.css">
+  <script defer src="assets/site-motion.js"></script>
 </head>
 <body class="min-h-screen overflow-x-hidden bg-[#eefbf7] text-ink">
   <div class="pointer-events-none fixed inset-0 -z-10">
@@ -27,7 +28,7 @@
     <div class="absolute bottom-[-12rem] left-1/3 h-96 w-96 rounded-full bg-teal-100 blur-3xl"></div>
   </div>
 
-  <header class="sticky top-0 z-40 border-b border-white/50 bg-white/55 backdrop-blur-2xl">
+  <header data-mh-nav class="sticky top-0 z-40 border-b border-white/50 bg-white/55 backdrop-blur-2xl">
     <div class="mx-auto flex w-full max-w-[96rem] items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
       <a href="index.html" class="flex min-w-0 items-center gap-3">
         <img src="mushavo-logo.png" alt="Mushavo Homes logo" class="h-[7.875rem] w-auto sm:h-36">
@@ -66,12 +67,12 @@
           <span class="rounded-full border border-white/70 bg-white/70 px-4 py-2 shadow-sm">Property Management Companies</span>
         </div>
         <div class="mt-8 flex flex-col gap-3 sm:flex-row">
-          <a href="pricing.html" class="inline-flex items-center justify-center rounded-2xl bg-brand px-6 py-4 text-base font-bold text-white shadow-lg shadow-emerald-900/10 transition hover:bg-brandDark">View Pricing</a>
+          <a href="pricing.html" data-magnet><span class="inline-flex items-center justify-center rounded-2xl bg-brand px-6 py-4 text-base font-bold text-white shadow-lg shadow-emerald-900/10 transition hover:bg-brandDark">View Pricing</span></a>
           <a href="client.html" class="inline-flex items-center justify-center rounded-2xl border border-slate-200 bg-white/75 px-6 py-4 text-base font-bold text-slate-900 shadow-sm backdrop-blur-xl transition hover:bg-white">Go to Client Area</a>
         </div>
       </div>
 
-      <div class="rounded-[2rem] border border-white/70 bg-white/45 p-3 shadow-glass backdrop-blur-2xl">
+      <div data-tilt class="rounded-[2rem] border border-white/70 bg-white/45 p-3 shadow-glass backdrop-blur-2xl">
         <div class="overflow-hidden rounded-[1.5rem] border border-white/70 bg-white/70">
           <div class="flex items-center justify-between border-b border-slate-200/70 px-5 py-4">
             <div>
@@ -99,7 +100,7 @@
             </div>
           </div>
           <div class="border-t border-slate-200/70 p-5">
-            <div class="rounded-3xl bg-slate-950 p-5 text-white">
+            <div data-spotlight class="rounded-3xl bg-slate-950 p-5 text-white">
               <p class="text-sm font-semibold text-emerald-200">This week</p>
               <p class="mt-2 text-2xl font-black">8 payments verified, 3 leases expiring soon, 4 maintenance tasks resolved.</p>
             </div>
@@ -109,28 +110,28 @@
     </section>
 
     <section class="mx-auto w-full max-w-[96rem] px-4 py-8 sm:px-6 lg:px-8">
-      <div class="mb-6 max-w-3xl">
+      <div data-reveal class="mb-6 max-w-3xl">
         <p class="text-sm font-black uppercase tracking-[0.2em] text-brandDark">What Mushavo Homes is</p>
         <h2 class="mt-3 text-3xl font-black tracking-tight sm:text-4xl">A practical command centre for property operations.</h2>
         <p class="mt-3 leading-8 text-slate-600">Instead of keeping records in chats, notebooks, spreadsheets, and separate folders, Mushavo Homes keeps the important work connected to the right property, unit, tenant, landlord, staff member, and document.</p>
       </div>
       <div class="grid gap-4 md:grid-cols-3">
-        <article class="rounded-[1.75rem] border border-white/70 bg-white/55 p-6 shadow-glass backdrop-blur-xl">
+        <article data-reveal class="rounded-[1.75rem] border border-white/70 bg-white/55 p-6 shadow-glass backdrop-blur-xl">
           <h2 class="text-xl font-black">For landlords</h2>
           <p class="mt-3 leading-7 text-slate-600">Create properties and units, invite tenants, log rent, upload lease PDFs, handle maintenance, and control what staff can see or change.</p>
         </article>
-        <article class="rounded-[1.75rem] border border-white/70 bg-white/55 p-6 shadow-glass backdrop-blur-xl">
+        <article data-reveal class="rounded-[1.75rem] border border-white/70 bg-white/55 p-6 shadow-glass backdrop-blur-xl">
           <h2 class="text-xl font-black">For individual portfolio managers</h2>
           <p class="mt-3 leading-7 text-slate-600">Work with multiple landlords, request access with a landlord code, and manage only the accounts and properties you are approved for.</p>
         </article>
-        <article class="rounded-[1.75rem] border border-white/70 bg-white/55 p-6 shadow-glass backdrop-blur-xl">
+        <article data-reveal class="rounded-[1.75rem] border border-white/70 bg-white/55 p-6 shadow-glass backdrop-blur-xl">
           <h2 class="text-xl font-black">For property management companies</h2>
           <p class="mt-3 leading-7 text-slate-600">Connect with landlords, assign company staff, manage permissions, and organize work across properties without mixing client records.</p>
         </article>
       </div>
     </section>
 
-    <section class="mx-auto w-full max-w-[96rem] px-4 py-8 sm:px-6 lg:px-8">
+    <section data-reveal class="mx-auto w-full max-w-[96rem] px-4 py-8 sm:px-6 lg:px-8">
       <div class="rounded-[2rem] border border-white/70 bg-white/55 p-6 shadow-glass backdrop-blur-2xl sm:p-8 lg:p-10">
         <div class="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
           <div>
@@ -168,7 +169,7 @@
       </div>
     </section>
 
-    <section class="mx-auto w-full max-w-[96rem] px-4 py-12 sm:px-6 lg:px-8">
+    <section data-reveal class="mx-auto w-full max-w-[96rem] px-4 py-12 sm:px-6 lg:px-8">
       <div class="rounded-[2rem] border border-white/70 bg-white/55 p-6 shadow-glass backdrop-blur-2xl sm:p-8 lg:p-10">
         <div class="grid gap-8 lg:grid-cols-[0.8fr_1.2fr] lg:items-center">
           <div>
@@ -200,22 +201,22 @@
 
     <section class="mx-auto w-full max-w-[96rem] px-4 py-8 sm:px-6 lg:px-8">
       <div class="grid gap-4 lg:grid-cols-4">
-        <div class="rounded-[1.75rem] border border-white/70 bg-white/60 p-6 shadow-glass backdrop-blur-xl">
+        <div data-reveal class="rounded-[1.75rem] border border-white/70 bg-white/60 p-6 shadow-glass backdrop-blur-xl">
           <p class="text-sm font-black text-brandDark">01</p>
           <h3 class="mt-3 text-xl font-black">Create the account</h3>
           <p class="mt-3 text-sm leading-6 text-slate-600">Admin creates landlords, IPMs, PMCs, and country-based subscriptions.</p>
         </div>
-        <div class="rounded-[1.75rem] border border-white/70 bg-white/60 p-6 shadow-glass backdrop-blur-xl">
+        <div data-reveal class="rounded-[1.75rem] border border-white/70 bg-white/60 p-6 shadow-glass backdrop-blur-xl">
           <p class="text-sm font-black text-brandDark">02</p>
           <h3 class="mt-3 text-xl font-black">Add the portfolio</h3>
           <p class="mt-3 text-sm leading-6 text-slate-600">Landlords add properties and units, then link tenants and leases.</p>
         </div>
-        <div class="rounded-[1.75rem] border border-white/70 bg-white/60 p-6 shadow-glass backdrop-blur-xl">
+        <div data-reveal class="rounded-[1.75rem] border border-white/70 bg-white/60 p-6 shadow-glass backdrop-blur-xl">
           <p class="text-sm font-black text-brandDark">03</p>
           <h3 class="mt-3 text-xl font-black">Control access</h3>
           <p class="mt-3 text-sm leading-6 text-slate-600">Permissions decide what each staff member, IPM, or PMC can do.</p>
         </div>
-        <div class="rounded-[1.75rem] border border-white/70 bg-white/60 p-6 shadow-glass backdrop-blur-xl">
+        <div data-reveal class="rounded-[1.75rem] border border-white/70 bg-white/60 p-6 shadow-glass backdrop-blur-xl">
           <p class="text-sm font-black text-brandDark">04</p>
           <h3 class="mt-3 text-xl font-black">Run daily work</h3>
           <p class="mt-3 text-sm leading-6 text-slate-600">Payments, maintenance, documents, reminders, and records stay connected.</p>
@@ -223,14 +224,14 @@
       </div>
     </section>
 
-    <section class="mx-auto w-full max-w-[96rem] px-4 pb-16 pt-8 sm:px-6 lg:px-8">
-      <div class="rounded-[2rem] bg-slate-950 p-8 text-white shadow-glass sm:p-10">
+    <section data-reveal class="mx-auto w-full max-w-[96rem] px-4 pb-16 pt-8 sm:px-6 lg:px-8">
+      <div data-spotlight class="rounded-[2rem] bg-slate-950 p-8 text-white shadow-glass sm:p-10">
         <div class="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
           <div>
             <h2 class="text-3xl font-black">Ready to run property work with less stress?</h2>
             <p class="mt-3 max-w-2xl text-slate-300">Explore the plans, then sign into your client area when your account is created.</p>
           </div>
-          <a href="pricing.html" class="inline-flex shrink-0 items-center justify-center rounded-2xl bg-white px-6 py-4 font-bold text-slate-950 transition hover:bg-emerald-50">See Plans</a>
+          <a href="pricing.html" data-magnet><span class="inline-flex shrink-0 items-center justify-center rounded-2xl bg-white px-6 py-4 font-bold text-slate-950 transition hover:bg-emerald-50">See Plans</span></a>
         </div>
       </div>
     </section>
@@ -249,14 +250,5 @@
     </div>
   </footer>
 
-  <script>
-    const menuButton = document.getElementById('menuButton');
-    const mobileMenu = document.getElementById('mobileMenu');
-    menuButton?.addEventListener('click', () => {
-      const isOpen = !mobileMenu.classList.contains('hidden');
-      mobileMenu.classList.toggle('hidden');
-      menuButton.setAttribute('aria-expanded', String(!isOpen));
-    });
-  </script>
 </body>
 </html>

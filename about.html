@@ -18,6 +18,8 @@
   <style>
     body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
   </style>
+  <link rel="stylesheet" href="assets/site-motion.css">
+  <script defer src="assets/site-motion.js"></script>
 </head>
 <body class="min-h-screen overflow-x-hidden bg-[#eefbf7] text-ink">
   <div class="pointer-events-none fixed inset-0 -z-10">
@@ -25,7 +27,7 @@
     <div class="absolute right-[-10rem] top-20 h-96 w-96 rounded-full bg-cyan-200/50 blur-3xl"></div>
   </div>
 
-  <header class="sticky top-0 z-40 border-b border-white/50 bg-white/55 backdrop-blur-2xl">
+  <header data-mh-nav class="sticky top-0 z-40 border-b border-white/50 bg-white/55 backdrop-blur-2xl">
     <div class="mx-auto flex w-full max-w-[96rem] items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
       <a href="index.html" class="flex min-w-0 items-center gap-3">
         <img src="mushavo-logo.png" alt="Mushavo Homes logo" class="h-[7.875rem] w-auto sm:h-36">
@@ -74,24 +76,24 @@
     </section>
 
     <section class="mx-auto grid w-full max-w-[96rem] gap-4 px-4 py-4 sm:px-6 md:grid-cols-3 lg:px-8">
-      <article class="rounded-[1.75rem] border border-white/70 bg-white/60 p-6 shadow-glass backdrop-blur-xl">
+      <article data-reveal class="rounded-[1.75rem] border border-white/70 bg-white/60 p-6 shadow-glass backdrop-blur-xl">
         <p class="text-sm font-black uppercase tracking-[0.16em] text-brandDark">Vision</p>
         <h2 class="mt-3 text-2xl font-black">Make property operations simpler across growing markets.</h2>
         <p class="mt-4 leading-7 text-slate-600">We want Mushavo Homes to become a trusted operating system for property work in markets like Zimbabwe, Malaysia, and other countries where owners and managers need practical tools that fit local pricing and workflows.</p>
       </article>
-      <article class="rounded-[1.75rem] border border-white/70 bg-white/60 p-6 shadow-glass backdrop-blur-xl">
+      <article data-reveal class="rounded-[1.75rem] border border-white/70 bg-white/60 p-6 shadow-glass backdrop-blur-xl">
         <p class="text-sm font-black uppercase tracking-[0.16em] text-brandDark">Mission</p>
         <h2 class="mt-3 text-2xl font-black">Put every important property record in one clean place.</h2>
         <p class="mt-4 leading-7 text-slate-600">Mushavo Homes helps teams manage rent, tenants, leases, maintenance, documents, staff permissions, and subscriptions with clear accountability, so records do not disappear when people move, change teams, or change landlords.</p>
       </article>
-      <article class="rounded-[1.75rem] border border-white/70 bg-white/60 p-6 shadow-glass backdrop-blur-xl">
+      <article data-reveal class="rounded-[1.75rem] border border-white/70 bg-white/60 p-6 shadow-glass backdrop-blur-xl">
         <p class="text-sm font-black uppercase tracking-[0.16em] text-brandDark">Goals</p>
         <h2 class="mt-3 text-2xl font-black">Build trust through reliable records and better workflows.</h2>
         <p class="mt-4 leading-7 text-slate-600">The goal is to reduce disputes, missed follow-ups, lost files, and unclear responsibility between landlords, tenants, staff, IPMs, and PMCs.</p>
       </article>
     </section>
 
-    <section class="mx-auto w-full max-w-[96rem] px-4 py-8 sm:px-6 lg:px-8">
+    <section data-reveal class="mx-auto w-full max-w-[96rem] px-4 py-8 sm:px-6 lg:px-8">
       <div class="rounded-[2rem] border border-white/70 bg-white/55 p-8 shadow-glass backdrop-blur-2xl sm:p-10">
         <div class="grid gap-8 lg:grid-cols-[0.85fr_1.15fr] lg:items-start">
           <div>
@@ -121,7 +123,7 @@
       </div>
     </section>
 
-    <section class="mx-auto w-full max-w-[96rem] px-4 py-12 sm:px-6 lg:px-8">
+    <section data-reveal class="mx-auto w-full max-w-[96rem] px-4 py-12 sm:px-6 lg:px-8">
       <div class="grid gap-8 rounded-[2rem] border border-white/70 bg-white/55 p-8 shadow-glass backdrop-blur-2xl lg:grid-cols-[0.9fr_1.1fr] lg:p-10">
         <div>
           <p class="text-sm font-black uppercase tracking-[0.2em] text-brandDark">What guides us</p>
@@ -149,8 +151,8 @@
       </div>
     </section>
 
-    <section class="mx-auto w-full max-w-[96rem] px-4 pb-16 sm:px-6 lg:px-8">
-      <div class="rounded-[2rem] bg-slate-950 p-8 text-white shadow-glass sm:p-10">
+    <section data-reveal class="mx-auto w-full max-w-[96rem] px-4 pb-16 sm:px-6 lg:px-8">
+      <div data-spotlight class="rounded-[2rem] bg-slate-950 p-8 text-white shadow-glass sm:p-10">
         <div class="grid gap-8 lg:grid-cols-[0.9fr_1.1fr]">
           <div>
             <p class="text-sm font-black uppercase tracking-[0.2em] text-emerald-200">Our product promise</p>
@@ -175,12 +177,5 @@
     </div>
   </footer>
 
-  <script>
-    const menuButton = document.getElementById('menuButton');
-    const mobileMenu = document.getElementById('mobileMenu');
-    menuButton?.addEventListener('click', () => {
-      menuButton.setAttribute('aria-expanded', String(!mobileMenu.classList.toggle('hidden')));
-    });
-  </script>
 </body>
 </html>

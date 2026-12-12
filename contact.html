@@ -25,6 +25,8 @@
       #cancellationReceipt .receipt-actions { display: none !important; }
     }
   </style>
+  <link rel="stylesheet" href="assets/site-motion.css">
+  <script defer src="assets/site-motion.js"></script>
 </head>
 <body class="min-h-screen overflow-x-hidden bg-[#eefbf7] text-ink">
   <div class="pointer-events-none fixed inset-0 -z-10">
@@ -32,7 +34,7 @@
     <div class="absolute right-[-10rem] top-20 h-96 w-96 rounded-full bg-cyan-200/50 blur-3xl"></div>
   </div>
 
-  <header class="sticky top-0 z-40 border-b border-white/50 bg-white/55 backdrop-blur-2xl">
+  <header data-mh-nav class="sticky top-0 z-40 border-b border-white/50 bg-white/55 backdrop-blur-2xl">
     <div class="mx-auto flex w-full max-w-[96rem] items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
       <a href="index.html" class="flex min-w-0 items-center gap-3">
         <img src="mushavo-logo.png" alt="Mushavo Homes logo" class="h-[7.875rem] w-auto sm:h-36">
@@ -373,17 +375,11 @@
       'Zimbabwe'
     ];
 
-    const menuButton = document.getElementById('menuButton');
-    const mobileMenu = document.getElementById('mobileMenu');
     const contactForm = document.getElementById('contactForm');
     const countrySelect = document.getElementById('countrySelect');
     const copyButton = document.getElementById('copyButton');
     const submitButton = document.getElementById('submitButton');
     const formStatus = document.getElementById('formStatus');
-
-    menuButton?.addEventListener('click', () => {
-      menuButton.setAttribute('aria-expanded', String(!mobileMenu.classList.toggle('hidden')));
-    });
 
     COUNTRIES.forEach(country => {
       const option = document.createElement('option');

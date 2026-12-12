@@ -375,6 +375,106 @@ test('the browser blocks unapproved inline code and permits languages and PDF ge
   assert.deepEqual(result, {blocked:true, languages:['ms','zh-CN','en'], prefix:'%PDF-'});
 });
 
+test('home motion follows the pointer while pricing links and preview hit areas stay still', async t => {
+  const {page,visit} = await journey(t);
+  await page.setViewportSize({width:1440,height:1080});
+  await visit('index.html');
+  await page.evaluate(() => document.fonts.ready);
+  for (const selector of ['[data-magnet]', '[data-tilt]']) {
+    const target = page.locator(selector).first();
+    await target.scrollIntoViewIfNeeded();
+    const box = await target.boundingBox();
+    const rest = await target.evaluate(el => getComputedStyle(el.firstElementChild).transform);
+    await target.hover({position:{x:24,y:24}});
+    await page.waitForFunction(({selector,rest}) =>
+      getComputedStyle(document.querySelector(selector).firstElementChild).transform !== rest, {selector,rest});
+    assert.deepEqual(await target.boundingBox(),box);
+    await page.mouse.move(1,1);
+    await page.waitForFunction(({selector,rest}) =>
+      getComputedStyle(document.querySelector(selector).firstElementChild).transform === rest, {selector,rest});
+  }
+  const panel = page.locator('[data-spotlight]').first();
+  assert.equal(await panel.evaluate(el => getComputedStyle(el,'::before').opacity),'0');
+  await panel.hover();
+  await page.waitForFunction(() => Number(getComputedStyle(document.querySelector('[data-spotlight]'),'::before').opacity) > 0);
+});
+
+test('home motion reveals lower content once and returns keyboard users to the sticky header', async t => {
+  const {page,visit} = await journey(t);
+  await page.setViewportSize({width:1366,height:768});
+  await visit('index.html');
+  await page.evaluate(() => document.fonts.ready);
+  const header = page.locator('body > header');
+  const back = page.locator('#mh-back-top');
+  const section = page.locator('[data-reveal]').last();
+  const contentTop = () => page.locator('main').evaluate(el => Math.round(el.getBoundingClientRect().top + scrollY));
+  const start = await contentTop();
+  const initialHeight = (await header.boundingBox()).height;
+  assert.ok(await back.isHidden());
+  assert.equal(await section.evaluate(el => el.classList.contains('mh-revealed')),false);
+  await section.evaluate(el => el.scrollIntoView({behavior:'instant',block:'center'}));
+  await page.waitForFunction(height => document.querySelector('body > header.mh-scrolled')?.getBoundingClientRect().height < height,initialHeight);
+  await page.waitForFunction(() => [...document.querySelectorAll('[data-reveal]')].at(-1).classList.contains('mh-revealed'));
+  assert.equal((await header.boundingBox()).y,0);
+  assert.equal(await contentTop(),start);
+  await back.waitFor();
+  assert.equal(await back.getAttribute('aria-label'),'Back to top');
+  await back.press('Enter');
+  await page.waitForFunction(height => scrollY === 0 && document.activeElement.matches('body > header:not(.mh-scrolled)') &&
+    document.activeElement.getBoundingClientRect().height === height,initialHeight);
+  await back.waitFor({state:'hidden'});
+  assert.equal(await contentTop(),start);
+  assert.ok(await section.evaluate(el => el.classList.contains('mh-revealed')));
+});
+
+test('home motion honours reduced motion and keeps the translated return control usable at 320px', async t => {
+  const {page,visit} = await journey(t);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.setViewportSize({width:320,height:640});
+  await visit('index.html');
+  await page.selectOption('header select','ms');
+  await page.evaluate(() => document.fonts.ready);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).scrollBehavior),'auto');
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  const back = page.locator('#mh-back-top');
+  await back.waitFor();
+  assert.equal(await back.getAttribute('aria-label'),'Kembali ke atas');
+  assert.ok(await page.locator('[data-reveal]').last().evaluate(el => getComputedStyle(el).opacity === '1'));
+  await back.click();
+  assert.equal(await page.evaluate(() => scrollY),0);
+});
+
+test('mobile return control clears footer links, the install banner and the release notice', async t => {
+  const {page,visit} = await journey(t, {respond: call =>
+    call.path.endsWith('/get_public_unit_listings') ? healthy([]) : undefined});
+  await page.setViewportSize({width:320,height:640});
+  await visit('available-units.html');
+  const back = page.locator('#mh-back-top');
+  await page.locator('#status').waitFor();
+  await page.evaluate(() => scrollTo(0,document.body.scrollHeight));
+  await back.waitFor();
+  await page.waitForFunction(() => !document.querySelector('#mh-back-top').getAnimations().length);
+  assert.ok(await page.evaluate(() => {
+    const b = document.querySelector('#mh-back-top').getBoundingClientRect();
+    return [...document.querySelectorAll('footer a')].every(link => {
+      const r = link.getBoundingClientRect();
+      return r.right <= b.left || r.bottom <= b.top;
+    });
+  }));
+  await page.evaluate(() => dispatchEvent(new Event('beforeinstallprompt', {cancelable:true})));
+  await page.waitForFunction(() => document.querySelector('#mh-back-top').getBoundingClientRect().bottom <
+    document.querySelector('body > aside[role="region"]').getBoundingClientRect().top);
+  await page.locator('#menuButton').click();
+  assert.ok(await back.isHidden());
+  await page.keyboard.press('Escape');
+  await back.waitFor();
+  await page.route('**/version.json', route => route.fulfill({json:{version:randomUUID()}}));
+  await page.evaluate(() => dispatchEvent(new Event('online')));
+  await page.locator('#mushavo-update').waitFor();
+  assert.ok(await back.isHidden());
+});
+
 test('ten mobile entry points pass keyboard-menu, width and automated WCAG checks', async t => {
   const {page,visit} = await journey(t,{respond(call) {
     if (call.path === '/rest/v1/pricing_plans' || call.path.endsWith('/get_public_unit_listings')) return healthy([]);

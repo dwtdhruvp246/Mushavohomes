@@ -23,14 +23,17 @@
         linear-gradient(135deg, #f3fffb 0%, #eefbf7 52%, #e9fbff 100%);
     }
   </style>
+  <link rel="stylesheet" href="assets/site-motion.css">
+  <script defer src="assets/site-motion.js"></script>
 </head>
 <body class="min-h-screen overflow-x-hidden text-slate-900 antialiased">
-  <header class="border-b border-white/60 bg-white/45 backdrop-blur-xl">
+  <header data-mh-nav class="border-b border-white/60 bg-white/45 backdrop-blur-xl">
     <div class="mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-5 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-8">
       <a href="index.html" class="flex items-center gap-3">
         <img class="h-20 w-auto sm:h-24" src="mushavo-logo.png" alt="Mushavo Homes logo">
       </a>
-      <nav class="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-700">
+      <button id="menuButton" aria-controls="mobileMenu" aria-expanded="false" class="hidden items-center rounded-2xl border border-slate-200 bg-white/70 px-3 py-2 text-sm font-semibold shadow-sm" type="button">Menu</button>
+      <nav id="mobileMenu" class="hidden flex-wrap items-center gap-2 text-sm font-semibold text-slate-700">
         <a class="rounded-xl px-4 py-2 hover:bg-white/70" href="about.html">About</a>
         <a class="rounded-xl px-4 py-2 hover:bg-white/70" href="pricing.html">Pricing</a>
         <a class="rounded-xl bg-emerald-50 px-4 py-2 text-emerald-700" href="available-units.html">Available Units</a>
