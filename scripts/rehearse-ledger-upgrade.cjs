@@ -203,7 +203,7 @@ async function main() {
       return mode !== '--launch-base' || !f.startsWith('202612081300');
     }).map(f => 'supabase/migrations/'+f);
     assert.ok(files.length);
-    if (phaseOne) assert.equal(files.length, 2);
+    if (phaseOne) assert.equal(files.length, 4);
     let first;
     for (let pass = 1; pass <= 2; pass++) {
       for (const file of files) {

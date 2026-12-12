@@ -1,4 +1,4 @@
-// Each private download is authorized by Storage. No reusable server URL is exposed.
+// Only the authenticated private-download function can supply private bytes.
 (() => {
   'use strict';
 
@@ -112,6 +112,26 @@
     dialog.showModal();
     request.timer = setTimeout(dismiss, 60000);
 
+    const failed = () => {
+      if (valid()) status.textContent = 'Could not download this file. Check your connection and access, then try again.';
+    };
+    const checkSession = async () => {
+      const access = await client.rpc('my_account_access_state').abortSignal(request.controller.signal);
+      if (!valid()) return false;
+      if (access.data === 'session_expired' || window.MushavoSessionSecurity.expiredResponse(access)) {
+        dismiss();
+        await window.MushavoSessionSecurity.expired();
+        return false;
+      }
+      if (['suspended', 'archived', 'expired', 'pending', 'onboarding'].includes(access.data)) {
+        dismiss();
+        await window.MushavoSessionSecurity.restricted();
+        return false;
+      }
+      if (access.error || access.data !== 'active') throw new Error();
+      return true;
+    };
+
     try {
       const path = storagePath(input, origin, bucket);
       if (!path) {
@@ -121,11 +141,15 @@
       const { data: auth, error: authError } = await client.auth.getSession();
       if (!valid()) return;
       if (authError || auth?.session?.user?.id !== id) throw new Error();
-      const { data, error } = await client.storage.from(bucket).download(path, {}, {
-        cache: 'no-store', signal: request.controller.signal
+      const { data, error, response } = await client.functions.invoke('private-download', {
+        method: 'POST', body: { bucket, path }, headers: { 'Cache-Control': 'no-store' },
+        signal: request.controller.signal
       });
       if (!valid()) return;
-      if (error || !data) throw new Error();
+      if (error || !(data instanceof Blob)) {
+        if (response?.status === 401 || response?.status === 403) await checkSession();
+        throw new Error();
+      }
       const format = await fileType(bucket, data).catch(() => null);
       if (!valid()) return;
       if (!format) {
@@ -133,38 +157,43 @@
         return;
       }
       // An account can be paused or signed out while a large file transfers.
-      const access = await client.rpc('my_account_access_state');
-      if (!valid()) return;
-      if (access.data === 'session_expired' || window.MushavoSessionSecurity.expiredResponse(access)) {
-        dismiss();
-        return window.MushavoSessionSecurity.expired();
-      }
-      if (['suspended', 'archived', 'expired', 'pending', 'onboarding'].includes(access.data)) {
-        dismiss();
-        return window.MushavoSessionSecurity.restricted();
-      }
-      if (access.error || access.data !== 'active') throw new Error();
-      const link = element('a', 'Download file', 'rounded-lg bg-emerald-700 px-3 py-2 font-semibold text-white hover:bg-emerald-800');
-      link.download = downloadName(name, format.extension);
-      link.href = request.url = URL.createObjectURL(data.slice(0, data.size, 'application/octet-stream'));
+      if (!await checkSession()) return;
+      const save = element('button', 'Download file', 'rounded-lg bg-emerald-700 px-3 py-2 font-semibold text-white hover:bg-emerald-800');
+      save.type = 'button';
       const expires = Date.now() + 30000;
-      link.addEventListener('click', event => {
-        if (!valid() || Date.now() >= expires) {
-          event.preventDefault();
-          dismiss();
-          return;
+      save.addEventListener('click', async () => {
+        if (!valid() || Date.now() >= expires) return dismiss();
+        save.remove();
+        status.textContent = 'Checking file access…';
+        try {
+          // The same user can lose access to this exact file while the dialog is open.
+          // Do not create a local download URL until the server confirms permission.
+          const permission = await client.rpc('can_download_private_file', {
+            p_bucket: bucket, p_key: path
+          }).abortSignal(request.controller.signal);
+          if (!valid() || Date.now() >= expires) return dismiss();
+          if (permission.error || permission.data !== true) {
+            await checkSession();
+            return failed();
+          }
+          const link = document.createElement('a');
+          link.download = downloadName(name, format.extension);
+          link.href = request.url = URL.createObjectURL(data.slice(0, data.size, 'application/octet-stream'));
+          link.click();
+          status.textContent = 'Download requested.';
+          // Allow the browser to take the bytes before releasing this local URL.
+          clearTimeout(request.timer);
+          request.timer = setTimeout(dismiss, 1000);
+        } catch {
+          failed();
         }
-        // Allow the browser to take the bytes before releasing this local URL.
-        link.remove();
-        status.textContent = 'Download requested.';
-        setTimeout(dismiss, 1000);
-      });
-      actions.prepend(link);
+      }, { once: true });
+      actions.prepend(save);
       status.textContent = 'Your file is ready. Download it within 30 seconds or close this window.';
       clearTimeout(request.timer);
       request.timer = setTimeout(dismiss, 30000);
     } catch {
-      if (valid()) status.textContent = 'Could not download this file. Check your connection and access, then try again.';
+      failed();
     }
   }
 

@@ -825,30 +825,52 @@ test('a super admin records a verified refund once through the payer account', a
   assert.equal(await dialog.getByRole('button',{name:'Record completed refund transfer'}).count(),0);
 });
 
-// Exercise the built Storage client in Chromium. Intercept only our synthetic
-// tenant's files, never contact a hosted project or follow saved remote links.
+// Exercise the built Functions and Storage clients in Chromium. Intercept only
+// synthetic requests, never contact a hosted project or follow stored links.
 async function privateFiles(t) {
   const active = session();
   const files = [];
-  const state = {access:'active',result:'ok'};
+  const state = {access:'active',result:'ok',allowed:true};
   const {page,visit,calls} = await journey(t,{session:active,respond(call) {
     if (call.path.endsWith('/my_account_access_state')) return healthy(state.access);
+    if (call.path.endsWith('/can_download_private_file')) {
+      if (state.access === 'session_expired') return healthy({code:'PT401'},401);
+      return healthy(state.allowed && state.access === 'active');
+    }
+    if (call.path === '/auth/v1/logout') return healthy(null,204);
     if (call.path.endsWith('/record_audit_event')) return healthy(null);
     return accountReads(call,'landlord');
   }});
+  const headers = {'access-control-allow-origin':site,'access-control-allow-headers':'*','access-control-allow-methods':'POST,OPTIONS'};
   await page.route(api.origin + '/storage/v1/**', async route => {
     const request = route.request();
-    const headers = {'access-control-allow-origin':site,'access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,OPTIONS'};
+    if (request.method() === 'OPTIONS') return route.fulfill({status:204,headers});
+    assert.equal(request.method(),'POST','The client only uses Storage for uploads');
+    files.push({path:new URL(request.url()).pathname,authenticated:request.headers().authorization === 'Bearer ' + active.access_token,
+      method:request.method(),body:request.postData()});
+    return route.fulfill({status:200,headers,json:{Key:'safe',Id:'fixture'}});
+  });
+  await page.route(api.origin + '/functions/v1/private-download', async route => {
+    const request = route.request();
     if (request.method() === 'OPTIONS') return route.fulfill({status:204,headers});
     const url = new URL(request.url());
+    const body = request.postDataJSON();
     files.push({path:url.pathname,query:url.search,authenticated:request.headers().authorization === 'Bearer ' + active.access_token,
-      method:request.method(), body:request.method() === 'POST' ? request.postData() : null});
+      method:request.method(),cache:request.headers()['cache-control'],body});
     if (state.result === 'denied') return route.fulfill({status:403,headers,json:{message:'private fixture error'}});
-    if (request.method() === 'POST') return route.fulfill({status:200,headers,json:{Key:'safe',Id:'fixture'}});
-    const isImage = url.pathname.includes('maintenance-photos');
-    const body = state.result === 'invalid' ? '<html>unsupported</html>'
-      : isImage ? Buffer.from('89504e470d0a1a0a','hex') : '%PDF-1.7\nFixture only';
-    await route.fulfill({status:200,headers,contentType:isImage ? 'image/png' : 'application/pdf',body});
+    const bytes = state.result === 'invalid' ? '<html>unsupported</html>'
+      : body.bucket === 'maintenance-photos' ? Buffer.from('89504e470d0a1a0a','hex') : '%PDF-1.7\nFixture only';
+    await route.fulfill({status:200,headers:{...headers,'cache-control':'private, no-store','content-disposition':'attachment'},
+      contentType:'application/octet-stream',body:bytes});
+  });
+  await page.addInitScript(() => {
+    window.downloadUrls = [];
+    const create = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = file => {
+      const url = create(file);
+      window.downloadUrls.push(url);
+      return url;
+    };
   });
   await visit('client.html');
   await page.waitForFunction(() => {
@@ -856,14 +878,14 @@ async function privateFiles(t) {
     return !app.booting && app.profile?.role === 'landlord';
   });
   const dialog = page.locator('dialog[aria-labelledby="private-download-title"]');
-  const link = dialog.getByRole('link',{name:'Download file'});
+  const save = dialog.getByRole('button',{name:'Download file'});
   const open = (method,row) => page.evaluate(([method,row]) =>
     Alpine.$data(document.querySelector('[x-data="mushavoApp()"]'))[method](row),[method,row]);
-  return {page,dialog,link,state,files,open,calls};
+  return {page,dialog,save,state,files,open,calls};
 }
 
 test('private file actions make authenticated requests and release local downloads', async t => {
-  const {page,dialog,link,files,open} = await privateFiles(t);
+  const {page,dialog,save,files,open,calls} = await privateFiles(t);
   const path = user.id + '/' + randomUUID() + '/sample.pdf';
   const legacy = api.origin + '/storage/v1/object/sign/lease-documents/' + path + '?token=do-not-reuse';
   for (const [method,bucket,row] of [
@@ -874,17 +896,22 @@ test('private file actions make authenticated requests and release local downloa
     ['openInspectionFile','inspection-files',{object_path:path}]
   ]) {
     await open(method,row);
-    await link.waitFor();
-    const url = await link.getAttribute('href');
-    assert.ok(url.startsWith('blob:' + site + '/'));
+    await save.waitFor();
+    assert.equal(await dialog.locator('a').count(),0);
+    assert.equal(await page.evaluate(() => downloadUrls.length),files.length - 1);
     assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth && el.offsetWidth <= innerWidth));
-    assert.deepEqual(files.at(-1),{method:'GET',path:'/storage/v1/object/' + bucket + '/' + path,
-      authenticated:true,query:'',body:null});
+    assert.deepEqual(files.at(-1),{method:'POST',path:'/functions/v1/private-download',
+      authenticated:true,query:'',cache:'no-store',body:{bucket,path}});
+    const [saved] = await Promise.all([page.waitForEvent('download'),save.click()]);
+    const checks = calls.filter(c => c.path.endsWith('/can_download_private_file'));
+    assert.equal(checks.length,files.length);
+    assert.deepEqual(checks.at(-1).body,{p_bucket:bucket,p_key:path});
     if (method === 'openLeaseDocument') {
-      const [saved] = await Promise.all([page.waitForEvent('download'),link.click()]);
       assert.equal(saved.suggestedFilename(),'Contract.pdf');
       assert.match(fs.readFileSync(await saved.path(),'utf8'),/^%PDF-1.7/);
-    } else await page.keyboard.press('Escape');
+    }
+    const url = await page.evaluate(() => downloadUrls.at(-1));
+    assert.ok(url.startsWith('blob:' + site + '/'));
     await dialog.waitFor({state:'detached'});
     assert.equal(await page.evaluate(url => fetch(url).then(() => false,() => true),url),true);
   }
@@ -892,14 +919,14 @@ test('private file actions make authenticated requests and release local downloa
 });
 
 test('private downloads refuse foreign links, wrong types, identity attachments and denied reads', async t => {
-  const {page,dialog,link,state,files,open} = await privateFiles(t);
+  const {page,dialog,save,state,files,open} = await privateFiles(t);
   const key = user.id + '/' + randomUUID() + '/fixture.pdf';
   await open('openTenantDocument',{file_path:key,document_type:'identity'});
   assert.equal(await dialog.count(),0);
   for (const input of ['https://external.invalid/lease.pdf',api.origin+'/storage/v1/object/sign/tenant-documents/'+key,'a/b/../invalid.pdf']) {
     await open('openLeaseDocument',{lease_document_path:input});
     await dialog.getByText(/secure upload/).waitFor();
-    assert.equal(await link.count(),0);
+    assert.equal(await save.count(),0);
   }
   assert.equal(files.length,0);
   for (const outcome of ['denied','invalid']) {
@@ -907,15 +934,15 @@ test('private downloads refuse foreign links, wrong types, identity attachments 
     await open('openLeaseDocument',{lease_document_path:key});
     assert.match(await dialog.innerText(),outcome === 'denied' ? /Could not download/ : /supported format/);
     assert.doesNotMatch(await dialog.innerText(),/private fixture error/);
-    assert.equal(await link.count(),0);
+    assert.equal(await save.count(),0);
   }
+  assert.equal(files.length,2);
   state.result = 'ok';
   await open('openLeaseDocument',{lease_document_path:key});
-  await link.waitFor();
-  const url = await link.getAttribute('href');
+  await save.waitFor();
   await page.evaluate(() => window.dispatchEvent(new Event('offline')));
   await dialog.waitFor({state:'detached'});
-  assert.equal(await page.evaluate(url => fetch(url).then(() => false,() => true),url),true);
+  assert.equal(await page.evaluate(() => downloadUrls.length),0);
   assert.equal(page.context().pages().length,1);
 });
 
@@ -940,19 +967,19 @@ test('private uploads validate content, use opaque keys, and keep the original f
 });
 
 test('open private downloads close when an account loses access', async t => {
-  const {page,dialog,link,state,open} = await privateFiles(t);
+  const {page,dialog,save,state,open} = await privateFiles(t);
   await page.setViewportSize({width:1366,height:900});
   await open('openLeaseDocument',{lease_document_path:user.id + '/' + randomUUID() + '/sample.pdf'});
-  await link.waitFor();
+  await save.waitFor();
   state.access = 'suspended';
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   await dialog.waitFor({state:'detached'});
   await page.getByRole('heading',{name:/Account Suspended/i}).first().waitFor();
-  assert.equal(await link.count(),0);
+  assert.equal(await save.count(),0);
 });
 
 test('a file prepared before suspension is discarded at the post-transfer check', async t => {
-  const {page,link,state,files} = await privateFiles(t);
+  const {page,save,state,files} = await privateFiles(t);
   state.access = 'suspended';
   await page.evaluate(key => {
     const app = Alpine.$data(document.querySelector('[x-data="mushavoApp()"]'));
@@ -960,18 +987,69 @@ test('a file prepared before suspension is discarded at the post-transfer check'
   },user.id + '/' + randomUUID() + '/sample.pdf');
   await page.getByRole('heading',{name:/Account Suspended/i}).first().waitFor();
   assert.equal(files.length,1);
-  assert.equal(await link.count(),0);
+  assert.equal(await save.count(),0);
 });
 
 test('a local private download expires after 30 seconds and cannot be reused', async t => {
-  const {page,dialog,link,open} = await privateFiles(t);
+  const {page,dialog,save,open,calls} = await privateFiles(t);
   await page.clock.install();
   await open('openLeaseDocument',{lease_document_path:user.id + '/' + randomUUID() + '/sample.pdf'});
-  await link.waitFor();
-  const url = await link.getAttribute('href');
+  await save.waitFor();
+  const stale = await save.elementHandle();
   await page.clock.fastForward(31000);
   await dialog.waitFor({state:'detached'});
-  assert.equal(await page.evaluate(url => fetch(url).then(() => false,() => true),url),true);
+  await stale.evaluate(button => button.click());
+  assert.equal(calls.filter(c => c.path.endsWith('/can_download_private_file')).length,0);
+  assert.equal(await page.evaluate(() => downloadUrls.length),0);
+});
+
+test('a prepared private file cannot be saved after permission is removed', async t => {
+  const {page,dialog,save,state,open,calls,files} = await privateFiles(t);
+  const path = user.id + '/' + randomUUID() + '/proof.pdf';
+  await open('openPaymentProof',{proof_file_path:path});
+  await save.waitFor();
+  state.allowed = false;
+  await save.click();
+  await dialog.getByText(/Could not download/).waitFor();
+  assert.equal(await save.count(),0);
+  assert.equal(await page.evaluate(() => downloadUrls.length),0);
+  assert.deepEqual(calls.filter(c => c.path.endsWith('/can_download_private_file')).map(c => c.body),
+    [{p_bucket:'payment-proofs',p_key:path}]);
+  assert.equal(files.length,1);
+});
+
+test('signing out another device blocks its prepared private file before the next poll', async t => {
+  const {page,save,state,open,calls,files} = await privateFiles(t);
+  const current = session();
+  const here = {is_current:true,device_label:'Current browser'};
+  const other = {...here,is_current:false,device_label:'Other browser'};
+  const desktop = await journey(t,{session:current,respond(call) {
+    if (call.path.endsWith('/my_active_sessions')) return healthy(state.access === 'active' ? [here,other] : [here]);
+    if (call.path === '/auth/v1/logout' && call.url.searchParams.get('scope') === 'others') {
+      state.access = 'session_expired';
+      return healthy(null,204);
+    }
+    return accountReads(call,'landlord');
+  }});
+  const downloads = [];
+  page.on('download',file => downloads.push(file));
+  await desktop.page.setViewportSize({width:1366,height:900});
+  await desktop.visit('client.html');
+  await desktop.page.getByRole('button',{name:'Settings',exact:true}).first().click();
+  await desktop.page.getByRole('button',{name:'Manage sessions'}).click();
+  const devices = desktop.page.getByRole('dialog',{name:'Signed-in devices'});
+  await devices.getByText('Other browser').waitFor();
+  await open('openLeaseDocument',{lease_document_path:user.id + '/' + randomUUID() + '/sample.pdf'});
+  await save.waitFor();
+  await devices.getByRole('button',{name:'Sign out other devices'}).click();
+  await devices.getByText('Other devices signed out.').waitFor();
+  await save.click();
+  await page.getByRole('button',{name:'Sign in',exact:true}).waitFor();
+  assert.equal(files.length,1);
+  assert.equal(calls.filter(c => c.path.endsWith('/can_download_private_file')).length,1);
+  assert.equal(downloads.length,0);
+  assert.equal(await page.evaluate(k => localStorage.getItem(k),sessionKey),null);
+  assert.equal(await desktop.page.evaluate(k => JSON.parse(localStorage.getItem(k)).refresh_token,sessionKey),current.refresh_token);
 });
 
 test('payment proof controls require their own permission even for a payment reviewer', async t => {

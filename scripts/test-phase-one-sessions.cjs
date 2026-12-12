@@ -49,6 +49,7 @@ test('Phase 1 session checks on the Data API, table and file boundaries', async 
   const devices = async () => (await query('select * from public.my_active_sessions()')).rows;
   const privateRows = () => value('select count(*)::int from public.properties');
   const storedFiles = () => value('select count(*)::int from storage.objects');
+  const canDownload = () => value("select public.can_download_private_file('lease-documents',$1)", [`${id(1)}/${id(14)}/fixture.pdf`]);
 
   await fixture(`
     insert into auth.users(id,email) values (#1,'one@example.invalid'), (#2,'two@example.invalid'),
@@ -147,20 +148,23 @@ test('Phase 1 session checks on the Data API, table and file boundaries', async 
   await t.test('revocation blocks an otherwise fresh JWT at the app, files and RPC exceptions', async () => {
     await login(1);
     assert.equal(await privateRows(), 1);
-    assert.equal(await storedFiles(), 1);
+    assert.equal(await storedFiles(), 0);
+    assert.equal(await canDownload(), true);
     await fixture('delete from auth.sessions where id=#1');
     await login(1);
     await guard('/rpc/my_account_access_state');
     assert.equal(await state(), 'session_expired');
     assert.equal(await privateRows(), 0);
     assert.equal(await storedFiles(), 0);
+    assert.equal(await canDownload(), false);
     for (const rpc of ['get_current_profile','submit_account_request','submit_cancellation_request',
-      'billing_my_overview','billing_accept_quote','delete_push_subscription','my_active_sessions','has_recent_sign_in']) {
+      'billing_my_overview','billing_accept_quote','delete_push_subscription','my_active_sessions','has_recent_sign_in','can_download_private_file']) {
       await assert.rejects(guard('/rpc/' + rpc), { code: 'PT401' });
     }
     await login(1,6);
     assert.equal(await state(),'active');
     assert.equal(await privateRows(), 1);
+    assert.equal(await canDownload(), true);
     assert.equal((await devices()).length, 1);
   });
 
