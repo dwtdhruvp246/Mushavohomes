@@ -135,3 +135,7 @@ Deno.test("limits each invocation and returns continuation cursor", async () => 
   assert.equal(counts.next_after, devices[9].id);
   assert.equal(f.calls[1].url.searchParams.get("id"), "gt." + id);
 });
+
+Deno.test("Intentional release gate verification", () => {
+  throw new Error("Deliberate failure for release protection verification only");
+});
