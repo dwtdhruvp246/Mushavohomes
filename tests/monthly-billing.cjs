@@ -35,16 +35,20 @@ async function billingDialog(browser,db,actor,plan,errors) {
   const page = await browser.newPage({viewport:{width:720,height:760},serviceWorkers:'block'});
   page.setDefaultTimeout(5000);
   const site = 'https://billing-fixture.invalid/';
+  const assetRoot = process.env.MUSHAVO_TEST_SITE || path.join(root,'dist');
+  const headers = require('../scripts/test-support/site-headers.cjs')(assetRoot);
   await page.route('**/*', route => route.request().url() === site
-      ? route.fulfill({contentType:'text/html',body:'<!doctype html><html lang="en"><title>Billing test</title><body></body></html>'})
+      ? route.fulfill({headers,contentType:'text/html; charset=utf-8',body:'<!doctype html><html lang="en"><title>Billing test</title><body></body></html>'})
       : route.abort());
+  await page.route(site + 'monthly-billing.js', route => route.fulfill({
+    path:path.join(assetRoot,'monthly-billing.js'), headers, contentType:'application/javascript; charset=utf-8'
+  }));
   await page.goto(site);
   await page.exposeFunction('billingRpc',async (name,args) => {
     try { return {data:await rpc(db,actor,name,args),error:null}; }
     catch (e) { errors.push(name+': '+e.message); return {data:null,error:{code:e.code,message:e.message}}; }
   });
-  const assetRoot = process.env.MUSHAVO_TEST_SITE || path.join(root,'dist');
-  await page.addScriptTag({path:path.join(assetRoot,'monthly-billing.js')});
+  await page.addScriptTag({url:site + 'monthly-billing.js'});
   await page.evaluate(options => window.MushavoMonthlyBilling.open({
     ...options, client:{rpc:window.billingRpc},
     confirmRecentSignIn:async () => (await window.billingRpc('has_recent_sign_in',{})).data === true

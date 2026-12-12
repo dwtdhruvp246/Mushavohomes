@@ -1,0 +1,87 @@
+name: Mushavo CI
+
+on:
+  pull_request:
+  merge_group:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    # Keep this name stable for the required status check on main.
+    name: Release checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          # The upgrade rehearsal reads a pinned historical schema from Git.
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: v2.9.9
+          cache: false
+
+      - name: Install and audit both locked package trees
+        run: |
+          for directory in . supabase/functions/send-web-push; do
+            npm --prefix "$directory" ci --include=dev --ignore-scripts --no-audit --no-fund
+            npm --prefix "$directory" audit --include=dev --audit-level=moderate
+          done
+
+      - name: Build and inspect the public release
+        run: |
+          npm run build
+          if ! git diff --quiet -- assets; then
+            echo "Regenerate and review the tracked browser assets before publishing."
+            exit 1
+          fi
+          node scripts/check-release.cjs
+
+      - name: Check private downloads and test simulated push delivery
+        working-directory: supabase/functions/send-web-push
+        run: |
+          deno check --no-lock --cached-only --node-modules-dir=manual index.ts ../private-download/index.ts
+          deno test --no-lock --cached-only --node-modules-dir=manual --allow-env --reporter=tap sender_test.ts | tee "$RUNNER_TEMP/push.tap"
+          grep -Eq '^1\.\.[1-9][0-9]*$' "$RUNNER_TEMP/push.tap"
+          if grep -Eq ' # (SKIP|TODO)' "$RUNNER_TEMP/push.tap"; then
+            echo "Push sender tests must all run."
+            exit 1
+          fi
+
+      - name: Compare fresh and upgraded database permissions on invented records
+        run: |
+          node scripts/rehearse-ledger-upgrade.cjs --fresh | tee "$RUNNER_TEMP/fresh.json"
+          node scripts/rehearse-ledger-upgrade.cjs --phase-one-base | tee "$RUNNER_TEMP/upgrade.json"
+          node - "$RUNNER_TEMP/fresh.json" "$RUNNER_TEMP/upgrade.json" <<'NODE'
+          const [fresh, upgrade] = process.argv.slice(2).map(file => require(file));
+          const assert = require('node:assert/strict');
+          assert.ok(fresh.catalog);
+          assert.deepEqual(upgrade.catalog, fresh.catalog);
+          NODE
+
+      - name: Install the locked Playwright Chromium browser
+        run: ./node_modules/.bin/playwright install --with-deps chromium
+
+      - name: Run application, database and isolated browser tests
+        env:
+          NODE_OPTIONS: --test-reporter=tap
+        run: |
+          for suite in test test:browser; do
+            log="$RUNNER_TEMP/$suite.tap"
+            npm run "$suite" | tee "$log"
+            grep -Eq '^# pass [1-9][0-9]*$' "$log"
+            grep -Fxq '# skipped 0' "$log"
+            grep -Fxq '# todo 0' "$log"
+          done

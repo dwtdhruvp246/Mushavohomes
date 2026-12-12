@@ -9,6 +9,7 @@ const { test, before, after } = require('node:test');
 const { chromium } = require('playwright');
 
 const root = path.resolve(process.env.MUSHAVO_TEST_SITE || path.join(__dirname, '..', 'dist'));
+const siteHeaders = require('../scripts/test-support/site-headers.cjs')(root);
 const site = 'https://mushavo.test';
 const country = {
   id: '11111111-1111-4111-8111-111111111111', name: 'Malaysia',
@@ -71,7 +72,7 @@ async function journey(t, options = {}) {
         unexpected.push(url.pathname);
         return route.fulfill({status:404});
       }
-      return route.fulfill({path:file, contentType:mime[path.extname(file)] || 'application/octet-stream'});
+      return route.fulfill({path:file, headers:siteHeaders, contentType:mime[path.extname(file)] || 'application/octet-stream'});
     }
     if (url.origin !== api.origin) {
       unexpected.push(url.hostname);
@@ -352,6 +353,28 @@ test('free landlord signup validates passwords, registers, and ends only its tem
   assert.equal(await page.evaluate(k => localStorage.getItem(k),sessionKey),null);
 });
 
+test('the browser blocks unapproved inline code and permits languages and PDF generation', async t => {
+  const {page,visit} = await journey(t);
+  const response = await visit('client.html');
+  assert.equal(response.headers()['x-frame-options'], 'DENY');
+  assert.equal(response.headers()['x-content-type-options'], 'nosniff');
+  assert.equal(response.headers()['referrer-policy'], 'no-referrer');
+  await page.waitForFunction(() => window.MushavoI18n && window.jspdf);
+  const result = await page.evaluate(() => {
+    const script = document.createElement('script');
+    script.textContent = 'window.unapprovedScriptRan = true';
+    document.body.append(script);
+    const languages = ['ms','zh','en'].map(language => {
+      window.MushavoI18n.setLanguage(language);
+      return document.documentElement.lang;
+    });
+    const pdf = new window.jspdf.jsPDF();
+    pdf.text('Fictional receipt',10,10);
+    return {blocked:!window.unapprovedScriptRan, languages, prefix:pdf.output().slice(0,5)};
+  });
+  assert.deepEqual(result, {blocked:true, languages:['ms','zh-CN','en'], prefix:'%PDF-'});
+});
+
 test('ten mobile entry points pass keyboard-menu, width and automated WCAG checks', async t => {
   const {page,visit} = await journey(t,{respond(call) {
     if (call.path === '/rest/v1/pricing_plans' || call.path.endsWith('/get_public_unit_listings')) return healthy([]);
@@ -370,7 +393,8 @@ test('ten mobile entry points pass keyboard-menu, width and automated WCAG check
       await page.keyboard.press('Enter');
       assert.equal(await menu.getAttribute('aria-expanded'),'false');
     }
-    await page.addScriptTag({path:require.resolve('axe-core/axe.min.js')});
+    // The accessibility harness runs through Playwright, outside the page's scripts.
+    await page.evaluate(fs.readFileSync(require.resolve('axe-core/axe.min.js'),'utf8'));
     const result = await page.evaluate(async () => {
       const report = await axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa']}});
       return {failed:report.violations.map(v => ({rule:v.id,targets:v.nodes.map(n => n.target)})),overflow:document.documentElement.scrollWidth > innerWidth};
