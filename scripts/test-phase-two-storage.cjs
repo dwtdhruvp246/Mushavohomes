@@ -26,6 +26,7 @@ test('private Storage authorization and tenant attachment retention', async t =>
     await db.exec(n ? 'set role authenticated' : 'set role anon');
   };
   const names = async () => (await query('select name from storage.objects order by name')).rows.map(r => r.name);
+  const allowed = async (bucket,name) => (await query('select public.can_download_private_file($1,$2) as ok',[bucket,name])).rows[0].ok;
   const documents = async () => (await query('select document_type from tenant_documents order by 1')).rows.map(r => r.document_type);
   const put = (bucket,name) => query('insert into storage.objects(bucket_id,name) values($1,$2)',[bucket,name]);
   const remove = async name => (await query('delete from storage.objects where name=$1 returning name',[name])).rows;
@@ -39,7 +40,9 @@ test('private Storage authorization and tenant attachment retention', async t =>
     grant select,insert,update,delete on storage.objects to authenticated;`);
   const migration = read('supabase/migrations/20261212120740_phase_two_private_downloads.sql').trim();
   const infoMigration = read('supabase/migrations/20261212133615_phase_two_private_download_info.sql').trim();
+  const gatewayMigration = read('supabase/migrations/20261212134120_phase_two_download_gateway.sql').trim();
   const schema = read('rentradar_loop1_schema.sql');
+  assert.ok(gatewayMigration && schema.includes(gatewayMigration) && read('existing_database_patch.sql').includes(gatewayMigration));
   assert.ok(infoMigration && schema.includes(infoMigration) && read('existing_database_patch.sql').includes(infoMigration));
   assert.ok(schema.includes(migration) && read('existing_database_patch.sql').includes(migration),
     'canonical and cumulative installations include the same Storage boundary');
@@ -97,6 +100,13 @@ test('private Storage authorization and tenant attachment retention', async t =>
   `);
   await install(db,migration);
   await install(db,migration);
+  // Pass the invented object paths to the RPC independently of Storage RLS.
+  // The candidate list includes superseded and identity-labelled objects.
+  const candidates = (await query('select bucket_id,name from storage.objects')).rows;
+  const downloadable = async () => (await query(`
+    select name from jsonb_to_recordset($1::jsonb) as f(bucket_id text,name text)
+    where public.can_download_private_file(bucket_id,name) order by name`,
+    [JSON.stringify(candidates)])).rows.map(r => r.name);
 
   await t.test('hosted information checks use the same registered private files as downloads', async () => {
     await as(1,info);
@@ -114,19 +124,37 @@ test('private Storage authorization and tenant attachment retention', async t =>
     }
   });
 
-  await t.test('only current objects are readable by the owner, linked tenant and scoped staff', async () => {
+  await t.test('the gateway denies direct GET and information reads, including to the owner', async () => {
+    await seed('');
+    await install(db,gatewayMigration);
+    await install(db,gatewayMigration);
+    for (const n of [0,1,2,3,4,5,6,7,8]) {
+      await as(n,get);
+      assert.deepEqual(await names(),[]);
+      await op(info);
+      assert.deepEqual(await names(),[]);
+    }
+    await as(0);
+    await assert.rejects(allowed('lease-documents',lease),{code:'42501'});
+    await as(1,'');
+    for (const [bucket,name] of [['listing-photos',lease],['tenant-documents',lease],['lease-documents',lease+'.old'],
+      ['tenant-documents',identity],['tenant-documents',support+'/extra'],['lease-documents',null],[null,lease]]) {
+      assert.equal(await allowed(bucket,name),false);
+    }
+  });
+  await t.test('the download RPC limits registered objects to the same eligible roles', async () => {
     for (const n of [1,3,4,5,6]) {
-      await as(n);
-      assert.deepEqual(await names(),all,'account '+n);
+      await as(n,'');
+      assert.deepEqual(await downloadable(),all,'account '+n);
       assert.deepEqual(await documents(),['lease_support']);
     }
-    for (const n of [0,2,8]) {
+    for (const n of [2,8]) {
       await as(n);
-      assert.deepEqual(await names(),[]);
-      if (n) assert.deepEqual(await documents(),[]);
+      assert.deepEqual(await downloadable(),[]);
+      assert.deepEqual(await documents(),[]);
     }
     await as(7);
-    assert.deepEqual(await names(),[evidence,support].sort());
+    assert.deepEqual(await downloadable(),[evidence,support].sort());
     assert.deepEqual(await documents(),['lease_support']);
   });
   await t.test('signing, listing, copying, missing operations and signed upload requests fail closed', async () => {
@@ -159,19 +187,28 @@ test('private Storage authorization and tenant attachment retention', async t =>
     await as(1,'object.upload');
     await put('tenant-documents',newDoc);
     await assert.rejects(put('tenant-documents',key(1,14,'wrong.pdf')),{code:'42501'});
+    await op('object.upload_update');
+    assert.equal((await query('update storage.objects set metadata=$1 where name=$2 returning name',[{},newDoc])).rows.length,1);
     await op(get);
-    assert.ok(!(await names()).includes(newDoc));
+    assert.equal(await allowed('tenant-documents',newDoc),false);
     await attach('lease_support',newDoc);
-    assert.ok((await names()).includes(newDoc));
+    candidates.push({bucket_id:'tenant-documents',name:newDoc});
+    assert.equal(await allowed('tenant-documents',newDoc),true);
+    assert.deepEqual(await names(),[]);
     await as(3,'object.upload');
     await put('payment-proofs',proof+'2');
     await op('object.delete_many');
     assert.equal((await remove(proof+'2')).length,1);
+    await op('object.upload');
+    await put('payment-proofs',proof+'3');
+    await op('object.delete');
+    assert.equal((await remove(proof+'3')).length,1);
     await as(4,'object.upload');
     await put('payment-proofs',receipt+'2');
     await query("select attach_payment_record_proof($1,$2,'review.pdf',200)",[id(16),receipt+'2']);
     await op(get);
-    const visible = await names();
+    candidates.push({bucket_id:'payment-proofs',name:receipt+'2'});
+    const visible = await downloadable();
     assert.ok(visible.includes(receipt+'2') && !visible.includes(receipt));
     const newProof = key(1,19,'new.pdf');
     await query(`insert into payments(id,lease_id,amount_paid,payment_date,payment_method,payment_purpose,recorded_by)
@@ -180,7 +217,8 @@ test('private Storage authorization and tenant attachment retention', async t =>
     await put('payment-proofs',newProof);
     await query("select attach_payment_record_proof($1,$2,'new.pdf',300)",[id(19),newProof]);
     await op(get);
-    assert.ok((await names()).includes(newProof));
+    candidates.push({bucket_id:'payment-proofs',name:newProof});
+    assert.equal(await allowed('payment-proofs',newProof),true);
     await as(2,'object.upload');
     await assert.rejects(put('lease-documents',lease+'3'),{code:'42501'});
   });
@@ -189,10 +227,11 @@ test('private Storage authorization and tenant attachment retention', async t =>
       update management_landlord_permissions set can_view_payment_proofs=false where leader_profile_id=#5;`);
     for (const n of [4,5,6]) {
       await as(n);
-      const visible = await names();
+      const visible = await downloadable();
       await op(info);
-      assert.deepEqual(await names(),visible);
-      assert.ok(visible.includes(photo) && !visible.includes(proof) && !visible.includes(receipt+'2'));
+      assert.deepEqual(await names(),[]);
+      assert.ok(visible.includes(photo));
+      assert.ok(!candidates.some(f => f.bucket_id === 'payment-proofs' && visible.includes(f.name)));
       if (n===4) {
         assert.ok(!visible.includes(lease));
         assert.deepEqual(await documents(),[]);
@@ -202,25 +241,26 @@ test('private Storage authorization and tenant attachment retention', async t =>
       update management_staff_permissions set all_properties=false,property_ids='{}' where staff_profile_id=#6;`);
     for (const n of [4,6]) {
       await as(n);
-      assert.deepEqual(await names(),[]);
+      assert.deepEqual(await downloadable(),[]);
     }
     await as(5);
-    assert.ok((await names()).includes(photo));
+    assert.ok((await downloadable()).includes(photo));
   });
   await t.test('suspension, tenant withdrawal and revoked sessions stop downloads without deleting history', async () => {
     await seed("update profiles set access_suspended_at=now() where id=#3");
     await as(3);
-    assert.deepEqual(await names(),[]);
+    assert.deepEqual(await downloadable(),[]);
     await seed(`set request.jwt.claim.sub = #1;
       update profiles set access_suspended_at=null where id=#3;
       update tenants set archived_at=now() where id=#13;`);
     await as(3);
-    assert.deepEqual(await names(),[]);
+    assert.deepEqual(await downloadable(),[]);
     assert.deepEqual(await documents(),[]);
     await as(1);
-    assert.ok((await names()).includes(evidence));
+    assert.ok((await downloadable()).includes(evidence));
     await seed('delete from auth.sessions where user_id=#1');
     await as(1);
+    assert.deepEqual(await downloadable(),[]);
     assert.deepEqual(await names(),[]);
     await op(info);
     assert.deepEqual(await names(),[]);

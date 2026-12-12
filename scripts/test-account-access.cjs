@@ -52,12 +52,13 @@ test('account status, private row, API and file boundaries', async t => {
   await run("set storage.operation='object.get_authenticated'");
   await run("insert into storage.objects(bucket_id,name) values ('lease-documents',$1)",[fileName]);
   const privateRows = () => first('select count(*)::int from public.properties');
-  const files = () => first("select count(*)::int from storage.objects where bucket_id='lease-documents'");
+  const canDownload = () => first("select public.can_download_private_file('lease-documents',$1)",[fileName]);
 
   await t.test('current owner, independent tenant, other owner, personal staff, IPM and PMC initial entitlements',async () => {
     for (const n of [1,2,3,4,5,6,7,8,90]) { await role(n); assert.equal(await state(),'active',`account ${n}`); }
-    await role(1); assert.equal(await privateRows(),1); assert.equal(await files(),1);
-    await role(2); assert.equal(await privateRows(),0); assert.equal(await files(),0);
+    await role(1); assert.equal(await privateRows(),1); assert.equal(await canDownload(),true);
+    assert.deepEqual((await run("select name from storage.objects where bucket_id='lease-documents'")).rows,[]);
+    await role(2); assert.equal(await privateRows(),0); assert.equal(await canDownload(),false);
     await role(9); assert.equal(await state(),'pending');
     await role(10); assert.equal(await state(),'onboarding'); await allowsRequest('/rpc/register_tenant_account');
     await allowsRequest('/countries','GET'); await allowsRequest('/rpc/signup_markets'); await allowsRequest('/rpc/signup_market_enabled'); await assert.rejects(allowsRequest('/rpc/get_admin_dashboard'), {code:'42501'});
@@ -66,14 +67,14 @@ test('account status, private row, API and file boundaries', async t => {
   });
   await t.test('suspension hides existing rows/files, blocks private RPC requests, preserves account support and reactivation',async () => {
     await admin(); await run("update public.landlord_subscriptions set access_suspended_at=now() where landlord_id=$1",[id(1)]);
-    for (const n of [1,4]) { await role(n); assert.equal(await state(),'suspended'); assert.equal(await privateRows(),0); assert.equal(await files(),0); }
+    for (const n of [1,4]) { await role(n); assert.equal(await state(),'suspended'); assert.equal(await privateRows(),0); assert.equal(await canDownload(),false); }
     await role(1); await assert.rejects(allowsRequest('/rpc/get_current_profile'),{code:'42501'});
     await assert.rejects(run("insert into public.properties(landlord_id,name,address,city) values($1,'Blocked','Example','Test')",[id(1)]),{code:'42501'});
     await allowsRequest('/rpc/my_account_access_state'); await allowsRequest('/rpc/submit_account_request'); await allowsRequest('/rpc/delete_push_subscription');
-    await role(3); assert.equal(await state(),'active'); assert.equal(await files(),1);
+    await role(3); assert.equal(await state(),'active'); assert.equal(await canDownload(),true);
     await role(0,'service_role'); await allowsRequest('/rpc/get_current_profile');
     await admin(); await run("update public.landlord_subscriptions set access_suspended_at=null where landlord_id=$1",[id(1)]);
-    await role(1); assert.equal(await privateRows(),1); assert.equal(await files(),1);
+    await role(1); assert.equal(await privateRows(),1); assert.equal(await canDownload(),true);
   });
   await t.test('expiry, UTC last day and free plan exception; parent archive, company subscription, and IPM',async () => {
     await admin(); await run("update public.landlord_subscriptions set expires_at=(now() at time zone 'UTC')::date-1 where landlord_id=$1",[id(1)]);
