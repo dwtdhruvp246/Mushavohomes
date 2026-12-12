@@ -12,6 +12,7 @@ const read = file => readFileSync(resolve(__dirname, '..', file), 'utf8').replac
 const id = n => '62000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const key = (owner,row,file) => [id(owner), id(row), file].join('/');
 const get = 'object.get_authenticated';
+const info = 'object.get_authenticated_info';
 
 test('private Storage authorization and tenant attachment retention', async t => {
   const db = new PGlite({extensions:{pgcrypto}});
@@ -37,7 +38,9 @@ test('private Storage authorization and tenant attachment retention', async t =>
     grant select on storage.objects to anon;
     grant select,insert,update,delete on storage.objects to authenticated;`);
   const migration = read('supabase/migrations/20261212120740_phase_two_private_downloads.sql').trim();
+  const infoMigration = read('supabase/migrations/20261212133615_phase_two_private_download_info.sql').trim();
   const schema = read('rentradar_loop1_schema.sql');
+  assert.ok(infoMigration && schema.includes(infoMigration) && read('existing_database_patch.sql').includes(infoMigration));
   assert.ok(schema.includes(migration) && read('existing_database_patch.sql').includes(migration),
     'canonical and cumulative installations include the same Storage boundary');
   await install(db,schema);
@@ -95,6 +98,22 @@ test('private Storage authorization and tenant attachment retention', async t =>
   await install(db,migration);
   await install(db,migration);
 
+  await t.test('hosted information checks use the same registered private files as downloads', async () => {
+    await as(1,info);
+    assert.deepEqual(await names(),[], 'original read policy blocked the hosted information check');
+    await seed('');
+    await install(db,infoMigration);
+    await install(db,infoMigration);
+    for (const n of [1,3,4,5,6]) {
+      await as(n,info);
+      assert.deepEqual(await names(),all);
+    }
+    for (const n of [0,2,8]) {
+      await as(n,info);
+      assert.deepEqual(await names(),[]);
+    }
+  });
+
   await t.test('only current objects are readable by the owner, linked tenant and scoped staff', async () => {
     for (const n of [1,3,4,5,6]) {
       await as(n);
@@ -112,7 +131,7 @@ test('private Storage authorization and tenant attachment retention', async t =>
   });
   await t.test('signing, listing, copying, missing operations and signed upload requests fail closed', async () => {
     await as(1);
-    for (const operation of ['', 'object.sign','object.sign_many','object.get_public','object.list',
+    for (const operation of ['', 'object.head_authenticated_info','object.sign','object.sign_many','object.get_public','object.list',
       'object.list_v2','object.copy','object.move','object.sign_upload_url','render.image_authenticated']) {
       await op(operation);
       assert.deepEqual(await names(),[],operation);
@@ -171,6 +190,8 @@ test('private Storage authorization and tenant attachment retention', async t =>
     for (const n of [4,5,6]) {
       await as(n);
       const visible = await names();
+      await op(info);
+      assert.deepEqual(await names(),visible);
       assert.ok(visible.includes(photo) && !visible.includes(proof) && !visible.includes(receipt+'2'));
       if (n===4) {
         assert.ok(!visible.includes(lease));
@@ -200,6 +221,8 @@ test('private Storage authorization and tenant attachment retention', async t =>
     assert.ok((await names()).includes(evidence));
     await seed('delete from auth.sessions where user_id=#1');
     await as(1);
+    assert.deepEqual(await names(),[]);
+    await op(info);
     assert.deepEqual(await names(),[]);
     await as(1,'object.upload');
     await assert.rejects(put('lease-documents',lease+'4'),{code:'42501'});

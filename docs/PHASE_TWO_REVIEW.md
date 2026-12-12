@@ -30,7 +30,7 @@ The owner and privacy lead still need to decide which existing records must be k
 ## Before any rollout
 
 1. **Owner and privacy lead** — Approve the market and retention decisions. Assign a reviewer for access, correction and deletion requests. For each older ID, record its source reference, reason, reviewer, decision and review date in a restricted register. Keep the ID itself out of tickets, email and logs. Review the existing privacy draft before publishing.
-2. **Database lead** — In isolated staging with invented records, verify a restorable database and separate object backup. Verify the execution role, Auth schema permissions, Realtime publication and the Data API pre-request hook. Confirm the private schema is excluded from exposed schemas. Keep writes and signup paused during the transition. Run the two migrations in order, each in its own transaction. The full schema and cumulative patch are alternative installation routes. Do not run all routes against one project.
+2. **Database lead** — In isolated staging with invented records, verify a restorable database and separate object backup. Verify the execution role, Auth schema permissions, Realtime publication and the Data API pre-request hook. Confirm the private schema is excluded from exposed schemas. Keep writes and signup paused during the transition. Run the migrations in order, each in its own transaction. The full schema and cumulative patch are alternative installation routes. Do not run all routes against one project.
 3. **Release lead** — Coordinate deployment of the built client immediately after the database changes. Old clients can request the retired ID or attempt signed links. Require a refresh and replace old sessions before opening access. Do not use a public preview against a live backend for test submissions.
 4. **QA lead** — Test on two staging devices. Create and invite a tenant with no ID, accept the relationship, and inspect list responses and exports for the synthetic ID. Repeat with a scoped staff account, an unrelated tenant, a manager and an administrator. Upload and download all five permitted file types. Check a blocked identity document, an out-of-scope property, permission removal and an archived link. Suspend an account during a transfer and sign out the other device. Verify new reads stop, the open view clears and private updates stop. Check already issued links at expiry. Repeat the approved disposal procedure with synthetic records and check the backup restore process.
 5. **Owner** — Approve the release separately after reviewing staging evidence. If a check fails, keep intake paused. Roll back a failed transaction. If a migration has committed, retain the privacy restrictions, reconcile intervening writes and correct the problem in staging before resuming. Restoring the previous database could expose IDs again.
@@ -39,6 +39,9 @@ The owner and privacy lead still need to decide which existing records must be k
 
 1. [Tenant privacy](../supabase/migrations/20261212120738_phase_two_tenant_privacy.sql)
 2. [Private downloads](../supabase/migrations/20261212120740_phase_two_private_downloads.sql)
+3. [Authenticated file information](../supabase/migrations/20261212133615_phase_two_private_download_info.sql)
+
+On hosted Storage, the information check and the download use the same session and registered-file permissions. Test both operations against every private file category.
 
 ### Limits to verify
 
