@@ -1,5 +1,7 @@
 # Account access at launch
 
+See the [12 December Phase 1 review](PHASE_ONE_REVIEW.md) for session revocation, sensitive actions, local verification and rollout dependencies.
+
 The candidate checks the signed-in account before loading the private client. The API evaluates current database entitlements on each protected request, so an existing login token cannot extend an entitlement once the server controls below are active. The foreground client refreshes its access state every 30 seconds while it is showing a signed-in workspace. A user can still open the public support and account-request forms.
 
 ## Entitlements

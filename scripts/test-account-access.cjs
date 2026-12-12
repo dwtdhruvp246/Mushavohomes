@@ -10,6 +10,7 @@ const id = n => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
 
 async function install(db) {
   await db.exec(fs.readFileSync(path.join(__dirname, 'test-support/account-platform.sql'), 'utf8'));
+  await db.exec(fs.readFileSync(path.join(__dirname, 'test-support/session-fixture.sql'), 'utf8'));
   const schema = fs.readFileSync(path.join(root, 'rentradar_loop1_schema.sql'), 'utf8').replaceAll('\r', '');
   for (const section of schema.split(/^commit;[ \t]*$/mi)) {
     if (section.trim()) await db.exec(section + (/^begin;[ \t]*$/mi.test(section) ? '\ncommit;' : ''));
@@ -31,6 +32,7 @@ test('account status, private row, API and file boundaries', async t => {
     await run("select set_config('request.path',$1,false), set_config('request.method',$2,false)",[url,method]);
     return run('select public.mushavo_guard_data_request()');
   };
+  await run('insert into auth.users(id,email) values ($1,$2)',[id(10),'onboarding@example.invalid']);
   const profiles = [[90,'super_admin'],[1,'landlord'],[2,'landlord'],[3,'tenant'],[4,'staff'],[5,'staff'],[6,'management_leader'],[7,'management_staff'],[8,'admin_staff'],[9,'staff']];
   for (const [n, roleName] of profiles) {
     await run('insert into auth.users(id,email) values ($1,$2)',[id(n),`test${n}@example.invalid`]);
