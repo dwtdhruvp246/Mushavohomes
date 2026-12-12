@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const publicFiles = require('./public-files.json');
+const { pageRenderer } = require('./release-pages.cjs');
 const siteHeaders = require('./test-support/site-headers.cjs');
 const root = path.resolve(__dirname, '..');
 const dist = path.join(root, 'dist');
@@ -43,7 +44,12 @@ function checkRelease() {
   const output = fs.readdirSync(dist, {recursive:true, withFileTypes:true})
     .filter(entry => !entry.isDirectory())
     .map(entry => path.relative(dist, path.join(entry.parentPath,entry.name)).split(path.sep).join('/'));
-  assert.deepEqual(output.sort(), [...publicFiles,'_headers'].sort(), 'Unexpected or missing release files');
+  assert.deepEqual(output.sort(), [...publicFiles,'version.json','_headers'].sort(), 'Unexpected or missing release files');
+  const marker = inspect('dist/version.json').toString();
+  const { version } = JSON.parse(marker);
+  assert.match(version, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.equal(marker, JSON.stringify({ version }), 'Unexpected release metadata');
+  const render = pageRenderer(root, version);
   const headers = siteHeaders(dist, false);
   assert.equal(headers['x-content-type-options'], 'nosniff');
   assert.equal(headers['x-frame-options'], 'DENY');
@@ -55,29 +61,30 @@ function checkRelease() {
   assert.match(policy, /(?:^|; )script-src 'self'(?: 'unsafe-eval')?(?: 'sha256-[A-Za-z0-9+/]{43}=')+(?:;|$)/);
   inspect('dist/_headers');
   for (const name of publicFiles) {
-    if (!tracked.has(name) || !/^(?:[\w-]+\.(?:html|js|png|webmanifest)|icons\/[\w-]+\.png|assets\/(?:fonts\/)?[\w-]+\.(?:css|woff2|js|txt))$/.test(name) || name === 'ai-lease-worker.js') {
+    if (!tracked.has(name) || !/^(?:update-notice\.css|[\w-]+\.(?:html|js|png|webmanifest)|icons\/[\w-]+\.png|assets\/(?:fonts\/)?[\w-]+\.(?:css|woff2|js|txt))$/.test(name) || name === 'ai-lease-worker.js') {
       throw new Error('Only tracked public web assets may be released');
     }
     const bytes = inspect('dist/' + name);
     let source = fs.readFileSync(path.join(root, name));
     if (name === 'sw.js') {
-      const stamp = bytes.toString().match(/const BUILD_VERSION = '([\w.-]+)';/)?.[1];
-      assert.ok(stamp && stamp !== '__MUSHAVO_BUILD_VERSION__', 'Service worker build version missing');
-      source = Buffer.from(source.toString().replaceAll('__MUSHAVO_BUILD_VERSION__', stamp));
+      source = Buffer.from(source.toString().replaceAll('__MUSHAVO_BUILD_VERSION__', version));
+    } else if (name.endsWith('.html')) {
+      source = Buffer.from(render(name, source.toString()));
     }
     if (!bytes.equals(source)) throw new Error('Build differs from source for ' + name);
     if (!name.endsWith('.html')) continue;
     for (const [,attrs,body] of bytes.toString().matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
       const src = attrs.match(/\bsrc=["']([^"']+)["']/i)?.[1];
       if (src) {
-        assert.ok(publicFiles.includes(src.replace(/^\//,'')) && src.endsWith('.js'), 'Review script source on ' + name);
+        const script = src.match(/^\/?([\w/-]+\.js)\?v=[a-f0-9]{16}$/)?.[1];
+        assert.ok(publicFiles.includes(script), 'Review script source on ' + name);
       } else {
         const hash = createHash('sha256').update(body.replace(/\r\n?/g,'\n')).digest('base64');
         assert.ok(policy.includes("'sha256-" + hash + "'"), 'Inline script missing from policy on ' + name);
       }
     }
   }
-  console.log('Checked ' + tracked.size + ' tracked files, ' + publicFiles.length + ' public assets and the site header rules.');
+  console.log('Checked ' + tracked.size + ' tracked files, ' + (publicFiles.length + 1) + ' public assets and the site header rules.');
 }
 
 if (require.main === module) checkRelease();

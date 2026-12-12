@@ -35,6 +35,8 @@
   "mushavo-logo.png",
   "manifest.webmanifest",
   "pwa-register.js",
+  "update-notice.js",
+  "update-notice.css",
   "sw.js",
   "offline.html",
   "icons/pwa-192.png",
