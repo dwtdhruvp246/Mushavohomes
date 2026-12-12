@@ -21,7 +21,7 @@ const user = {
 const signup = fs.readFileSync(path.join(root, 'landlord-signup.html'), 'utf8');
 const api = new URL(signup.match(/SUPABASE_URL\s*=\s*['"]([^'"]+)['"]/)[1]);
 const sessionKey = 'sb-' + api.hostname.split('.')[0] + '-auth-token';
-const newPassword = 'Tide desk rain!';
+const newPassword = 'Tide 42!';
 const mime = {'.html':'text/html', '.js':'application/javascript', '.css':'text/css', '.png':'image/png', '.woff2':'font/woff2', '.webmanifest':'application/manifest+json', '.txt':'text/plain'};
 const healthy = (data, status = 200) => ({ status, data });
 const unavailable = () => healthy({ code:'unavailable', message:'Unavailable fixture' }, 503);
@@ -281,13 +281,13 @@ test('a provider rate limit pauses sign-in attempts for one minute and allows re
   }});
   await page.clock.install();
   await visit('client.html');
-  await signIn(page,'older-secret');
+  await signIn(page,'legacy!');
   const alert = page.getByRole('alert');
   await alert.getByText(/too many sign-in attempts.*wait a minute/i).waitFor();
   limited = false;
   await page.getByRole('button',{name:'Sign in',exact:true}).click();
   await page.clock.fastForward(61000);
-  await signIn(page,'older-secret');
+  await signIn(page,'legacy!');
   await alert.getByText(/incorrect email or password/i).waitFor();
   assert.equal(calls.filter(c => c.path === '/auth/v1/token').length,2);
 });
@@ -318,10 +318,10 @@ async function fillSignup(page, name, countryId = country.id, password = newPass
 }
 
 for (const role of ['landlord','tenant']) {
-  test(role + ' signup blocks passwords shorter than 15 characters before sending credentials', async t => {
+  test(role + ' signup blocks passwords shorter than 8 characters before sending credentials', async t => {
     const {page,visit,calls} = await journey(t);
     await visit(role + '-signup.html');
-    const form = await fillSignup(page,'Fixture Visitor',country.id,newPassword.slice(0,14));
+    const form = await fillSignup(page,'Fixture Visitor',country.id,newPassword.slice(0,7));
     await form.locator('[type=submit]').click();
     assert.ok(await form.getByLabel('Password',{exact:true}).evaluate(el => el.validity.tooShort));
     assert.ok(!calls.some(c => c.path.startsWith('/auth/')));
@@ -423,7 +423,7 @@ test('an existing account can use its shorter password and end only its other se
   }});
   await page.setViewportSize({width:1366,height:900});
   await visit('client.html');
-  await signIn(page,'older-secret');
+  await signIn(page,'legacy!');
   await page.getByRole('button',{name:'Settings',exact:true}).first().click();
   await page.getByRole('button',{name:'Manage sessions'}).click();
   const dialog = page.getByRole('dialog',{name:'Signed-in devices'});
@@ -436,7 +436,7 @@ test('an existing account can use its shorter password and end only its other se
   assert.ok(await endOthers.isDisabled());
   assert.equal(calls.filter(c => c.path.endsWith('/my_active_sessions')).length,2);
   assert.equal(calls.filter(c => c.path === '/auth/v1/logout').length,1);
-  assert.equal(calls.find(c => c.path === '/auth/v1/token').body.password,'older-secret');
+  assert.equal(calls.find(c => c.path === '/auth/v1/token').body.password,'legacy!');
   assert.equal(await page.evaluate(k => JSON.parse(localStorage.getItem(k)).refresh_token,sessionKey),active.refresh_token);
 });
 
@@ -704,7 +704,7 @@ test('a payer can keep a quote and accept only after confirming identity, withou
   const {page,visit,calls} = await journey(t,{session:previous,respond(call) {
     if (call.path.endsWith('/has_recent_sign_in')) return healthy(recent);
     if (call.path === '/auth/v1/token') {
-      recent = call.body.email === user.email && call.body.password === 'older-secret';
+      recent = call.body.email === user.email && call.body.password === 'legacy!';
       return recent ? healthy(fresh) : healthy({error_code:'invalid_credentials',msg:'Invalid login credentials'},400);
     }
     if (call.path === '/auth/v1/logout' && call.url.searchParams.get('scope') === 'local') return healthy(null,204);
@@ -737,7 +737,7 @@ test('a payer can keep a quote and accept only after confirming identity, withou
   await identity.getByRole('button',{name:'Confirm',exact:true}).click();
   await identity.getByText(/incorrect email or password/i).waitFor();
   assert.equal(accepted,false);
-  await currentPassword.fill('older-secret');
+  await currentPassword.fill('legacy!');
   const [revoked] = await Promise.all([
     page.waitForRequest(req => req.method() === 'POST' && req.url().includes('/auth/v1/logout?scope=local')),
     identity.getByRole('button',{name:'Confirm',exact:true}).click()

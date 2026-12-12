@@ -4,7 +4,7 @@
 
 ## What changes in the app
 
-Landlord, tenant, staff, new invitation and both settings forms accept passphrases with spaces and password managers. New passwords need 15 Unicode code points, with a 72-byte UTF-8 maximum imposed by [Supabase Auth](https://github.com/supabase/auth/blob/master/internal/api/password.go). The app neither trims nor truncates them. The 15-character minimum is a product security decision informed by [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b.html#passwordver). This does not establish compliance with the full standard.
+Landlord, tenant, staff, new invitation and both settings forms accept passphrases with spaces and password managers. New passwords need 8 Unicode code points, with a 72-byte UTF-8 maximum imposed by [Supabase Auth](https://github.com/supabase/auth/blob/master/internal/api/password.go). The app neither trims nor truncates them. The owner selected a minimum of 8 characters. This is below the 15-character minimum for password-only sign-in in [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b.html#passwordver). This does not establish compliance with the full standard.
 
 Existing passwords still work at sign-in. Returning invitees select **I already have a Mushavo Homes account**, including after verifying their email. Failed sign-ins never create accounts. Changing a password sends the current and new passwords together to Supabase Auth. This form is for signed-in users. Recovery is a separate provider flow and must be verified separately.
 
@@ -12,7 +12,7 @@ Existing passwords still work at sign-in. Returning invitees select **I already 
 
 | Owner | Required check | Evidence to retain |
 | --- | --- | --- |
-| Engineering | In the project's [password settings](https://supabase.com/docs/guides/auth/password-security), set the minimum to 15. Enable **Require current password when changing password**. Preserve existing protections. A separate nonce-based option for older sessions may require signing in again. | Dated settings confirmation and staged results for missing, wrong and correct current password. |
+| Engineering | In the project's [password settings](https://supabase.com/docs/guides/auth/password-security), set the minimum to 8. Enable **Require current password when changing password**. Preserve existing protections. A separate nonce-based option for older sessions may require signing in again. | Dated settings confirmation and staged results for missing, wrong and correct current password. |
 | Owner and privacy lead | Confirm the plan and approve Supabase's leaked-password protection, which uses the Have I Been Pwned service and requires Pro or higher. Review existing vendor disclosures first. If unavailable, record an unresolved decision on screening and budget. | Verified setting and plan. No direct checks from browser code and no customer credentials in test evidence. |
 | Engineering | Review [rate limits](https://supabase.com/docs/guides/auth/rate-limits) on the correct project. The published defaults per IP per five minutes are 150 token requests, 30 sign-up and user requests, and 30 verification requests in separate buckets. Password grants and token refreshes share the token budget. Keep stricter limits in place and account for shared office networks. | Record the actual settings. Browser backoff and simulated 429 responses demonstrate user feedback only. |
 | Owner and operations | Approve the [password-changed security notification](https://supabase.com/blog/introducing-seven-new-email-templates-for-auth) under Auth emails and review the [email draft](../supabase/templates/password_changed_notification.html). Confirm a monitored support route and an approved delivery setup. The [default mailer](https://supabase.com/docs/guides/auth/auth-smtp) restricts recipients to the project team and allows two messages per hour. | Verify sender, recipient, subject, timing and support instructions with an approved test mailbox. Never attach an unredacted message or an Auth configuration export. |
@@ -25,7 +25,7 @@ In a disposable local project, merge these keys into existing sections of `supab
 
 ```toml
 [auth]
-minimum_password_length = 15
+minimum_password_length = 8
 
 [auth.email]
 require_current_password = true
@@ -48,7 +48,7 @@ token_verifications = 30
 
 ```json
 {
-  "password_min_length": 15,
+  "password_min_length": 8,
   "security_update_password_require_current_password": true,
   "rate_limit_token_refresh": 150,
   "password_hibp_enabled": true,
@@ -56,5 +56,5 @@ token_verifications = 30
 }
 ```
 
-3. With a disposable local Auth instance, confirm direct provider rejection of 14 characters and acceptance of 15, including Unicode. Use only synthetic accounts. Check that an ordinary session with a missing or wrong current password leaves the credential unchanged and produces no notification. A successful change must produce exactly one captured notice for that account. Check that the old password fails, the new one succeeds, and the notice contains no credentials, login link or token.
+3. With a disposable local Auth instance, confirm direct provider rejection of 7 characters and acceptance of 8, including Unicode. Use only synthetic accounts. Check that an ordinary session with a missing or wrong current password leaves the credential unchanged and produces no notification. A successful change must produce exactly one captured notice for that account. Check that the old password fails, the new one succeeds, and the notice contains no credentials, login link or token.
 4. In an approved test environment, verify the actual provider settings, delivery and account recovery before release. Inspect throttling configuration without flooding sign-in endpoints. Record pass, failure or unverified for each check. A local pass does not prove delivery or hosted enforcement.

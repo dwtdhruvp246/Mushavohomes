@@ -3,7 +3,7 @@
 'use strict';
 const fs = require('node:fs');
 const targets = {
-  password_min_length: 15,
+  password_min_length: 8,
   security_update_password_require_current_password: true,
   rate_limit_token_refresh: 150,
   password_hibp_enabled: true,

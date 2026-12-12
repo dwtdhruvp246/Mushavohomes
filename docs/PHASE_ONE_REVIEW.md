@@ -1,12 +1,12 @@
 # Mushavo Homes · Phase 1 review
 
-**12 December 2026 · Ready for review. Hold release.** The branch is `security/phase-one-20261212`, based on `c88a2ac`. Scope covers password controls, database permissions and sessions. The owner deferred two-factor authentication. Markets, billing terms and subscription eligibility are unchanged. The review website can point to the existing Supabase project. Use the preview to inspect public pages only. Use a separate, approved staging project with invented records to exercise changes.
+**12 December 2026 · Owner-approved test-site rollout.** The original branch was `security/phase-one-20261212`, based on `c88a2ac`. Pull request #22 merged at `5450336`. The owner then selected 8 characters for new and changed passwords on `security/password-minimum-eight-20261212`. Scope covers password controls, database permissions and sessions. The owner deferred two-factor authentication. Markets, billing terms and subscription eligibility are unchanged. The review website can point to the existing Supabase project. Use the preview to inspect public pages only. Use a separate, approved staging project with invented records to exercise changes.
 
 ## What changed and how to check it
 
 | Area | Risk and change | Verification |
 | --- | --- | --- |
-| New and changed passwords | Short passwords and accidental account creation during invitation sign-in. Require 15 characters on new credentials and distinguish returning invitees. Accept existing passwords at login. Require the current password to change it. | Local Supabase Auth rejected 14 characters, accepted 15, rejected missing and wrong current passwords, accepted a valid change and sent one message to a local SMTP receiver. Confirm the [hosted settings and notification](PHASE_ONE_AUTH.md) separately. |
+| New and changed passwords | Short passwords and accidental account creation during invitation sign-in. Require 8 characters on new credentials and distinguish returning invitees. Accept existing passwords at login. Require the current password to change it. | Local Supabase Auth rejected 7 characters, accepted 8, rejected missing and wrong current passwords, accepted a valid change and sent one message to a local SMTP receiver. Confirm the [hosted settings and notification](PHASE_ONE_AUTH.md) separately. |
 | Sign-in retries | Repeat submissions could reach the provider without delay. Pause for one minute after five invalid attempts within five minutes in one browser, or a provider rate-limit response. Persist only timestamps for the delay. | Time-controlled tests covered duplicates, retry expiry, network errors and blocked storage. Browser checks are bypassable. Verify provider limits separately, allowing for shared networks and token refresh. |
 | Database permissions | Too many public routines ran with the owner's rights. Explicit function signatures preserve public signup, listings, pricing, intake, invoker dependencies, protected operations and trusted jobs. Permissions for unrelated providers and extensions are outside the inventory. | Disposable PostgreSQL checked routine privileges, row policies, anonymous and signed-in reads, trigger behavior, role separation and repeat upgrades. |
 | Devices and logout | A previously issued token could outlive logout. Require a matching current Auth session and show only the owner's coarse browser labels and estimated times. Users can end all other sessions. Local logout clears private screens and warns when server confirmation fails. | Native Auth and Data API checks covered two sessions, remote revocation and revoked-session denial. Browser tests covered loss of access while billing was open. Foreground checks run every 30 seconds and on return. Offline clients may miss an update. |
@@ -28,7 +28,15 @@ Only app-owned, non-extension routines in the local canonical schema are counted
 
 The three additions are `my_active_sessions`, `record_admin_activity` and `has_recent_sign_in`. The explicit [permission inventory](../supabase/migrations/20261212110000_phase_one_permissions.sql) lists public calls, signed-in dependencies and internal routines. The [session migration](../supabase/migrations/20261212120000_phase_one_sessions.sql) contains the exact write rules. The [privacy draft](../privacy.html) describes the extra timing information in English and Malay.
 
-## Release gates and owners
+## Hosted checks on 12 December 2026
+
+The two approved migrations were applied and recorded as `20261212095235` and `20261212095259`. All 228 original signatures matched the approved grants. The three new functions are restricted to signed-in accounts with the appropriate session and role. The pre-request hook and 53 account policies were present. The hosted counts for elevated functions are 9 for anonymous visitors and 138 for signed-in users.
+
+The hosted database also has three pre-existing routines outside the local inventory. This deployment preserved them. The database lead should review the permissions and mutable search paths of the two hosted-only utilities before general launch.
+
+The dashboard confirmed a minimum of 8, current-password verification, and the default password-change notification. Sign-in limits matched the planned settings. The free project has no custom SMTP or mail hook. Customer alert delivery and recovery remain unverified. Leaked-password screening is off. The owner must approve a mail provider and any plan upgrade separately. No customer accounts or messages were used for testing.
+
+## Rollout checklist and owners
 
 1. **Database lead** — Compare the hosted routine list, owner, explicit service grants, exposed schemas and default privileges against this inventory. Review a restorable backup and capture current settings. The new default revokes general function execution for future functions created by that migration owner across all schemas. Future migrations must grant intended access explicitly. Stop if a provider or unrelated application depends on those defaults.
 2. **Release lead** — After owner approval, use isolated staging first. Apply the two dated migrations in order, each in a transaction. Use the existing migration system. The complete schema and cumulative patch are alternative installation paths. Avoid reapplying all three routes to one project. Confirm the [composed Data API pre-request guard](ACCOUNT_ACCESS.md) actually runs. Check the Auth session columns, JWT password event and identity match. The SQL leaves hook selection to the environment owner.
@@ -64,7 +72,7 @@ Run only after the remote review branch is available. Stop if there are unsaved 
 Set-Location -LiteralPath 'C:\Users\HP\Desktop\Mushavo Homes'
 if (git status --porcelain) { throw 'Protect your local changes first.' }
 git fetch origin
-git switch security/phase-one-20261212
+git switch security/password-minimum-eight-20261212
 git status --short --branch
 git log -1 --oneline
 ```
