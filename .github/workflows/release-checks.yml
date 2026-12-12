@@ -71,6 +71,9 @@ jobs:
           assert.deepEqual(upgrade.catalog, fresh.catalog);
           NODE
 
+      - name: Restore synthetic records and separate file copies in isolation
+        run: node scripts/rehearse-recovery.cjs
+
       - name: Install the locked Playwright Chromium browser
         run: ./node_modules/.bin/playwright install --with-deps chromium
 
