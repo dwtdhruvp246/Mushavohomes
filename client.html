@@ -138,6 +138,42 @@
       min-width: 0;
       overflow-x: hidden;
     }
+    /* Clip horizontal overflow without creating scroll containers around sticky navigation. */
+    body.overflow-x-hidden,
+    #super-admin-shell,
+    #landlord-staff-shell,
+    #landlord-staff-shell > div > .overflow-x-hidden,
+    #tenant-shell { overflow-x: clip; }
+    #landlord-staff-shell > div > aside {
+      position: sticky;
+      top: 0;
+      max-height: 100vh;
+      max-height: 100dvh;
+      overflow-y: auto;
+    }
+    @media (min-height: 32rem) {
+      #super-admin-shell > header { position: sticky; top: 0; z-index: 30; }
+      html:has(main header) { scroll-padding-top: 9rem; }
+      /* The tenant toolbar can wrap above its desktop navigation row. */
+      @media (min-width: 48rem) {
+        html:has(#tenant-shell) { scroll-padding-top: 12rem; }
+      }
+    }
+    @media (height < 32rem) {
+      main header.sticky { position: initial; }
+    }
+    @media (hover: hover) and (pointer: fine) {
+      main :is(header, nav) :is(button:enabled, a):hover {
+        box-shadow: inset 0 0 0 1px rgba(5, 150, 105, .35);
+      }
+    }
+    main :is(header, nav) :is(button, a):focus-visible {
+      outline: 2px solid #047857;
+      outline-offset: -2px;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      main[id] :is(header, nav) :is(button, a) { transition: none; }
+    }
     #super-admin-shell section[id],
     #landlord-staff-page-content,
     #tenant-shell > section {
@@ -212,6 +248,7 @@
         height: 4.75rem !important;
         max-width: 7.5rem !important;
       }
+      #tenant-shell header .brand-logo,
       #landlord-staff-shell header .brand-logo {
         height: 3rem !important;
         max-width: 6.75rem !important;

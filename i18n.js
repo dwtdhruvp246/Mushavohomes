@@ -10,6 +10,7 @@
 
   const translations = {
     ms: {
+      'Back to top': 'Kembali ke atas',
       'Menu': 'Menu',
       'About': 'Tentang Kami',
       'Pricing': 'Harga',
@@ -288,6 +289,7 @@
       'Description': 'Penerangan'
     },
     zh: {
+      'Back to top': '返回顶部',
       'Menu': '菜单',
       'About': '关于我们',
       'Pricing': '价格',
@@ -1690,7 +1692,7 @@
       const menuButton = row.querySelector('#menuButton');
       const control = createLanguageControl();
       control.classList.add('ml-auto', 'shrink-0');
-      row.insertBefore(control, nav || menuButton || row.lastElementChild);
+      row.insertBefore(control, menuButton || nav || row.lastElementChild);
     });
 
     if (!document.querySelector('header') && !document.querySelector('[data-mushavo-language-control]')) {

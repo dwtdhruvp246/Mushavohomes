@@ -1,0 +1,175 @@
+/* The space saved by the compact bar stays in the document, keeping content still. */
+@media screen {
+  body:has(> aside[role="region"]) { padding-bottom: var(--mh-install-space); }
+  html:has(> body > aside[role="region"]) { scroll-padding-bottom: var(--mh-install-space); }
+  html:has([data-mh-nav]) { scroll-padding-top: 8rem; }
+  [data-mh-nav] {
+    --bar: 7.5rem;
+    --compact: 4.75rem;
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    margin-bottom: 0;
+  }
+  [data-mh-nav] > div {
+    height: var(--bar);
+    padding-block: .375rem;
+    align-items: center;
+    justify-content: space-between;
+    flex-direction: row;
+    gap: .5rem;
+  }
+  [data-mh-nav] > div > a { height: 100%; min-width: 0; }
+  [data-mh-nav] img { height: 100%; object-fit: contain; }
+  [data-mh-nav].mh-scrolled {
+    margin-bottom: calc(var(--bar) - var(--compact));
+    background-color: rgb(249 255 253 / .91);
+    border-color: rgb(5 150 105 / .16);
+    box-shadow: 0 8px 28px rgb(15 53 45 / .09);
+  }
+  [data-mh-nav].mh-scrolled > div { height: var(--compact); }
+  [data-mh-nav] + main { overflow-wrap: anywhere; }
+  [data-mh-nav] :is(nav a, #menuButton) { flex-shrink: 0; }
+  /* Leave the last footer link clear of the floating button. */
+  body > footer:last-of-type { padding-right: max(4.75rem, calc(env(safe-area-inset-right) + 4.5rem)); }
+}
+
+@media screen and (width < 64rem) {
+  [data-mh-nav] { --bar: 6rem; --compact: 4.25rem; }
+  [data-mh-nav] > div > nav:not(#mobileMenu) { display: none; }
+  [data-mh-nav] .mushavo-language-control select { max-width: 40vw; padding-inline: .375rem; }
+  #menuButton { display: inline-flex; min-height: 2.75rem; }
+  [data-mh-nav]:has(#menuButton[aria-expanded="true"]) { z-index: 9999; }
+  #mobileMenu {
+    position: absolute;
+    top: 100%;
+    inset-inline: 0;
+    max-height: calc(100vh - var(--bar) - 1rem);
+    max-height: calc(100dvh - var(--bar) - 1rem - var(--mh-update-space, 0px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: .625rem 1rem 1rem;
+    background-color: #f2fcf9;
+    border-radius: 0 0 1.5rem 1.5rem;
+    box-shadow: 0 18px 26px rgb(15 53 45 / .12);
+  }
+  #mobileMenu:not(.hidden) { display: block; }
+  #mobileMenu a { display: block; min-height: 2.75rem; }
+  #mobileMenu > a { padding-block: .75rem; }
+}
+
+@media screen and (max-width: 23.5rem) {
+  html:lang(ms) [data-mh-nav] + main h1 { font-size: 9.5vw; }
+}
+
+@media screen and (min-width: 64rem) {
+  /* Available Units has one set of links shared between the two layouts. */
+  [data-mh-nav] > div > #mobileMenu { display: flex; }
+}
+
+[data-magnet] { display: inline-flex; flex-shrink: 0; border-radius: 1rem; }
+[data-magnet] > span { width: 100%; pointer-events: none; }
+[data-spotlight] { position: relative; isolation: isolate; }
+[data-spotlight]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(19rem circle at calc(var(--mh-x, .5) * 100%) calc(var(--mh-y, .5) * 100%),
+    rgb(45 212 191 / .32), rgb(16 185 129 / .12) 47%, transparent 100%);
+  opacity: 0;
+}
+
+body > :is(header, main, footer) :is(a, button):focus-visible,
+#mh-back-top:focus-visible {
+  outline: 3px solid #047857;
+  outline-offset: 3px;
+}
+[data-spotlight] [data-magnet]:focus-visible { outline-color: #99f6e4; }
+:is(#pricingGrid, #listings) > article:focus-within { border-color: #059669; }
+
+#mh-back-top {
+  position: fixed;
+  z-index: 20;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: calc(var(--mh-install-space, 0px) + max(1rem, env(safe-area-inset-bottom)));
+  width: 3rem;
+  height: 3rem;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: white;
+  background: #075e56;
+  box-shadow: 0 6px 18px rgb(6 78 59 / .24), 0 0 0 2px rgb(255 255 255 / .95);
+  cursor: pointer;
+}
+#mh-back-top[hidden],
+.mh-update-visible #mh-back-top,
+body:has(dialog[open], #menuButton[aria-expanded="true"], form:focus-within) #mh-back-top {
+  display: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  [data-mh-nav] nav a:hover, #menuButton:hover { box-shadow: inset 0 0 0 1px rgb(5 150 105 / .32); }
+  body > footer a:hover { text-decoration: underline; text-underline-offset: .25em; }
+  :is(#pricingGrid, #listings) > article:hover {
+    border-color: #34d399;
+    box-shadow: 0 18px 46px rgb(6 78 59 / .17);
+  }
+  :is(.tabButton, #pricingGrid a, [data-lead], main a[href="client.html"]):hover {
+    box-shadow: 0 5px 16px rgb(6 78 59 / .16);
+  }
+  [data-magnet]:hover > span { box-shadow: 0 9px 22px rgb(6 78 59 / .22); }
+  [data-magnet]:hover > .bg-brand { background-color: #075e56; }
+  [data-spotlight] [data-magnet]:hover > span { background-color: #d1fae5; }
+  #mh-back-top:hover { background-color: #047857; }
+}
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  [data-mh-nav] { transition: margin-bottom .24s ease, background-color .24s, box-shadow .24s, border-color .24s; }
+  [data-mh-nav] > div { transition: height .24s ease; }
+  [data-mh-nav] nav a, #menuButton, :is(#pricingGrid, #listings) > article {
+    transition: background-color .18s, border-color .18s, box-shadow .18s;
+  }
+  .mh-revealed { animation: mh-enter .52s cubic-bezier(.2,.7,.25,1) backwards; }
+  .mh-revealed:focus-within { opacity: 1 !important; transform: none !important; }
+  #mh-back-top { animation: mh-enter .24s ease-out; transition: background-color .18s; }
+  @keyframes mh-enter {
+    from { opacity: .15; transform: translateY(1rem); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
+
+@media screen and (min-width: 48rem) and (prefers-reduced-motion: no-preference) {
+  .mh-revealed:not(section):nth-child(2) { animation-delay: 55ms; }
+  .mh-revealed:not(section):nth-child(3) { animation-delay: 110ms; }
+  .mh-revealed:not(section):nth-child(4) { animation-delay: 165ms; }
+}
+
+@media screen and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  [data-spotlight]::before { transition: opacity .25s; }
+  [data-spotlight].mh-tracking::before { opacity: 1; }
+  [data-tilt] > div { transition: transform .42s cubic-bezier(.22,1,.36,1); }
+  [data-tilt].mh-tracking > div {
+    transform: perspective(1200px) rotateX(calc(3deg - var(--mh-y) * 6deg)) rotateY(calc(var(--mh-x) * 6deg - 3deg));
+    transition-duration: .18s;
+  }
+  [data-magnet] > span { transition: transform .36s cubic-bezier(.2,1.5,.4,1), box-shadow .2s, background-color .2s; }
+  [data-magnet].mh-tracking:not(:focus-visible) > span {
+    transform: translate(calc(var(--mh-x) * 12px - 6px), calc(var(--mh-y) * 8px - 4px));
+    transition: transform .12s ease-out, box-shadow .2s, background-color .2s;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-mh-nav] { --bar: var(--compact); }
+  [data-mh-nav] :is(a, button, select), main :is(a, button, [data-magnet] > span) { transition: none; }
+}
+@media print {
+  #mh-back-top { display: none; }
+  [data-mh-nav] { position: static; }
+}
