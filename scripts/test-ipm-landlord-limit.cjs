@@ -72,7 +72,7 @@ for (const [input, expected] of [[0, 0], [1, 1], [8, 8], [null, 2], [undefined, 
     const acceptance = writes.pop();
     assert.equal(acceptance.rpc, 'accept_profile_invitation');
     assert.equal(acceptance.params.p_token, 'test-token');
-    assert.deepEqual(Object.keys(acceptance.params).sort(), ['p_full_name','p_id_number','p_phone','p_token']);
+    assert.deepEqual(Object.keys(acceptance.params).sort(), ['p_full_name','p_phone','p_token']);
     // The SQL integration suite verifies the approved limit stored for the new IPM.
     assert.ok(!writes.some(write => write.table === 'profiles'));
     app.profile = row;

@@ -26,10 +26,11 @@ const publicFunctions = [
 // Independently derive the signed-in contract from browser calls and pg_depend.
 // The rent picker uses a dynamic RPC name. Deposit columns are PostgREST
 // computed fields. The push API and invite defaults have no direct .rpc() site.
+// Phase 1 called the signup cleanup directly. Phase 2 handles it on the server.
 function browserCalls() {
   const names = new Set(['get_active_rent_periods','get_payment_form_rent_periods',
     'get_ended_lease_rent','pending_deposit_total','verified_deposit_total',
-    'upsert_push_subscription','delete_push_subscription','generate_invite_token']);
+    'upsert_push_subscription','delete_push_subscription','generate_invite_token','clear_completed_tenant_signup_id']);
   for (const file of readdirSync(root).filter(name => /\.(html|js)$/.test(name))) {
     for (const [, name] of read(file).matchAll(/(?:\.rpc\(|mutate\(state,\s*)['"](\w+)['"]/g)) {
       names.add(name);

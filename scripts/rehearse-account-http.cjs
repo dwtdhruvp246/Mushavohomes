@@ -20,10 +20,10 @@ async function freePort() {
   return port;
 }
 
-function tokenForOwner(owner, secret) {
+function tokenForUser(user, secret) {
   const encode = claims => Buffer.from(JSON.stringify(claims)).toString('base64url');
   const header = encode({ alg: 'HS256', typ: 'JWT' });
-  const payload = encode({ sub: owner, session_id: owner, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 600 });
+  const payload = encode({ sub: user, session_id: user, role: 'authenticated', exp: Math.floor(Date.now() / 1000) + 600 });
   const signature = crypto.createHmac('sha256', secret).update(`${header}.${payload}`).digest('base64url');
   return `${header}.${payload}.${signature}`;
 }
@@ -96,8 +96,8 @@ async function main() {
       try { if ((await fetch(origin + '/')).ok) break; } catch { /* Service starting. */ }
       await delay(100);
     }
-    const token = tokenForOwner(owner, signingSecret);
-    async function request(route, expectedStatus, body) {
+    const ownerToken = tokenForUser(owner, signingSecret);
+    async function request(route, expectedStatus, body, token = ownerToken) {
       const response = await fetch(origin + route, { method: body ? 'POST' : 'GET',
         headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       assert.equal(response.status, expectedStatus, route);
@@ -111,6 +111,39 @@ async function main() {
     assert.equal(await request('/rpc/has_recent_sign_in',200,{}),false);
     assert.deepEqual((await request('/rpc/my_active_sessions',200,{})).map(s => s.is_current),[true]);
     assert.equal((await request('/profiles',403,{full_name:'Reauthentication required'})).code,'PT403');
+    // Exercise the actual PostgREST argument matcher. Both current payloads
+    // omit p_id_number even while previous client signatures still exist.
+    const tenant = '00000000-0000-0000-0000-000000000003';
+    const tenantToken = tokenForUser(tenant, signingSecret);
+    await client.query("insert into auth.users(id,email,email_confirmed_at) values ($1,'tenant@example.invalid',now())",[tenant]);
+    const market = (await client.query(`insert into public.countries(name,code,currency_code,market_enabled_at)
+      values ('Fixture Market','XF','XXX',now()) returning id`)).rows[0].id;
+    const tenantId = await request('/rpc/register_tenant_account',200,{
+      p_full_name:'Fixture Tenant',p_phone:'0840000007',p_country_id:market
+    },tenantToken);
+    // Active clients request a computed flag, never the invitation token.
+    const tenantList = token => request('/tenants?select=id,has_signup_invitation',200,undefined,token);
+    assert.deepEqual(await tenantList(tenantToken),[{id:tenantId,has_signup_invitation:false}]);
+    assert.deepEqual(await tenantList(),[]);
+    const [invite] = await request('/rpc/create_tenant_invite',200,{
+      p_landlord_id:owner,p_full_name:'Fixture Invitee',p_phone:'0840000008',p_email:'invitee@example.invalid'
+    });
+    assert.ok(invite.tenant_id && invite.invite_token);
+    assert.deepEqual(await tenantList(),[{id:invite.tenant_id,has_signup_invitation:true}]);
+    assert.deepEqual(await tenantList(tenantToken),[{id:tenantId,has_signup_invitation:false}]);
+    const invitee = '00000000-0000-0000-0000-000000000004';
+    const inviteeToken = tokenForUser(invitee, signingSecret);
+    await client.query("insert into auth.users(id,email,email_confirmed_at) values ($1,'invitee@example.invalid',now())",[invitee]);
+    await request('/rpc/accept_profile_invitation',204,{
+      p_token:invite.invite_token,p_full_name:'Fixture Invitee',p_phone:'0840000008'
+    },inviteeToken);
+    const linked = [{id:invite.tenant_id,has_signup_invitation:false}];
+    assert.deepEqual(await tenantList(inviteeToken),linked);
+    assert.deepEqual(await tenantList(),linked);
+    // Even older clients still selecting the retired column receive no value.
+    for (const token of [ownerToken, tenantToken, inviteeToken]) {
+      assert.deepEqual(await request('/tenants?select=id_number',200,undefined,token),[{id_number:null}]);
+    }
     await client.query('update public.landlord_subscriptions set access_suspended_at=now() where landlord_id=$1',[owner]);
     assert.equal((await request('/properties?select=id',403)).code,'42501');
     assert.equal((await request('/rpc/get_current_profile',403,{})).code,'42501');
@@ -125,7 +158,7 @@ async function main() {
     assert.equal((await request('/properties?select=id',401)).code,'PT401');
     assert.equal((await request('/rpc/get_current_profile',401,{})).code,'PT401');
     assert.equal((await request('/rpc/submit_account_request',401,support)).code,'PT401');
-    console.log('PASS native HTTP: session revocation, account pause and recovery, private RPC, status, rights intake and composed hook.');
+    console.log('PASS native HTTP: ID-free signup and invitations, tenant separation, session revocation, account pause and recovery, private RPC, status, rights intake and composed hook.');
   } finally {
     await stop(api,'SIGTERM');
     if (client) await client.end();

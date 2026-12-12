@@ -23,6 +23,7 @@ const publicFiles = [
   "login-security.js",
   "password-security.js",
   "session-security.js",
+  "private-downloads.js",
   "assets/site.css",
   "assets/supabase.js",
   "assets/alpine.js",

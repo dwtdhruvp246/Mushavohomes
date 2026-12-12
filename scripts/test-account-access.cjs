@@ -47,8 +47,9 @@ test('account status, private row, API and file boundaries', async t => {
   await run("insert into public.properties(id,landlord_id,name,address,city) values($1,$2,'Test home','Test street','Test city')",[id(21),id(1)]);
   await run("insert into public.units(id,property_id,unit_number,monthly_rent) values($1,$2,'A',100)",[id(22),id(21)]);
   await run("insert into public.tenants(id,landlord_id,profile_id,full_name,email,invite_accepted) values($1,$2,$3,'Fixture tenant','test3@example.invalid',true)",[id(23),id(1),id(3)]);
-  await run("insert into public.leases(id,landlord_id,tenant_id,unit_id,start_date,end_date,monthly_rent) values($1,$2,$3,$4,current_date-1,current_date+30,100)",[id(24),id(1),id(23),id(22)]);
   const fileName = `${id(1)}/${id(24)}/fixture.pdf`;
+  await run("insert into public.leases(id,landlord_id,tenant_id,unit_id,start_date,end_date,monthly_rent,lease_document_path) values($1,$2,$3,$4,current_date-1,current_date+30,100,$5)",[id(24),id(1),id(23),id(22),fileName]);
+  await run("set storage.operation='object.get_authenticated'");
   await run("insert into storage.objects(bucket_id,name) values ('lease-documents',$1)",[fileName]);
   const privateRows = () => first('select count(*)::int from public.properties');
   const files = () => first("select count(*)::int from storage.objects where bucket_id='lease-documents'");

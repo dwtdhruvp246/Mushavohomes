@@ -36,39 +36,37 @@ function signup(mode) {
   return {page,signups,calls};
 }
 
-test('signup with email confirmation defers ID collection and sends no identifying number to Auth', async () => {
+test('signup with email confirmation sends only the tenant contact and market metadata to Auth', async () => {
   const {page,signups,calls} = signup('confirm');
   await page.signUp();
   assert.equal(signups.length,1);
-  assert.equal('id_number' in signups[0].options.data,false);
-  assert.equal(page.awaitingId,false);
+  assert.deepEqual(Object.keys(signups[0].options.data).sort(),['country_id','full_name','mushavo_signup','phone']);
   assert.match(page.successMessage,/Check your email/);
   assert.deepEqual(calls.map(r=>r.name),['signup_market_enabled']);
   for (const file of ['tenant-signup.html','landlord-signup.html']) assert.doesNotMatch(read(file),/signup_identity_exists/);
-  assert.match(read('tenant-signup.html'),/<template x-if="awaitingId">\s*<label[^>]*>\s*<span[^>]*>National ID number/);
+  for (const file of ['tenant-signup.html','client.html']) {
+    assert.doesNotMatch(read(file),/\b(?:p_)?(?:applicant_)?id_number\b|\bidNumber\b|\bawaitingId\b/i);
+  }
 });
 
-test('an immediate session can finish on the second step with one authenticated ID submission', async () => {
+test('an immediate session finishes signup without requesting or transmitting identity numbers', async () => {
   const {page,signups,calls} = signup('immediate');
   await page.signUp();
-  assert.equal(page.awaitingId,true);
   assert.equal(page.form.password,'');
-  await page.completeTenantAccount();
-  assert.match(page.authError,/national ID/);
-  page.form.idNumber='TEST-ONLY';
-  await page.completeTenantAccount();
+  assert.equal(page.form.confirmPassword,'');
   assert.equal(signups.length,1);
-  assert.equal('id_number' in signups[0].options.data,false);
+  assert.deepEqual(Object.keys(signups[0].options.data).sort(),['country_id','full_name','mushavo_signup','phone']);
   assert.deepEqual(calls.map(r=>r.name),['signup_market_enabled','signup_market_enabled','register_tenant_account']);
-  assert.equal(calls.at(-1).args.p_id_number,'TEST-ONLY');
-  assert.equal(page.form.idNumber,'');
+  assert.deepEqual({...calls.at(-1).args},{p_full_name:'Sample Tenant',p_phone:'+00 123456',p_country_id:'market'});
+  assert.match(page.successMessage,/account created/i);
 });
 
-test('registered tenants preserve relationships on retry and erase only proven own Auth identity copies', async () => {
+test('pre-Phase 2 migration preserves relationships on retry and erases only proven own Auth copies', async () => {
   const db = new PGlite({extensions:{pgcrypto}});
   try {
     await providerFixture(db);
-    await install(db,read('rentradar_loop1_schema.sql'));
+    // Historical fixture. Phase 2 registration and upgrades are covered in test-phase-two-privacy.cjs.
+    await install(db,read('rentradar_loop1_schema.sql').split('-- Phase 2 customer data protection:')[0]);
     const migrations = fs.readdirSync(path.join(root,'supabase/migrations')).filter(name=>name.startsWith('20261208160002')||name.startsWith('20261208211000')).sort();
     for (const name of migrations) await install(db,read('supabase/migrations/'+name));
     const as = async n => {

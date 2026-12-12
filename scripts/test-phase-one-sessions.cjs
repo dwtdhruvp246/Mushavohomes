@@ -62,8 +62,9 @@ test('Phase 1 session checks on the Data API, table and file boundaries', async 
     insert into public.properties(id,landlord_id,name,address,city) values (#11,#1,'Home','Address','City');
     insert into public.units(id,property_id,unit_number,monthly_rent) values(#12,#11,'A',100);
     insert into public.tenants(id,profile_id,landlord_id,full_name,email,invite_accepted) values (#13,#8,#1,'Test','tenant@example.invalid',true);
-    insert into public.leases(id,landlord_id,unit_id,tenant_id,start_date,end_date,monthly_rent)
-      values(#14,#1,#12,#13,current_date-1,current_date+30,100);
+    insert into public.leases(id,landlord_id,unit_id,tenant_id,start_date,end_date,monthly_rent,lease_document_path)
+      values(#14,#1,#12,#13,current_date-1,current_date+30,100,#1 || '/' || #14 || '/fixture.pdf');
+    set storage.operation='object.get_authenticated';
     insert into storage.objects(bucket_id,name) values ('lease-documents',#1 || '/' || #14 || '/fixture.pdf');
     update auth.sessions set user_agent='Windows Chrome/1 Edg/1 private device name' where user_id=#1;
     insert into auth.sessions(id,user_id,user_agent,not_after,created_at,refreshed_at) values

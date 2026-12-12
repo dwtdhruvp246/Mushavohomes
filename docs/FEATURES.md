@@ -15,7 +15,7 @@ This file summarizes what Mushavo is expected to do. Use it before making change
 
 ## Tenant Relationship Flow
 
-1. Tenant can create their own account from `tenant-signup.html` in enabled markets. National ID is entered after an authenticated session is available and is sent to the tenant registration function.
+1. Tenant can create their own account from `tenant-signup.html` in enabled markets. Registration uses verified sign-in, name, phone and country. Signup, invitations, lists and profile changes omit national ID numbers. See [Phase 2](PHASE_TWO_REVIEW.md) for restrictions on legacy records and private files.
 2. Landlord/IPM/PMC searches tenant by email.
 3. If tenant exists, send a tenant-link request.
 4. Tenant accepts or rejects from notifications.

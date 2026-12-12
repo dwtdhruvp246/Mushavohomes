@@ -22,8 +22,8 @@ async function main() {
     await db.exec(`
       create role anon; create role authenticated; create role service_role bypassrls;
       create schema auth; create schema storage; create schema extensions;
-      create table auth.users (id uuid primary key,email text,phone text,raw_user_meta_data jsonb default '{}',raw_app_meta_data jsonb default '{}');
-      create table auth.identities (id uuid primary key,user_id uuid references auth.users(id));
+      create table auth.users (id uuid primary key,email text,phone text,email_confirmed_at timestamptz,raw_user_meta_data jsonb default '{}',raw_app_meta_data jsonb default '{}');
+      create table auth.identities (id uuid primary key,user_id uuid references auth.users(id),provider text,identity_data jsonb default '{}');
       create table storage.buckets (id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
       create table storage.objects (id uuid primary key default gen_random_uuid(),bucket_id text,name text,owner uuid,owner_id text,metadata jsonb);
       create function storage.allow_any_operation(operations text[]) returns boolean language sql stable as $$select coalesce(current_setting('storage.operation',true) = any(operations),false)$$;

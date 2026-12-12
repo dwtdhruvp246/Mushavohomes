@@ -8,11 +8,11 @@ const { PGlite } = require('@electric-sql/pglite');
 const { pgcrypto } = require('@electric-sql/pglite/contrib/pgcrypto');
 
 const root = path.join(__dirname, '..');
-const pinned = '3c107b107e4436c04289ccce396b108ac345739c';
-const schemaBlob = 'aa3e4a7dc18de5417f6d10daec787271d2b0cb25';
 const [argument, schemaPath] = process.argv.slice(2);
 const mode = argument?.startsWith('--') ? argument : argument ? '--ledger-base' : '--fresh';
 const legacy = mode === '--ledger-base';
+const phaseOne = mode === '--phase-one-base';
+const upgradingIdentity = !legacy && mode !== '--fresh';
 const read = name => fs.readFileSync(path.resolve(root, name), 'utf8').replaceAll('\r', '');
 const id = n => '00000000-0000-0000-0000-' + String(n).padStart(12, '0');
 
@@ -43,6 +43,8 @@ async function providerFixture(db) {
 function getBase() {
   if (mode === '--fresh') return read('rentradar_loop1_schema.sql');
   if (legacy) return read(schemaPath || argument);
+  const pinned = phaseOne ? 'd184143df26662096e68f346d54ac87524785caf' : '3c107b107e4436c04289ccce396b108ac345739c';
+  const schemaBlob = phaseOne ? '3f8b9353a17e81a6a13ae5c484e94734aebb5ce7' : 'aa3e4a7dc18de5417f6d10daec787271d2b0cb25';
   const bytes = schemaPath ? fs.readFileSync(schemaPath) : execFileSync('git', ['show', pinned + ':rentradar_loop1_schema.sql'], { cwd: root, maxBuffer: 4_000_000 });
   const blob = crypto.createHash('sha1').update('blob ' + bytes.length + '\0').update(bytes).digest('hex');
   assert.equal(blob, schemaBlob, 'Exact original schema required');
@@ -51,15 +53,22 @@ function getBase() {
 
 async function seedRecords(db) {
   const seed = sql => db.exec(sql.replace(/#(\d+)/g, (_, n) => "'" + id(n) + "'"));
+  const fresh = mode === '--fresh';
+  const signup = {mushavo_signup:'tenant_direct', full_name:'Fixture tenant'};
+  const provider = {keep:'provider claim'};
+  if (!fresh) {
+    signup.id_number = 'TEST-USER';
+    provider.id_number = 'TEST-PROVIDER';
+  }
   await seed(`insert into auth.users(id,email,email_confirmed_at) values (#1,'owner@example.invalid',now()),(#2,'tenant@example.invalid',now()),(#90,'second-owner@example.invalid',now());
-    update auth.users set raw_user_meta_data='{"id_number":"TEST-ID","mushavo_signup":"tenant_direct","full_name":"Fixture tenant"}' where id=#2;
-    insert into auth.identities(id,user_id,provider,provider_id,identity_data) values (#14,#2,'email',#2,'{"id_number":"TEST-ID","keep":"provider claim"}');
+    update auth.users set raw_user_meta_data='${JSON.stringify(signup)}' where id=#2;
+    insert into auth.identities(id,user_id,provider,provider_id,identity_data) values (#14,#2,'email',#2,'${JSON.stringify(provider)}');
     insert into public.profiles(id,email,full_name,role) values (#1,'owner@example.invalid','Fixture owner','landlord'),(#2,'tenant@example.invalid','Fixture tenant','tenant'),(#90,'second-owner@example.invalid','Another owner','landlord');
     insert into public.landlord_subscriptions(landlord_id,status,subscription_plan) values (#1,'active','free'),(#90,'active','free') on conflict do nothing;
     set request.jwt.claim.sub = #1;
     insert into properties(id,landlord_id,name,city,address) values(#3,#1,'Property','City','Address');
     insert into units(id,property_id,unit_number,monthly_rent) values(#4,#3,'A',500);
-    insert into tenants(id,profile_id,landlord_id,email,full_name,id_number,invite_accepted) values(#5,#2,#1,'tenant@example.invalid','Tenant','TEST-ID',true);
+    insert into tenants(id,profile_id,landlord_id,email,full_name,id_number,invite_accepted) values(#5,#2,#1,'tenant@example.invalid','Tenant',${fresh ? 'null' : "'TEST-ID'"},true);
     insert into leases(id,unit_id,landlord_id,tenant_id,start_date,end_date,monthly_rent,deposit_amount,deposit_paid) values(#6,#4,#1,#5,(current_date-interval '1 year')::date,(current_date+interval '1 year')::date,500,500,true);
     insert into property_inspections(id,property_id,landlord_id,unit_id,lease_id,tenant_id,status,tenant_signed_at,tenant_signature_name,summary_notes) values(#7,#3,#1,#4,#6,#5,'completed',now(),'Fixture tenant','Original contents');
     insert into platform_payments(id,payer_type,landlord_id,amount_paid,period_start,period_end${legacy?'':',currency_code'}) values(#8,'landlord',#1,19,'2020-01-01','2020-01-31'${legacy?'':", 'MYR'"});
@@ -73,6 +82,38 @@ async function seedRecords(db) {
       values(#13,#6,#1,#5,500,25,475,'paid');
     insert into storage.objects(id,bucket_id,name,owner_id,metadata)
       values(#15,'payment-proofs','private/test/proof.jpg',#2,'{"mimetype":"image/jpeg"}');`);
+}
+
+// Explicitly account for the only permitted history changes. Different synthetic
+// values catch lost copies or accidental overwrites across the three sources.
+function expectedHistory(before) {
+  if (!upgradingIdentity) return before;
+  const expected = structuredClone(before);
+  delete expected.identities.find(row => row[0] === id(2))[2].id_number;
+  delete expected.providers.find(row => row.id === id(14)).identity_data.id_number;
+  expected.tenants.find(row => row[0] === id(5))[3] = null;
+  return expected;
+}
+
+async function checkIdentityArchive(db) {
+  const rows = (await db.query(`select source_table, source_id, payload
+    from mushavo_private.legacy_identity_data
+    where source_table in ('auth.users', 'auth.identities', 'public.tenants')
+    order by source_table, source_id`)).rows;
+  assert.deepEqual(rows, upgradingIdentity ? [
+    { source_table: 'auth.identities', source_id: id(14), payload: {id_number:'TEST-PROVIDER'} },
+    { source_table: 'auth.users', source_id: id(2), payload: {id_number:'TEST-USER'} },
+    { source_table: 'public.tenants', source_id: id(5), payload: {id_number:'TEST-ID'} }
+  ] : [], 'Identity data must stay private and survive a second upgrade');
+  assert.deepEqual((await db.query(`select relrowsecurity as rls, exists (
+    select from pg_publication_tables where pubname='supabase_realtime'
+      and schemaname='mushavo_private' and tablename='legacy_identity_data'
+  ) as published from pg_class where oid='mushavo_private.legacy_identity_data'::regclass`)).rows,
+    [{rls:true,published:false}]);
+  for (const role of ['anon', 'authenticated']) {
+    assert.equal((await db.query(`select has_any_column_privilege($1,
+      'mushavo_private.legacy_identity_data','select,insert,update') allowed`, [role])).rows[0].allowed, false);
+  }
 }
 
 async function history(db) {
@@ -146,7 +187,7 @@ async function roles(db) {
 }
 
 async function main() {
-  assert.ok(['--fresh','--ledger-base','--launch-base','--cumulative-base'].includes(mode), 'Unknown rehearsal mode');
+  assert.ok(['--fresh','--ledger-base','--launch-base','--cumulative-base','--phase-one-base'].includes(mode), 'Unknown rehearsal mode');
   const db = new PGlite({ extensions: { pgcrypto } });
   try {
     await providerFixture(db);
@@ -154,17 +195,22 @@ async function main() {
     if (legacy) await db.exec(base.match(/create or replace function public\.touch_updated_at\(\)[\s\S]*?\n\$\$;/i)[0]);
     await install(db, base);
     await seedRecords(db);
-    const before = await history(db);
+    const expected = expectedHistory(await history(db));
     const list = fs.readdirSync(path.join(root,'supabase/migrations')).filter(f => /^\d{14}_.*\.sql$/.test(f)).sort();
-    const files = mode === '--cumulative-base' ? ['existing_database_patch.sql'] : list.filter(f =>
-      legacy ? f.startsWith('202612081300') : mode !== '--launch-base' || !f.startsWith('202612081300')).map(f => 'supabase/migrations/'+f);
+    const files = mode === '--cumulative-base' ? ['existing_database_patch.sql'] : list.filter(f => {
+      if (phaseOne) return f.includes('_phase_two_');
+      if (legacy) return f.startsWith('202612081300');
+      return mode !== '--launch-base' || !f.startsWith('202612081300');
+    }).map(f => 'supabase/migrations/'+f);
     assert.ok(files.length);
+    if (phaseOne) assert.equal(files.length, 2);
     let first;
     for (let pass = 1; pass <= 2; pass++) {
       for (const file of files) {
         try { await install(db, read(file)); } catch (error) { throw new Error(file + ': ' + error.message, {cause: error}); }
       }
-      assert.deepEqual(await history(db), before, 'Historical rows and counts changed');
+      assert.deepEqual(await history(db), expected, 'Unexpected change to historical rows or counts');
+      if (!legacy) await checkIdentityArchive(db);
       assert.equal((await db.query('select currency_code from platform_payments')).rows[0].currency_code, legacy ? null : 'MYR');
       const state = await catalog(db);
       if (first) assert.deepEqual(state, first, 'Rerun changed security catalog');

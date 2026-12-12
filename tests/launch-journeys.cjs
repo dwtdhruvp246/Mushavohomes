@@ -493,7 +493,7 @@ test('admin activity extends the session but 15 idle minutes remove private cont
   assert.equal(await page.evaluate(k => localStorage.getItem(k),sessionKey),null);
 });
 
-test('tenant gives national ID only during authenticated registration and can retry a rejected completion', async t => {
+test('tenant signup retries a rejected completion without a second Auth account or any identity number', async t => {
   let accepts = false;
   const {page,visit,calls} = await journey(t,{respond(call) {
     if (call.path === '/auth/v1/signup') return healthy(session());
@@ -502,33 +502,33 @@ test('tenant gives national ID only during authenticated registration and can re
   }});
   await visit('tenant-signup.html');
   await startTenant(page);
-  const id = page.getByLabel(/National ID number/);
-  await id.fill('FIXTURE-ID-02');
-  const finish = page.getByRole('button',{name:'Finish tenant setup'});
-  await finish.click();
   await page.getByRole('alert').filter({hasText:/check|could not|support/i}).waitFor();
-  assert.equal(await id.inputValue(),'FIXTURE-ID-02');
+  assert.equal(await page.getByLabel(/national id/i).count(),0);
   accepts = true;
-  await finish.click();
+  await page.getByRole('button',{name:'Finish tenant setup'}).click();
   await page.waitForURL('**/client.html');
   assert.ok(!('id_number' in calls.find(c => c.path === '/auth/v1/signup').body.data));
   assert.ok(!calls.some(c => c.path.includes('identity_exists')));
   const registrations = calls.filter(c => c.path.endsWith('/register_tenant_account'));
   assert.equal(registrations.length,2);
-  assert.equal(registrations[1].body.p_id_number,'FIXTURE-ID-02');
+  assert.equal(calls.filter(c => c.path === '/auth/v1/signup').length,1);
+  for (const registration of registrations) {
+    assert.deepEqual(registration.body,{p_full_name:'Fixture Tenant',p_phone:'0005550102',p_country_id:country.id});
+  }
   assert.equal(calls.find(c => c.path === '/auth/v1/logout').url.searchParams.get('scope'),'local');
 });
 
-test('email verification moves ID collection to the next sign-in and opens the tenant account', async t => {
+async function verifyTenantSignup(t, legacy) {
   let complete = false;
   const metadata = {mushavo_signup:'tenant_direct',full_name:'Fixture Tenant',country_id:country.id,phone:'0005550102'};
   const verifiedUser = {...user,user_metadata:metadata};
   const {page,visit,calls} = await journey(t,{respond(call) {
     if (call.path.endsWith('/my_account_access_state')) return healthy(complete ? 'active' : 'onboarding');
     if (call.path === '/auth/v1/signup') return healthy(verifiedUser);
-    if (call.path === '/auth/v1/token') return healthy({...session(),user:verifiedUser});
+    if (call.path === '/auth/v1/token') return healthy({...session(),user:{...verifiedUser,
+      user_metadata:legacy ? {...metadata,id_number:'FIXTURE-LEGACY-ID'} : metadata}});
     if (call.path.endsWith('/get_current_profile') || call.path.endsWith('/tenant_landlord_relationships')) return healthy([]);
-    if (call.path.endsWith('/link_current_tenant_account') || call.path.endsWith('/clear_completed_tenant_signup_id')) return healthy(null);
+    if (call.path.endsWith('/link_current_tenant_account')) return healthy(null);
     if (call.path.endsWith('/register_tenant_account')) {complete = true; return healthy(null);}
     if (call.path === '/rest/v1/profiles') return healthy(complete ? [{id:user.id,role:'tenant',full_name:'Fixture Tenant',country_id:country.id}] : []);
     return emptyDashboardReads(call);
@@ -542,11 +542,53 @@ test('email verification moves ID collection to the next sign-in and opens the t
   assert.ok(!('id_number' in calls.find(c => c.path === '/auth/v1/signup').body.data));
   await signIn(page,newPassword);
   await page.getByRole('heading',{name:'Finish setting up your account'}).waitFor();
-  await page.getByLabel(/National ID number/).fill('FIXTURE-ID-03');
+  assert.equal(await page.getByLabel(/national id/i).count(),0);
+  assert.ok(!calls.some(c => c.path.endsWith('/register_tenant_account')), 'legacy metadata must not bypass setup');
   await page.getByRole('button',{name:'Finish setup'}).click();
   await page.locator('#tenant-shell').waitFor();
-  assert.equal(calls.find(c => c.path.endsWith('/register_tenant_account')).body.p_id_number,'FIXTURE-ID-03');
-});
+  assert.deepEqual(calls.filter(c => c.path.endsWith('/register_tenant_account')).map(c => c.body),[
+    {p_full_name:metadata.full_name,p_phone:metadata.phone,p_country_id:country.id}
+  ]);
+  for (const call of calls) {
+    assert.doesNotMatch(call.url.searchParams.toString() + JSON.stringify(call.body),/id_number|FIXTURE-LEGACY-ID/i);
+  }
+}
+
+test('verified tenants can finish setup with name, phone and country', t => verifyTenantSignup(t,false));
+test('a legacy identity number is ignored when completing tenant setup', t => verifyTenantSignup(t,true));
+
+for (const returning of [false,true]) {
+  test((returning ? 'returning' : 'new') + ' tenants accept an invitation with phone and no identity number', async t => {
+    const token = 'fixture-tenant-invite';
+    const {page,visit,calls} = await journey(t,{respond(call) {
+      if (call.path.endsWith('/validate_invite_token')) {
+        return healthy([{role:'tenant',email:user.email,metadata:{full_name:'Fixture Tenant'}}]);
+      }
+      if (call.path === (returning ? '/auth/v1/token' : '/auth/v1/signup')) return healthy(session());
+      if (call.path.endsWith('/accept_profile_invitation')) return healthy(null);
+      if (call.path === '/auth/v1/logout') return healthy(null,204);
+    }});
+    await visit('client.html#invite=' + token);
+    const form = page.locator('#invite-flow-shell form');
+    await form.waitFor();
+    assert.equal(await form.getByLabel(/national id/i).count(),0);
+    assert.equal(await form.getByLabel('Full name').inputValue(),'Fixture Tenant');
+    assert.ok(await form.getByLabel('Phone').evaluate(el => el.required));
+    await form.getByLabel('Phone').fill('0005550102');
+    if (returning) {
+      await form.getByRole('checkbox').check();
+      await form.getByLabel('Current password').fill('legacy!');
+    } else {
+      await form.getByLabel('Password',{exact:true}).fill(newPassword);
+      await form.getByLabel('Confirm password').fill(newPassword);
+    }
+    await form.locator('[type=submit]').click();
+    await page.getByRole('status').filter({hasText:/invitation accepted/i}).waitFor();
+    assert.deepEqual(calls.find(c => c.path.endsWith('/accept_profile_invitation')).body,
+      {p_token:token,p_full_name:'Fixture Tenant',p_phone:'0005550102'});
+    assert.equal(calls.find(c => c.path === '/auth/v1/logout').url.searchParams.get('scope'),'local');
+  });
+}
 
 test('landlord prepares a lease worksheet for the selected tenancy entirely in the browser', async t => {
   const lease = {
@@ -781,4 +823,172 @@ test('a super admin records a verified refund once through the payer account', a
   assert.equal(calls.find(c => c.path.endsWith('/billing_admin_overview')).body.p_account_id,billingPayerId);
   await dialog.locator('summary').filter({hasText:/Refund · USD 4.00 · returned/}).click();
   assert.equal(await dialog.getByRole('button',{name:'Record completed refund transfer'}).count(),0);
+});
+
+// Exercise the built Storage client in Chromium. Intercept only our synthetic
+// tenant's files, never contact a hosted project or follow saved remote links.
+async function privateFiles(t) {
+  const active = session();
+  const files = [];
+  const state = {access:'active',result:'ok'};
+  const {page,visit,calls} = await journey(t,{session:active,respond(call) {
+    if (call.path.endsWith('/my_account_access_state')) return healthy(state.access);
+    if (call.path.endsWith('/record_audit_event')) return healthy(null);
+    return accountReads(call,'landlord');
+  }});
+  await page.route(api.origin + '/storage/v1/**', async route => {
+    const request = route.request();
+    const headers = {'access-control-allow-origin':site,'access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,OPTIONS'};
+    if (request.method() === 'OPTIONS') return route.fulfill({status:204,headers});
+    const url = new URL(request.url());
+    files.push({path:url.pathname,query:url.search,authenticated:request.headers().authorization === 'Bearer ' + active.access_token,
+      method:request.method(), body:request.method() === 'POST' ? request.postData() : null});
+    if (state.result === 'denied') return route.fulfill({status:403,headers,json:{message:'private fixture error'}});
+    if (request.method() === 'POST') return route.fulfill({status:200,headers,json:{Key:'safe',Id:'fixture'}});
+    const isImage = url.pathname.includes('maintenance-photos');
+    const body = state.result === 'invalid' ? '<html>unsupported</html>'
+      : isImage ? Buffer.from('89504e470d0a1a0a','hex') : '%PDF-1.7\nFixture only';
+    await route.fulfill({status:200,headers,contentType:isImage ? 'image/png' : 'application/pdf',body});
+  });
+  await visit('client.html');
+  await page.waitForFunction(() => {
+    const app = Alpine.$data(document.querySelector('[x-data="mushavoApp()"]'));
+    return !app.booting && app.profile?.role === 'landlord';
+  });
+  const dialog = page.locator('dialog[aria-labelledby="private-download-title"]');
+  const link = dialog.getByRole('link',{name:'Download file'});
+  const open = (method,row) => page.evaluate(([method,row]) =>
+    Alpine.$data(document.querySelector('[x-data="mushavoApp()"]'))[method](row),[method,row]);
+  return {page,dialog,link,state,files,open,calls};
+}
+
+test('private file actions make authenticated requests and release local downloads', async t => {
+  const {page,dialog,link,files,open} = await privateFiles(t);
+  const path = user.id + '/' + randomUUID() + '/sample.pdf';
+  const legacy = api.origin + '/storage/v1/object/sign/lease-documents/' + path + '?token=do-not-reuse';
+  for (const [method,bucket,row] of [
+    ['openLeaseDocument','lease-documents',{lease_document_url:legacy,lease_document_name:'../Contract.html'}],
+    ['openTenantDocument','tenant-documents',{file_path:path,document_type:'lease_support'}],
+    ['openPaymentProof','payment-proofs',{proof_file_path:path}],
+    ['openMaintenancePhoto','maintenance-photos',{photo_path:path}],
+    ['openInspectionFile','inspection-files',{object_path:path}]
+  ]) {
+    await open(method,row);
+    await link.waitFor();
+    const url = await link.getAttribute('href');
+    assert.ok(url.startsWith('blob:' + site + '/'));
+    assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth && el.offsetWidth <= innerWidth));
+    assert.deepEqual(files.at(-1),{method:'GET',path:'/storage/v1/object/' + bucket + '/' + path,
+      authenticated:true,query:'',body:null});
+    if (method === 'openLeaseDocument') {
+      const [saved] = await Promise.all([page.waitForEvent('download'),link.click()]);
+      assert.equal(saved.suggestedFilename(),'Contract.pdf');
+      assert.match(fs.readFileSync(await saved.path(),'utf8'),/^%PDF-1.7/);
+    } else await page.keyboard.press('Escape');
+    await dialog.waitFor({state:'detached'});
+    assert.equal(await page.evaluate(url => fetch(url).then(() => false,() => true),url),true);
+  }
+  assert.equal(files.length,5);
+});
+
+test('private downloads refuse foreign links, wrong types, identity attachments and denied reads', async t => {
+  const {page,dialog,link,state,files,open} = await privateFiles(t);
+  const key = user.id + '/' + randomUUID() + '/fixture.pdf';
+  await open('openTenantDocument',{file_path:key,document_type:'identity'});
+  assert.equal(await dialog.count(),0);
+  for (const input of ['https://external.invalid/lease.pdf',api.origin+'/storage/v1/object/sign/tenant-documents/'+key,'a/b/../invalid.pdf']) {
+    await open('openLeaseDocument',{lease_document_path:input});
+    await dialog.getByText(/secure upload/).waitFor();
+    assert.equal(await link.count(),0);
+  }
+  assert.equal(files.length,0);
+  for (const outcome of ['denied','invalid']) {
+    state.result = outcome;
+    await open('openLeaseDocument',{lease_document_path:key});
+    assert.match(await dialog.innerText(),outcome === 'denied' ? /Could not download/ : /supported format/);
+    assert.doesNotMatch(await dialog.innerText(),/private fixture error/);
+    assert.equal(await link.count(),0);
+  }
+  state.result = 'ok';
+  await open('openLeaseDocument',{lease_document_path:key});
+  await link.waitFor();
+  const url = await link.getAttribute('href');
+  await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+  await dialog.waitFor({state:'detached'});
+  assert.equal(await page.evaluate(url => fetch(url).then(() => false,() => true),url),true);
+  assert.equal(page.context().pages().length,1);
+});
+
+test('private uploads validate content, use opaque keys, and keep the original filename out of the URL', async t => {
+  const {page,files} = await privateFiles(t);
+  const tenant = randomUUID(), lease = randomUUID();
+  const result = await page.evaluate(async ([tenant,lease]) => {
+    const app = Alpine.$data(document.querySelector('[x-data="mushavoApp()"]'));
+    const upload = data => app.uploadPrivateFile('tenant-documents',tenant,lease,
+      new File([data],'My confidential name.pdf',{type:'application/pdf'}));
+    let denied = false;
+    try { await upload('<html>mislabelled</html>'); } catch { denied = true; }
+    const key = await upload('%PDF-1.7\nTest');
+    return {denied,key};
+  },[tenant,lease]);
+  assert.equal(result.denied,true);
+  assert.match(result.key,new RegExp('^'+tenant+'/'+lease+'/[a-f0-9]{64}\\.pdf$'));
+  assert.equal(files.length,1);
+  assert.equal(files[0].authenticated,true);
+  assert.equal(files[0].path,'/storage/v1/object/tenant-documents/'+result.key);
+  assert.match(files[0].body,/name="cacheControl"\r?\n\r?\n0/);
+});
+
+test('open private downloads close when an account loses access', async t => {
+  const {page,dialog,link,state,open} = await privateFiles(t);
+  await page.setViewportSize({width:1366,height:900});
+  await open('openLeaseDocument',{lease_document_path:user.id + '/' + randomUUID() + '/sample.pdf'});
+  await link.waitFor();
+  state.access = 'suspended';
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await dialog.waitFor({state:'detached'});
+  await page.getByRole('heading',{name:/Account Suspended/i}).first().waitFor();
+  assert.equal(await link.count(),0);
+});
+
+test('a file prepared before suspension is discarded at the post-transfer check', async t => {
+  const {page,link,state,files} = await privateFiles(t);
+  state.access = 'suspended';
+  await page.evaluate(key => {
+    const app = Alpine.$data(document.querySelector('[x-data="mushavoApp()"]'));
+    void app.openLeaseDocument({lease_document_path:key});
+  },user.id + '/' + randomUUID() + '/sample.pdf');
+  await page.getByRole('heading',{name:/Account Suspended/i}).first().waitFor();
+  assert.equal(files.length,1);
+  assert.equal(await link.count(),0);
+});
+
+test('a local private download expires after 30 seconds and cannot be reused', async t => {
+  const {page,dialog,link,open} = await privateFiles(t);
+  await page.clock.install();
+  await open('openLeaseDocument',{lease_document_path:user.id + '/' + randomUUID() + '/sample.pdf'});
+  await link.waitFor();
+  const url = await link.getAttribute('href');
+  await page.clock.fastForward(31000);
+  await dialog.waitFor({state:'detached'});
+  assert.equal(await page.evaluate(url => fetch(url).then(() => false,() => true),url),true);
+});
+
+test('payment proof controls require their own permission even for a payment reviewer', async t => {
+  const {page,files} = await privateFiles(t);
+  const flags = await page.evaluate(() => {
+    const app = mushavoApp();
+    app.profile = {role:'staff'};
+    const proof = {proof_file_path:'account/record/proof.pdf'};
+    return [[true,false],[false,true],[true,true]].map(([payments,proofs]) => {
+      app.permissions = app.permissionStateFromRow({
+        can_view_payments:payments,can_verify_payments:true,can_view_payment_proofs:proofs
+      });
+      const visible = Boolean(app.paymentProofPath(proof));
+      if (!visible) app.openPaymentProof(proof);
+      return visible;
+    });
+  });
+  assert.deepEqual(flags,[false,false,true]);
+  assert.equal(files.length,0);
 });
