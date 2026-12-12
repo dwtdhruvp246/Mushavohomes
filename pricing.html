@@ -11,7 +11,7 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
   <script defer src="/pwa-register.js"></script>
-  <title>Mushavo Homes Pricing | Country Based Plans</title>
+  <title>Mushavo Homes | Plans and pricing</title>
   <meta name="description" content="Mushavo Homes pricing for landlords, individual portfolio managers, and property management companies.">
   <link rel="stylesheet" href="assets/site.css">
   <script src="assets/supabase.js"></script>
@@ -56,26 +56,11 @@
       <div class="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <p class="text-sm font-black uppercase tracking-[0.2em] text-brandDark">Pricing</p>
-          <h1 class="mt-3 max-w-3xl text-4xl font-black leading-tight tracking-tight sm:text-5xl">Plans that match your country, portfolio size, and account type.</h1>
-          <p id="locationNote" class="mt-4 max-w-2xl leading-8 text-slate-600">Choose your country to see local pricing. Mushavo Homes can price each market separately, so Zimbabwe, Malaysia, and future countries can have plans that make sense locally.</p>
-        </div>
-        <div class="grid gap-3 sm:grid-cols-2 lg:min-w-[28rem]">
-          <label class="block">
-            <span class="mb-2 block text-sm font-bold text-slate-700">Country</span>
-            <select id="countrySelect" class="h-12 w-full rounded-2xl border border-slate-200 bg-white/80 px-4 font-semibold outline-none transition focus:border-brand">
-              <option value="ZW">Zimbabwe</option>
-              <option value="MY">Malaysia</option>
-            </select>
-          </label>
-          <div class="block">
-            <span class="mb-2 block text-sm font-bold text-slate-700">Billing</span>
-            <div class="grid min-h-12 grid-cols-2 rounded-2xl border border-slate-200 bg-white/70 p-1 shadow-sm backdrop-blur-xl">
-              <button class="billingButton rounded-xl px-4 py-2 text-sm font-black transition" type="button" data-billing="monthly">Monthly</button>
-              <button class="billingButton rounded-xl px-4 py-2 text-sm font-black leading-tight transition" type="button" data-billing="yearly">
-                <span class="block">Yearly</span>
-                <span class="block text-[10px] font-extrabold opacity-80">1 month free</span>
-              </button>
-            </div>
+          <h1 class="mt-3 max-w-3xl text-4xl font-black leading-tight tracking-tight sm:text-5xl">Free accounts and Zimbabwe monthly plans</h1>
+          <p class="mt-4 max-w-2xl leading-8 text-slate-600">Free landlord and tenant signup is available across our supported countries. No payment details are required. Zimbabwe monthly prices below are for planning a written quote.</p>
+          <div class="mt-4 flex flex-wrap gap-4">
+            <a class="font-bold text-brandDark underline" href="landlord-signup.html">Create a free landlord account</a>
+            <a class="font-bold text-brandDark underline" href="tenant-signup.html">Create a tenant account</a>
           </div>
         </div>
       </div>
@@ -91,33 +76,16 @@
 
     <section id="pricingGrid" class="mt-6 grid gap-4 lg:grid-cols-3"></section>
 
-    <section class="mt-6 grid gap-4 lg:grid-cols-4">
-      <div class="rounded-[1.75rem] border border-white/70 bg-white/60 p-6 shadow-glass backdrop-blur-xl">
-        <p class="text-sm font-black uppercase tracking-[0.16em] text-brandDark">01</p>
-        <h2 class="mt-3 text-xl font-black">Choose country</h2>
-        <p class="mt-3 text-sm leading-6 text-slate-600">Each country can have its own currency, pricing level, and add-on prices.</p>
-      </div>
-      <div class="rounded-[1.75rem] border border-white/70 bg-white/60 p-6 shadow-glass backdrop-blur-xl">
-        <p class="text-sm font-black uppercase tracking-[0.16em] text-brandDark">02</p>
-        <h2 class="mt-3 text-xl font-black">Choose account type</h2>
-        <p class="mt-3 text-sm leading-6 text-slate-600">Landlords, individual portfolio managers, and property management companies have different limits.</p>
-      </div>
-      <div class="rounded-[1.75rem] border border-white/70 bg-white/60 p-6 shadow-glass backdrop-blur-xl">
-        <p class="text-sm font-black uppercase tracking-[0.16em] text-brandDark">03</p>
-        <h2 class="mt-3 text-xl font-black">Match the portfolio</h2>
-        <p class="mt-3 text-sm leading-6 text-slate-600">Plans are mainly based on properties, units, landlord connections, staff, and storage needs.</p>
-      </div>
-      <div class="rounded-[1.75rem] border border-white/70 bg-white/60 p-6 shadow-glass backdrop-blur-xl">
-        <p class="text-sm font-black uppercase tracking-[0.16em] text-brandDark">04</p>
-        <h2 class="mt-3 text-xl font-black">Add capacity later</h2>
-        <p class="mt-3 text-sm leading-6 text-slate-600">Customers can add units, properties, staff, storage, or setup support as they grow.</p>
-      </div>
+    <section class="mt-6 rounded-[2rem] border border-white/70 bg-white/60 p-6 shadow-glass">
+      <h2 class="text-xl font-black">Monthly billing in Zimbabwe</h2>
+      <p class="mt-3 leading-7 text-slate-600">Review a written quote before upgrading. Monthly invoices are paid manually. You can cancel immediately or at the end of the paid period. A new paid agreement includes a 14-day full-refund guarantee.</p>
+      <a class="mt-3 inline-flex font-bold text-brandDark underline" href="terms.html">Read the billing and refund terms</a>
     </section>
 
     <section class="mt-6 grid gap-4 lg:grid-cols-[0.85fr_1.15fr]">
       <div class="rounded-[2rem] border border-white/70 bg-white/60 p-6 shadow-glass backdrop-blur-xl">
         <h2 class="text-2xl font-black">Add-ons</h2>
-        <p class="mt-3 leading-7 text-slate-600">Use add-ons when a customer needs more capacity without moving to a higher plan. Deposits are not treated as revenue in Mushavo Homes reporting because they are normally held for return or applied according to the lease.</p>
+        <p class="mt-3 leading-7 text-slate-600">Ask about capacity or setup work in your written quote. Prices on this page are in US dollars.</p>
       </div>
       <div id="addonsGrid" class="grid gap-3 sm:grid-cols-2"></div>
     </section>
@@ -126,7 +94,7 @@
       <div class="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
         <div>
           <h2 class="text-3xl font-black">Need a larger setup?</h2>
-          <p class="mt-3 max-w-2xl text-slate-300">For large property groups, custom country rollouts, or heavy file storage, contact Mushavo Homes for a custom plan.</p>
+          <p class="mt-3 max-w-2xl text-slate-300">Tell us about your portfolio and request a Zimbabwe monthly quote.</p>
         </div>
         <a href="contact.html" class="inline-flex shrink-0 items-center justify-center rounded-2xl bg-white px-6 py-4 font-bold text-slate-950 transition hover:bg-emerald-50">Contact Sales</a>
       </div>
@@ -152,177 +120,60 @@
     const pricingClient = window.supabase?.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
     });
-    let PRICES = {
-      ZW: {
-        currency: '$',
-        label: 'Zimbabwe',
-        plans: {
-          landlord: [
-            { name: 'Free', monthly: 0, yearly: 0, limits: '1 property, 1 unit, Finance page, 0 personal staff, 1 IPM or PMC connection', description: 'For one-unit landlords and landlords invited by an IPM or PMC.', cta: 'Sign up for free', href: 'landlord-signup.html' },
-            { name: 'Starter', monthly: 4, yearly: 44, limits: '2 properties, 8 units, 1 staff, 1 IPM or PMC connection', description: 'For a small landlord who needs more than the free single-unit account.' },
-            { name: 'Growth', monthly: 10, yearly: 110, limits: '6 properties, 35 units, 3 staff, 2 IPM or PMC connections', description: 'For growing owners with multiple units.' },
-            { name: 'Portfolio', monthly: 22, yearly: 242, limits: '20 properties, 120 units, 8 staff, 5 IPM or PMC connections', description: 'For larger private portfolios.' },
-            { name: 'Custom', monthly: 0, yearly: 0, limits: 'Custom properties, units, staff, and partner connections', description: 'For large or special portfolios needing negotiated limits.', customPrice: 'From $50' }
-          ],
-          ipm: [
-            { name: 'Pro', monthly: 15, yearly: 165, limits: '5 landlords, 20 properties, 80 units', description: 'For small Individual Portfolio Managers. IPM accounts have no free plan.' },
-            { name: 'Growth', monthly: 35, yearly: 385, limits: '15 landlords, 60 properties, 250 units', description: 'For larger IPM operations.' },
-            { name: 'Portfolio', monthly: 70, yearly: 770, limits: '40 landlords, 180 properties, 750 units', description: 'For established IPMs managing many landlords.' },
-            { name: 'Custom', monthly: 0, yearly: 0, limits: 'Custom landlords, properties, and units', description: 'For IPMs needing larger country-specific limits.', customPrice: 'From $100' }
-          ],
-          pmc: [
-            { name: 'Starter', monthly: 30, yearly: 330, limits: '3 landlords, 15 properties, 75 units, 5 staff', description: 'For a small Property Management Company.' },
-            { name: 'Growth', monthly: 75, yearly: 825, limits: '12 landlords, 75 properties, 400 units, 15 staff', description: 'For a growing PMC team.' },
-            { name: 'Business', monthly: 150, yearly: 1650, limits: '35 landlords, 250 properties, 1,500 units, 40 staff', description: 'For established companies.' },
-            { name: 'Custom', monthly: 0, yearly: 0, limits: 'Custom landlords, properties, units, and staff', description: 'For larger property management companies needing custom limits.', customPrice: 'From $250' }
-          ]
-        },
-        addons: [
-          ['Extra 5 units', '$2/mo'],
-          ['Extra property', '$1.50/mo'],
-          ['Extra staff seat', '$3/mo'],
-          ['Extra 5GB storage', '$2/mo'],
-          ['Extra IPM / PMC connection', '$3/mo'],
-          ['Extra 50 PMC units', '$5/mo'],
-          ['Setup or import help', '$25-$100 once-off']
-        ]
-      },
-      MY: {
-        currency: 'RM',
-        label: 'Malaysia',
-        plans: {
-          landlord: [
-            { name: 'Free', monthly: 0, yearly: 0, limits: '1 property, 1 unit, Finance page, 0 personal staff, 1 IPM or PMC connection', description: 'For one-unit landlords and landlords invited by an IPM or PMC.', cta: 'Sign up for free', href: 'landlord-signup.html' },
-            { name: 'Starter', monthly: 19, yearly: 209, limits: '2 properties, 8 units, 1 staff, 1 IPM or PMC connection', description: 'For a small landlord who needs more than the free single-unit account.' },
-            { name: 'Growth', monthly: 59, yearly: 649, limits: '6 properties, 35 units, 3 staff, 2 IPM or PMC connections', description: 'For growing owners with multiple units.' },
-            { name: 'Portfolio', monthly: 149, yearly: 1639, limits: '20 properties, 120 units, 8 staff, 5 IPM or PMC connections', description: 'For larger private portfolios.' },
-            { name: 'Custom', monthly: 0, yearly: 0, limits: 'Custom properties, units, staff, and partner connections', description: 'For large or special portfolios needing negotiated limits.', customPrice: 'From RM349' }
-          ],
-          ipm: [
-            { name: 'Pro', monthly: 129, yearly: 1419, limits: '5 landlords, 20 properties, 80 units', description: 'For small Individual Portfolio Managers. IPM accounts have no free plan.' },
-            { name: 'Growth', monthly: 299, yearly: 3289, limits: '15 landlords, 60 properties, 250 units', description: 'For larger IPM operations.' },
-            { name: 'Portfolio', monthly: 599, yearly: 6589, limits: '40 landlords, 180 properties, 750 units', description: 'For established IPMs managing many landlords.' },
-            { name: 'Custom', monthly: 0, yearly: 0, limits: 'Custom landlords, properties, and units', description: 'For IPMs needing larger country-specific limits.', customPrice: 'From RM899' }
-          ],
-          pmc: [
-            { name: 'Starter', monthly: 249, yearly: 2739, limits: '3 landlords, 15 properties, 75 units, 5 staff', description: 'For a small Property Management Company.' },
-            { name: 'Growth', monthly: 649, yearly: 7139, limits: '12 landlords, 75 properties, 400 units, 15 staff', description: 'For a growing PMC team.' },
-            { name: 'Business', monthly: 1299, yearly: 14289, limits: '35 landlords, 250 properties, 1,500 units, 40 staff', description: 'For established companies.' },
-            { name: 'Custom', monthly: 0, yearly: 0, limits: 'Custom landlords, properties, units, and staff', description: 'For larger property management companies needing custom limits.', customPrice: 'From RM1,999' }
-          ]
-        },
-        addons: [
-          ['Extra 5 units', 'RM10/mo'],
-          ['Extra property', 'RM8/mo'],
-          ['Extra staff seat', 'RM18/mo'],
-          ['Extra 5GB storage', 'RM10/mo'],
-          ['Extra IPM / PMC connection', 'RM15/mo'],
-          ['Extra 50 PMC units', 'RM25/mo'],
-          ['Setup or import help', 'RM150-RM600 once-off']
-        ]
-      }
-    };
-
+    const addons = [
+      ['Extra 5 units', '$2/mo'],
+      ['Extra property', '$1.50/mo'],
+      ['Extra staff seat', '$3/mo'],
+      ['Extra 5GB storage', '$2/mo'],
+      ['Extra IPM / PMC connection', '$3/mo'],
+      ['Extra 50 PMC units', '$5/mo'],
+      ['Setup or import help', '$25-$100 once-off']
+    ];
+    let plans = { landlord: [], ipm: [], pmc: [] };
+    let pricingStatus = 'Loading monthly pricing…';
     let selectedType = 'landlord';
-    const countrySelect = document.getElementById('countrySelect');
+
     const pricingGrid = document.getElementById('pricingGrid');
     const addonsGrid = document.getElementById('addonsGrid');
     const tabButtons = [...document.querySelectorAll('.tabButton')];
-    const billingButtons = [...document.querySelectorAll('.billingButton')];
-    const locationNote = document.getElementById('locationNote');
-    let selectedBilling = 'monthly';
-
-    function currencySymbol(code) {
-      const normalized = String(code || '').toUpperCase();
-      if (normalized === 'MYR') return 'RM';
-      if (normalized === 'USD') return '$';
-      return normalized ? `${normalized} ` : '$';
-    }
 
     function htmlText(value) {
       return String(value ?? '').replace(/[&<>"']/g, char => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[char]));
     }
 
-    function planHref(value) {
-      try {
-        const href = new URL(value || 'contact.html', window.location.href);
-        if (href.origin === window.location.origin && ['http:', 'https:'].includes(href.protocol)) return href.href;
-      } catch {
-        // A malformed plan link still gives the visitor a way to enquire.
-      }
-      return 'contact.html';
-    }
-
     function buildPricesFromRows(rows) {
-      const next = Object.create(null);
-      rows.forEach(row => {
-        if (!['landlord', 'ipm', 'pmc'].includes(row.account_type)) return;
-        const countryCode = String(row.country_code || row.country_name || 'GLOBAL').toUpperCase();
-        if (!next[countryCode]) {
-          next[countryCode] = {
-            currency: currencySymbol(row.currency_code),
-            label: row.country_name || row.country_code || 'Global',
-            plans: { landlord: [], ipm: [], pmc: [] },
-            addons: PRICES[countryCode]?.addons || []
-          };
-        }
-        if (!next[countryCode].plans[row.account_type]) next[countryCode].plans[row.account_type] = [];
-        next[countryCode].plans[row.account_type].push({
-          name: row.plan_name,
-          monthly: Number(row.monthly_amount || 0),
-          yearly: Number(row.yearly_amount || 0),
-          limits: row.limits_summary || '',
-          description: row.description || '',
-          customPrice: row.custom_price_label || '',
-          cta: row.cta_label || (row.account_type === 'landlord' && row.plan_key === 'free' ? 'Sign up for free' : 'Enquire'),
-          href: row.account_type === 'landlord' && row.plan_key === 'free' ? 'landlord-signup.html' : (row.cta_href || 'contact.html'),
-          popular: Boolean(row.popular)
+      const plans = { landlord: [], ipm: [], pmc: [] };
+      for (const row of rows) {
+        if (row.country_code !== 'ZW' || row.currency_code !== 'USD' || !row.public_active || !Object.hasOwn(plans, row.account_type)) continue;
+        const free = row.account_type === 'landlord' && row.plan_key === 'free';
+        plans[row.account_type].push({
+          name: row.plan_name, monthly: Number(row.monthly_amount), free,
+          limits: row.limits_summary || '', description: row.description || '',
+          customPrice: row.custom_price_label || '', popular: Boolean(row.popular),
+          href: free ? 'landlord-signup.html' : 'contact.html',
+          cta: free ? 'Sign up for free' : 'Enquire'
         });
-      });
-      Object.values(next).forEach(country => {
-        Object.keys(country.plans).forEach(type => {
-          country.plans[type] = country.plans[type].filter(Boolean);
-        });
-      });
-      return { ...PRICES, ...next };
-    }
-
-    function refreshCountryOptions() {
-      const current = countrySelect.value;
-      countrySelect.innerHTML = Object.entries(PRICES).map(([code, data]) => `<option value="${htmlText(code)}">${htmlText(data.label)}</option>`).join('');
-      countrySelect.value = PRICES[current] ? current : Object.keys(PRICES)[0] || 'ZW';
-    }
-
-    function money(country, value) {
-      const data = PRICES[country];
-      if (value === 0) return 'Free';
-      return `${data.currency}${value.toLocaleString()}`;
+      }
+      return plans;
     }
 
     function render() {
-      const country = countrySelect.value;
-      const billing = selectedBilling;
-      const data = PRICES[country];
-      if (!data) return;
       tabButtons.forEach(button => {
         const active = button.dataset.type === selectedType;
         button.className = `tabButton rounded-2xl px-4 py-3 text-sm font-black transition ${active ? 'bg-brand text-white shadow-lg shadow-emerald-900/10' : 'text-slate-600 hover:bg-white/80'}`;
       });
-      billingButtons.forEach(button => {
-        const active = button.dataset.billing === billing;
-        button.className = `billingButton rounded-xl px-4 py-2 text-sm font-black transition ${button.dataset.billing === 'yearly' ? 'leading-tight' : ''} ${active ? 'bg-brand text-white shadow-md shadow-emerald-900/10' : 'text-slate-600 hover:bg-white/80'}`;
-      });
-      pricingGrid.innerHTML = (data.plans[selectedType] || []).map((plan, index) => `
+      pricingGrid.innerHTML = plans[selectedType].map((plan, index) => `
         <article class="flex min-w-0 flex-col rounded-[2rem] border ${plan.popular || index === 1 ? 'border-emerald-300 bg-white/80' : 'border-white/70 bg-white/60'} p-6 shadow-glass backdrop-blur-xl">
           ${plan.popular || index === 1 ? '<p class="mb-4 w-fit rounded-full bg-emerald-100 px-3 py-1 text-xs font-black text-brandDark">Popular</p>' : ''}
           <h2 class="text-2xl font-black">${htmlText(plan.name)}</h2>
           <p class="mt-3 min-h-[3rem] leading-7 text-slate-600">${htmlText(plan.description)}</p>
-          <p class="mt-6 text-4xl font-black">${htmlText(plan.customPrice || money(country, plan[billing]))}<span class="text-base font-bold text-slate-500">${plan.customPrice || plan[billing] === 0 ? '' : billing === 'monthly' ? '/mo' : '/yr'}</span></p>
+          <p class="mt-6 text-4xl font-black">${htmlText(plan.customPrice || (plan.free ? 'Free' : '$' + plan.monthly.toLocaleString()))}<span class="text-base font-bold text-slate-500">${plan.customPrice || plan.free ? '' : '/mo'}</span></p>
           <p class="mt-5 rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-bold text-brandDark">${htmlText(plan.limits)}</p>
-          <a href="${htmlText(planHref(plan.href))}" class="mt-6 inline-flex items-center justify-center rounded-2xl ${index === 1 ? 'bg-brand text-white hover:bg-brandDark' : 'border border-slate-200 bg-white/75 text-slate-950 hover:bg-white'} px-5 py-3 font-bold transition">${htmlText(plan.cta || 'Enquire')}</a>
+          <a href="${htmlText(plan.href || 'contact.html')}" class="mt-6 inline-flex items-center justify-center rounded-2xl ${index === 1 ? 'bg-brand text-white hover:bg-brandDark' : 'border border-slate-200 bg-white/75 text-slate-950 hover:bg-white'} px-5 py-3 font-bold transition">${htmlText(plan.cta || 'Enquire')}</a>
         </article>
       `).join('');
-      addonsGrid.innerHTML = (data.addons || []).map(([name, price]) => `
+      if (!plans[selectedType].length) pricingGrid.textContent = pricingStatus;
+      addonsGrid.innerHTML = addons.map(([name, price]) => `
         <div class="rounded-3xl border border-white/70 bg-white/70 p-5 shadow-sm backdrop-blur-xl">
           <p class="font-bold">${htmlText(name)}</p>
           <p class="mt-2 text-2xl font-black text-brandDark">${htmlText(price)}</p>
@@ -334,38 +185,23 @@
       selectedType = button.dataset.type;
       render();
     }));
-    countrySelect.addEventListener('change', render);
-    billingButtons.forEach(button => button.addEventListener('click', () => {
-      selectedBilling = button.dataset.billing;
-      render();
-    }));
-
-    function selectInitialCountry() {
-      const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      const suggested = { 'Africa/Harare': 'ZW', 'Asia/Kuala_Lumpur': 'MY', 'Asia/Kuching': 'MY' }[timezone];
-      if (suggested && PRICES[suggested]) {
-        countrySelect.value = suggested;
-        locationNote.textContent = `Your browser timezone suggests ${PRICES[suggested].label}. You can choose another country.`;
-      } else {
-        locationNote.textContent = 'Choose your country to see local pricing.';
-      }
-    }
-
     async function loadRemotePricingPlans() {
-      if (!pricingClient) return;
       try {
+        if (!pricingClient) throw new Error('Pricing is unavailable');
         const { data, error } = await pricingClient
           .from('pricing_plans')
-          .select('country_code, country_name, currency_code, account_type, plan_key, plan_name, display_order, monthly_amount, yearly_amount, custom_price_label, description, limits_summary, cta_label, cta_href, popular, public_active')
+          .select('country_code, currency_code, account_type, plan_key, plan_name, display_order, monthly_amount, custom_price_label, description, limits_summary, popular, public_active')
           .eq('public_active', true)
+          .eq('country_code', 'ZW')
+          .eq('currency_code', 'USD')
           .order('display_order', { ascending: true });
-        if (error || !data?.length) return;
-        PRICES = buildPricesFromRows(data);
-        refreshCountryOptions();
-        render();
-      } catch (error) {
-        console.warn('Pricing plans could not be loaded.', error);
+        if (error || !Array.isArray(data)) throw new Error('Pricing is unavailable');
+        plans = buildPricesFromRows(data);
+        pricingStatus = 'Contact us for a monthly quote for this account type.';
+      } catch {
+        pricingStatus = 'Current prices could not be loaded. Contact us for a written quote.';
       }
+      render();
     }
 
     const menuButton = document.getElementById('menuButton');
@@ -373,8 +209,6 @@
     menuButton.addEventListener('click', () => {
       menuButton.setAttribute('aria-expanded', String(!mobileMenu.classList.toggle('hidden')));
     });
-    refreshCountryOptions();
-    selectInitialCountry();
     render();
     loadRemotePricingPlans();
   </script>

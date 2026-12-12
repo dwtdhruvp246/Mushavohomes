@@ -19,6 +19,7 @@
   <script src="i18n.js" defer></script>
   <script src="assets/supabase.js"></script>
   <script src="listing-photos.js"></script>
+  <script src="monthly-billing.js"></script>
   <script src="assets/alpine.js" defer></script>
   <script src="assets/jspdf.js"></script>
   <script src="assets/qrcode.js"></script>
@@ -327,7 +328,7 @@
   </style>
 </head>
 <body class="min-h-screen overflow-x-hidden bg-slate-50 text-slate-900 antialiased">
-  <div x-data="mushavoApp()" x-cloak>
+  <div x-data="mushavoApp()" x-cloak @mushavo-billing-cash-changed.window="if (profile?.role === 'super_admin') loadSuperAdminData()">
     <template x-if="booting">
       <div class="flex min-h-screen items-center justify-center bg-slate-50 px-6">
         <div class="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-8 text-center shadow-soft">
@@ -376,6 +377,7 @@
             </template>
           </div>
 
+          <button x-show="user?.id && !profile" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50" type="button" @click="openMonthlyBilling()">View my monthly billing</button>
           <form x-show="authMode === 'login'" class="space-y-5" @submit.prevent="signIn">
             <label class="block">
               <span class="mb-2 block text-sm font-medium text-slate-700">Email</span>
@@ -457,6 +459,7 @@
               <path d="M12 8v5m0 3.5h.01M10.29 3.86 2.82 17a2 2 0 0 0 1.74 3h14.88a2 2 0 0 0 1.74-3L13.71 3.86a2 2 0 0 0-3.42 0Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path>
             </svg>
           </div>
+          <button class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50" type="button" @click="openMonthlyBilling()">Monthly billing</button>
           <h1 class="text-xl font-bold text-slate-900" x-text="suspendedTitle"></h1>
           <p class="mt-3 whitespace-pre-line text-sm leading-6 text-slate-600" x-text="suspendedMessage"></p>
           <div class="mt-7 flex flex-col gap-3 sm:flex-row sm:justify-center">
@@ -984,6 +987,7 @@
                         <div class="flex flex-wrap gap-2">
                           <button x-show="!row.archived_at" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openEditLandlord(row)">Edit</button>
                           <button x-show="row.accepted && !row.archived_at" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openSubscriptionModal(row)">Manage Subscription</button>
+                          <button x-show="profile?.role === 'super_admin' && row.accepted" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50" type="button" @click="openMonthlyBilling('landlord', row)">Monthly billing</button>
                           <button x-show="row.accepted" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openAccountPaymentHistory('landlord', row)">View Payments</button>
                           <button x-show="row.accepted && !row.archived_at && landlordSubscriptionStatus(row) !== 'suspended'" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="suspendLandlord(row)">Suspend</button>
                           <button x-show="row.accepted && !row.archived_at && landlordSubscriptionStatus(row) === 'suspended'" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="unsuspendLandlord(row)">Unsuspend</button>
@@ -1092,7 +1096,7 @@
           <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h1 class="text-2xl font-bold text-slate-900">Finance</h1>
-              <p class="mt-1 text-sm text-slate-600">Record landlord and staff subscription payments and review platform revenue by country.</p>
+              <p class="mt-1 text-sm text-slate-600">Review platform cash receipts and returned refunds by country and currency.</p>
             </div>
             <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="loadSuperAdminData" :disabled="admin.loading">Refresh</button>
           </div>
@@ -1108,7 +1112,7 @@
             <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h2 class="text-lg font-bold text-slate-900">Country View</h2>
-                <p class="mt-1 text-sm text-slate-600">Choose a country to separate revenue, payments, and active landlords.</p>
+                <p class="mt-1 text-sm text-slate-600">Choose a country to see its net cash receipts and active landlords.</p>
               </div>
               <button x-show="profile?.role === 'super_admin'" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openAdminModal('country')">Manage markets</button>
             </div>
@@ -1116,7 +1120,7 @@
               <button x-show="profile?.role === 'super_admin'" class="rounded-lg border p-4 text-left transition" type="button" :class="admin.selectedCountryId === 'all' ? 'border-emerald-300 bg-emerald-50' : 'border-slate-200 bg-white hover:bg-slate-50'" @click="selectAdminCountry('all')">
                 <p class="text-sm font-semibold text-slate-900">All countries</p>
                 <p class="mt-2 text-xs text-slate-500" x-text="`${admin.landlords.length} landlords`"></p>
-                <p class="mt-1 text-sm font-bold text-emerald-700" x-text="platformPaymentTotals(admin.financePayments)"></p>
+                <p class="mt-1 text-sm font-bold text-emerald-700" x-text="adminCashTotal('net', 'all', 'all')"></p>
               </button>
               <template x-for="country in adminCountryBreakdown()" :key="`finance-${country.id}`">
                 <button class="rounded-lg border p-4 text-left transition" type="button" :class="admin.selectedCountryId === country.id ? 'border-emerald-300 bg-emerald-50' : 'border-slate-200 bg-white hover:bg-slate-50'" @click="selectAdminCountry(country.id)">
@@ -1125,30 +1129,32 @@
                     <span class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600" x-show="country.currency_code" x-text="country.currency_code"></span>
                   </div>
                   <p class="mt-2 text-xs text-slate-500" x-text="`${country.landlords} landlords`"></p>
-                  <p class="mt-1 text-sm font-bold text-emerald-700" x-text="platformPaymentTotals(country.payments)"></p>
+                  <p class="mt-1 text-sm font-bold text-emerald-700" x-text="adminCashTotal('net', 'all', country.id)"></p>
                 </button>
               </template>
             </div>
           </section>
 
-          <div class="mb-6 grid gap-4 md:grid-cols-3">
-            <article class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
-              <p class="text-sm font-medium text-slate-500" x-text="admin.selectedCountryId === 'all' ? 'Total Revenue' : `${adminCountryName(admin.selectedCountryId)} Revenue`"></p>
-              <p class="mt-2 text-3xl font-bold text-emerald-700" x-text="adminFinanceSummary().totalRevenue"></p>
-            </article>
-            <article class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
-              <p class="text-sm font-medium text-slate-500">This Month</p>
-              <p class="mt-2 text-3xl font-bold text-slate-900" x-text="adminFinanceSummary().thisMonth"></p>
-            </article>
-            <article class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
-              <p class="text-sm font-medium text-slate-500">Active Landlords</p>
-              <p class="mt-2 text-3xl font-bold text-slate-900" x-text="adminFinanceSummary().activeLandlords"></p>
-            </article>
-          </div>
+          <section class="mb-6 rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
+            <h2 class="text-lg font-bold text-slate-900">Platform cash receipts</h2>
+            <p class="mt-1 text-sm text-slate-600">Totals cover all receipts in the selected country view. A completed refund is counted on its return date in UTC.</p>
+            <div class="mt-3 overflow-x-auto">
+              <table class="w-full text-left text-sm">
+                <thead><tr><th scope="col" class="p-2">Cash movement</th><th scope="col" class="p-2">All time</th><th scope="col" class="p-2">This month (UTC)</th></tr></thead>
+                <tbody>
+                  <tr class="border-t"><th scope="row" class="p-2">Gross receipts</th><td class="p-2" x-text="adminCashTotal('gross')"></td><td class="p-2" x-text="adminCashTotal('gross','month')"></td></tr>
+                  <tr class="border-t"><th scope="row" class="p-2">Refunds returned</th><td class="p-2" x-text="adminCashTotal('refunded')"></td><td class="p-2" x-text="adminCashTotal('refunded','month')"></td></tr>
+                  <tr class="border-t font-bold"><th scope="row" class="p-2">Net cash receipts</th><td class="p-2" x-text="adminCashTotal('net')"></td><td class="p-2" x-text="adminCashTotal('net','month')"></td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="mt-4 text-sm text-slate-600">Active landlords: <strong x-text="adminActiveLandlordCount()"></strong></p>
+          </section>
 
           <section id="admin-finance-form" class="mb-6 rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
             <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <h2 class="text-lg font-bold text-slate-900" x-text="admin.financeForm.id ? 'Edit Payment' : 'Record Payment'"></h2>
+              <div><h2 class="text-lg font-bold text-slate-900" x-text="admin.financeForm.id ? 'Edit payment' : 'Record a legacy platform payment'"></h2>
+                <p class="mt-1 text-sm text-slate-600">For a new sale, open the payer’s Monthly billing panel in Landlords, IPMs or PMCs.</p></div>
               <button x-show="admin.financeForm.id" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="resetAdminFinanceForm">Cancel Edit</button>
             </div>
             <form class="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-5" @submit.prevent="recordPlatformPayment">
@@ -1298,7 +1304,7 @@
                   <p class="mt-1 text-2xl font-bold text-slate-900" x-text="admin.paymentHistory.rows.length"></p>
                 </article>
                 <article class="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 sm:col-span-2">
-                  <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Total paid</p>
+                  <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Gross receipts</p>
                   <p class="mt-1 text-2xl font-bold text-emerald-700" x-text="platformPaymentTotals(admin.paymentHistory.rows)"></p>
                 </article>
               </div>
@@ -1770,6 +1776,7 @@
                         <div class="flex flex-wrap gap-2">
                           <button x-show="!company.archived_at" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openManagementEdit(company)">Edit</button>
                           <button x-show="company.accepted && !company.archived_at" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openManagementLimit(company)">Manage</button>
+                          <button x-show="profile?.role === 'super_admin' && company.accepted && company.leader_profile_id" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50" type="button" @click="openMonthlyBilling('management', company)">Monthly billing</button>
                           <button x-show="company.accepted" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openAccountPaymentHistory('management', company)">View Payments</button>
                           <button x-show="company.accepted && !company.archived_at && pmcSubscriptionDisplayStatus(company) !== 'suspended'" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="suspendManagementCompany(company)">Suspend</button>
                           <button x-show="company.accepted && !company.archived_at && pmcSubscriptionDisplayStatus(company) === 'suspended'" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="unsuspendManagementCompany(company)">Unsuspend</button>
@@ -2362,6 +2369,7 @@
                         <div class="flex flex-wrap gap-2">
                           <button x-show="!staffRow.archived_at" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openAdminFreelancerEdit(staffRow)">Edit</button>
                           <button x-show="!staffRow.archived_at" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openAdminStaffLimit(staffRow)">Subscription</button>
+                          <button x-show="profile?.role === 'super_admin' && staffRow.accepted !== false && staffRow.id" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50" type="button" @click="openMonthlyBilling('staff', staffRow)">Monthly billing</button>
                           <button x-show="staffRow.accepted !== false && staffRow.id" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openAccountPaymentHistory('staff', staffRow)">View Payments</button>
                           <button x-show="staffRow.accepted !== false && !staffRow.archived_at && staffSubscriptionDisplayStatus(staffRow) !== 'suspended'" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="suspendAdminStaff(staffRow)">Suspend</button>
                           <button x-show="staffRow.accepted !== false && !staffRow.archived_at && staffSubscriptionDisplayStatus(staffRow) === 'suspended'" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="unsuspendAdminStaff(staffRow)">Unsuspend</button>
@@ -6061,6 +6069,7 @@
                   <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
                     <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <div>
+                        <button class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50" type="button" @click="openMonthlyBilling()">Monthly billing</button>
                         <h1 class="text-xl font-bold text-slate-900">My Account</h1>
                         <p class="mt-1 text-sm text-slate-500" x-text="profile?.role === 'management_leader' ? 'Your Property Management Company (PMC) profile and Mushavo Homes subscription details.' : (profile?.staff_type === 'freelancer' ? 'Your Individual Portfolio Manager (IPM) profile, landlord access, and Mushavo Homes subscription details.' : 'Your landlord profile and Mushavo Homes subscription details.')"></p>
                       </div>
@@ -6919,6 +6928,8 @@
             staff: 0
           },
           financePayments: [],
+          cashReport: null,
+          cashReportLoad: 0,
           adminTeamStaff: [],
           staffProfiles: [],
           staffRequests: [],
@@ -8423,15 +8434,27 @@
           return parts.join(' · ') || 'No payments';
         },
 
-        adminFinanceSummary() {
-          const payments = this.selectedAdminFinancePayments();
-          const monthKey = new Date().toISOString().slice(0, 7);
-          const landlordIds = new Set(this.adminCountryLandlords().filter(row => row.accepted && this.landlordSubscriptionStatus(row) === 'active').map(row => row.profile_id));
-          return {
-            totalRevenue: this.platformPaymentTotals(payments),
-            thisMonth: this.platformPaymentTotals(payments.filter(payment => String(payment.paid_at || '').slice(0, 7) === monthKey)),
-            activeLandlords: landlordIds.size
-          };
+        adminCashTotal(metric, period = 'all', country = this.admin.selectedCountryId) {
+          const report = this.admin.cashReport;
+          if (!report || report.viewer !== this.profile?.id) return 'Cash totals unavailable';
+          const parts = [];
+          for (const row of report.rows) {
+            if (row.period !== period || row.country !== country) continue;
+            const count = metric === 'gross' ? row.receipt_count : metric === 'refunded' ? row.refund_count : row.receipt_count + row.refund_count;
+            if (!count) continue;
+            if (!row.currency) {
+              parts.push(count + ' with unrecorded currency');
+              continue;
+            }
+            // SQL returns decimal strings, including signed net totals and exact cents.
+            parts.push(row.currency + ' ' + row[metric]);
+          }
+          return parts.join(' · ') || (metric === 'refunded' ? 'No refunds returned' : 'No cash movements');
+        },
+
+        adminActiveLandlordCount() {
+          const active = this.adminCountryLandlords().filter(row => row.accepted && this.landlordSubscriptionStatus(row) === 'active');
+          return new Set(active.map(row => row.profile_id)).size;
         },
 
         adminCountryBreakdown() {
@@ -8458,8 +8481,14 @@
             if (!byId.has(countryId)) byId.set(countryId, { id: countryId, name: this.adminCountryName(countryId), code: '', currency_code: '', market_enabled_at: null, landlords: 0, payments: [] });
             byId.get(countryId).payments.push(payment);
           });
+          const report = this.admin.cashReport;
+          const cashCountries = new Set((report && report.viewer === this.profile?.id ? report.rows : [])
+            .filter(row => row.period === 'all' && row.country !== 'all').map(row => row.country));
+          for (const id of cashCountries) {
+            if (!byId.has(id)) byId.set(id, { id, name: this.adminCountryName(id), landlords: 0, payments: [] });
+          }
           let values = Array.from(byId.values()).filter(row => {
-            return row.market_enabled_at || row.landlords > 0 || row.payments.length > 0;
+            return row.market_enabled_at || row.landlords > 0 || row.payments.length > 0 || cashCountries.has(row.id);
           });
           if (this.profile?.role === 'admin_staff') {
             const allowed = new Set(this.adminStaffCountryIds());
@@ -8506,11 +8535,14 @@
         },
 
         async loadSuperAdminData() {
+          const cashViewer = this.profile?.id;
+          const cashLoad = ++this.admin.cashReportLoad;
+          this.admin.cashReport = null;
           this.beginDataLoad('admin', this.admin);
           this.admin.error = '';
           this.enforceAdminCountryScope();
 
-          const [countriesResult, profilesResult, invitesResult, subscriptionsResult, internalNotesResult, adminTeamProfilesResult, adminTeamInvitesResult, adminTeamCountriesResult, staffProfilesResult, staffInvitesResult, staffPermissionsResult, tenantsResult, tenantLeasesResult, propertiesResult, platformPaymentsResult, managementCompaniesResult, managementInvitesResult, managementPermissionsResult, managementStaffResult, enquiriesResult, adminNotesResult, noteAssigneesResult, pricingPlansResult] = await Promise.all([
+          const [countriesResult, profilesResult, invitesResult, subscriptionsResult, internalNotesResult, adminTeamProfilesResult, adminTeamInvitesResult, adminTeamCountriesResult, staffProfilesResult, staffInvitesResult, staffPermissionsResult, tenantsResult, tenantLeasesResult, propertiesResult, platformPaymentsResult, managementCompaniesResult, managementInvitesResult, managementPermissionsResult, managementStaffResult, enquiriesResult, adminNotesResult, noteAssigneesResult, pricingPlansResult, cashResult] = await Promise.all([
             supabaseClient
               .from('countries')
               .select('id, name, code, currency_code, market_enabled_at, market_enabled_by, created_at')
@@ -8613,8 +8645,12 @@
             supabaseClient
               .from('pricing_plans')
               .select('id, country_id, country_code, country_name, currency_code, account_type, plan_key, plan_name, display_order, monthly_amount, yearly_amount, custom_price_label, description, limits_summary, property_limit, unit_limit, personal_staff_limit, partner_connection_limit, landlord_limit, properties_per_landlord_limit, staff_limit, cta_label, cta_href, popular, public_active, updated_by, updated_at, created_at')
-              .order('display_order', { ascending: true })
+              .order('display_order', { ascending: true }),
+            supabaseClient.rpc('admin_platform_cash_report')
           ]);
+          if (cashLoad === this.admin.cashReportLoad && cashViewer === this.profile?.id && !cashResult.error && Array.isArray(cashResult.data)) {
+            this.admin.cashReport = { viewer: cashViewer, rows: cashResult.data };
+          }
 
           const firstError = countriesResult.error || profilesResult.error || invitesResult.error || subscriptionsResult.error || internalNotesResult.error || adminTeamProfilesResult.error || adminTeamInvitesResult.error || adminTeamCountriesResult.error || staffProfilesResult.error || staffInvitesResult.error || staffPermissionsResult.error || tenantsResult.error || tenantLeasesResult.error || propertiesResult.error || platformPaymentsResult.error || managementCompaniesResult.error || managementInvitesResult.error || managementPermissionsResult.error || managementStaffResult.error;
           if (firstError) {
@@ -9021,13 +9057,12 @@
         },
 
         adminDashboardCards() {
-          const finance = this.adminFinanceSummary();
           const enquiries = this.restrictRowsToAdminStaffCountries(this.admin.enquiries || []);
           const openEnquiries = enquiries.filter(row => !['resolved', 'archived'].includes(row.status || 'new')).length;
           const notes = this.adminNoteSummary();
           return [
             { label: 'Landlords', value: this.admin.stats.total, caption: `${this.admin.stats.active} active, ${this.admin.stats.trial} trial`, className: 'text-slate-900' },
-            { label: 'Platform Revenue', value: finance.totalRevenue, caption: `${finance.thisMonth} this month`, className: 'text-emerald-700' },
+            { label: 'Net platform cash receipts', value: this.adminCashTotal('net'), caption: `${this.adminCashTotal('net','month')} this month (UTC)`, className: 'text-emerald-700' },
             { label: 'Open Enquiries', value: openEnquiries, caption: `${enquiries.length} total enquiries`, className: 'text-amber-700' },
             { label: 'Open Notes', value: notes.open, caption: `${notes.assigned} assigned to you`, className: 'text-slate-900' }
           ];
@@ -19654,13 +19689,37 @@
           return profile;
         },
 
+        openMonthlyBilling(kind, account) {
+          if (!this.user?.id || (account && this.profile?.role !== 'super_admin')) return;
+          const payerType = { landlord: 'landlord', management: 'pmc', staff: 'ipm' }[kind];
+          const countryId = kind === 'staff' ? this.adminStaffCountryId(account) : account?.country_id;
+          const country = countryId ? this.countryById(countryId) : null;
+          const plans = account && country?.code === 'ZW'
+            ? this.pricingPlanRows(payerType, countryId).filter(plan => plan.public_active && Number(plan.monthly_amount) > 0)
+            : [];
+          window.MushavoMonthlyBilling.open({
+            client: supabaseClient,
+            accountId: account ? ({ landlord: account.profile_id, management: account.leader_profile_id, staff: account.id })[kind] : this.user.id,
+            actorId: this.user.id,
+            admin: !!account,
+            accountName: account?.full_name || account?.company_name || account?.email || this.user.email || '',
+            plans,
+            mayQuote: !!account && !account.archived_at && country?.code === 'ZW'
+          });
+        },
+
         async checkServerAccountAccess(authUser, atSignIn = false) {
+          // A verified prepayment can become due while the app is closed or the payer's old access is paused.
+          await this.withTimeout(supabaseClient.rpc('billing_activate_due_access'), 6000,
+            'Paid access activation timed out.').catch(() => null);
+          if (authUser.id !== this.user?.id) return false;
           const result = await this.withTimeout(supabaseClient.rpc('my_account_access_state'), 12000,
             'Account check timed out.').catch(() => ({ error: true }));
           if (authUser.id !== this.user?.id) return false;
           const state = result.data;
           if (!result.error && (state === 'active' || (state === 'onboarding' && atSignIn))) return true;
           if (result.error && !atSignIn) return false;
+          if (this.currentShell === 'super_admin') window.MushavoMonthlyBilling?.close();
           this.stopUnreadRefresh();
           this.stopRealtimeSync();
           this.profile = null;
@@ -19712,6 +19771,7 @@
         },
 
         async loadAuthenticatedUser(authUser) {
+          if (authUser.id !== this.user?.id) window.MushavoMonthlyBilling?.close();
           const previousShell = this.currentShell;
           const previousPage = this.currentPage;
 
@@ -21068,12 +21128,14 @@
         },
 
         async logout() {
+          window.MushavoMonthlyBilling?.close();
           this.clearStoredPage();
           await supabaseClient.auth.signOut();
           this.resetSessionState();
         },
 
         resetSessionState() {
+          window.MushavoMonthlyBilling?.close();
           this.tenantSetup = { userId: '', fullName: '', phone: '', countryId: '', idNumber: '' };
           this.closeAiLeaseAssistant();
           this.stopUnreadRefresh();

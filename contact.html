@@ -19,6 +19,12 @@
   <style>
     body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
   </style>
+  <style>
+    @media print {
+      body.printing-receipt > :not(#cancellationReceipt) { display: none !important; }
+      #cancellationReceipt .receipt-actions { display: none !important; }
+    }
+  </style>
 </head>
 <body class="min-h-screen overflow-x-hidden bg-[#eefbf7] text-ink">
   <div class="pointer-events-none fixed inset-0 -z-10">
@@ -108,6 +114,12 @@
             </select>
           </label>
         </div>
+        <fieldset id="cancellationTiming" class="rounded-2xl border border-slate-200 bg-white/75 p-4" hidden disabled>
+          <legend class="px-1 font-bold">When should your paid plan end? / Bilakah pelan berbayar perlu ditamatkan?</legend>
+          <label class="block py-2"><input name="cancellationChoice" type="radio" value="immediate" required> Immediately, from receipt of this request / Serta-merta apabila permohonan diterima</label>
+          <label class="block py-2"><input name="cancellationChoice" type="radio" value="period_end" required> At the end of my paid period / Pada akhir tempoh berbayar saya</label>
+          <p class="mt-2 text-sm text-slate-700">Support will verify the payer and confirm access and any refund. / Pasukan sokongan akan mengesahkan pembayar, akses dan sebarang bayaran balik.</p>
+        </fieldset>
         <label class="block">
           <span class="mb-2 block text-sm font-bold text-slate-700">Message / Mesej</span>
           <textarea name="message" class="min-h-36 w-full rounded-2xl border border-slate-200 bg-white/80 px-4 py-3 outline-none transition focus:border-brand" required></textarea>
@@ -116,6 +128,11 @@
           <span>Website</span>
           <input name="website" type="text" tabindex="-1" autocomplete="off">
         </label>
+        <div id="cancellationReview" class="rounded-2xl border border-slate-200 bg-white/75 p-4" hidden>
+          <h3 id="reviewHeading" tabindex="-1" class="font-bold">Review your cancellation / Semak pembatalan anda</h3>
+          <p id="reviewSummary" class="my-2 break-words text-sm text-slate-700"></p>
+          <button id="editCancellation" type="button" class="font-bold text-brandDark underline">Edit request / Edit permohonan</button>
+        </div>
         <div class="flex flex-col gap-3 sm:flex-row">
           <button id="submitButton" class="inline-flex items-center justify-center rounded-2xl bg-brand px-6 py-4 font-bold text-white shadow-lg shadow-emerald-900/10 transition hover:bg-brandDark disabled:cursor-not-allowed disabled:opacity-60" type="submit">Submit Enquiry</button>
           <button id="copyButton" class="inline-flex items-center justify-center rounded-2xl border border-slate-200 bg-white/75 px-6 py-4 font-bold text-slate-900 transition hover:bg-white" type="button">Copy Message</button>
@@ -124,6 +141,20 @@
       </form>
     </section>
   </main>
+
+  <section id="cancellationReceipt" hidden class="mx-auto my-6 max-w-2xl rounded-2xl border border-emerald-200 bg-white p-6" aria-labelledby="receiptHeading">
+    <h2 id="receiptHeading" tabindex="-1" class="text-2xl font-bold">Cancellation request receipt / Resit permohonan pembatalan</h2>
+    <dl class="my-4 space-y-2">
+      <dt class="font-bold">Reference / Rujukan</dt><dd id="receiptReference" class="break-all"></dd>
+      <dt class="font-bold">Received (UTC) / Diterima (UTC)</dt><dd id="receiptTimestamp"></dd>
+      <dt class="font-bold">Requested timing / Masa yang diminta</dt><dd id="receiptChoice"></dd>
+    </dl>
+    <p class="text-sm">Keep this reference. Support will verify the request and confirm the outcome. / Simpan rujukan ini. Pasukan sokongan akan mengesahkan permohonan dan memaklumkan hasilnya.</p>
+    <div class="receipt-actions mt-4 flex flex-wrap gap-5">
+      <button id="downloadReceipt" type="button" class="font-bold text-brandDark underline">Download receipt / Muat turun resit</button>
+      <button id="printReceipt" type="button" class="font-bold text-brandDark underline">Print receipt / Cetak resit</button>
+    </div>
+  </section>
 
   <footer class="border-t border-white/60 bg-white/50 backdrop-blur-xl">
     <div class="mx-auto flex w-full max-w-[96rem] flex-col gap-4 px-4 py-8 text-sm text-slate-600 sm:px-6 md:flex-row md:items-center md:justify-between lg:px-8">
@@ -371,13 +402,93 @@
       if (COUNTRIES.includes(country)) countrySelect.value = country;
     }
 
+    const timing = document.getElementById('cancellationTiming');
+    const review = document.getElementById('cancellationReview');
+    const receiptPanel = document.getElementById('cancellationReceipt');
+    const timingLabels = {
+      immediate: 'Immediately from receipt / Serta-merta apabila diterima',
+      period_end: 'At the end of the paid period / Pada akhir tempoh berbayar'
+    };
+    const retryKeyName = 'mushavo.cancellation.pending.v1';
+    let pendingKey;
+    let reviewedIntent = null;
+
+    function requestKey() {
+      if (pendingKey) return pendingKey;
+      try { pendingKey = sessionStorage.getItem(retryKeyName); } catch { /* Storage is optional. */ }
+      if (!pendingKey) {
+        pendingKey = crypto.randomUUID();
+        // Only an opaque retry token is stored on this tab.
+        try { sessionStorage.setItem(retryKeyName, pendingKey); } catch { /* In-memory retries still work. */ }
+      }
+      return pendingKey;
+    }
+
+    function clearRequestKey() {
+      pendingKey = null;
+      try { sessionStorage.removeItem(retryKeyName); } catch { /* Storage is optional. */ }
+    }
+
+    function showReceipt(receipt) {
+      if (!receipt || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(receipt.reference)
+          || typeof receipt.received_at !== 'string' || !Object.hasOwn(timingLabels, receipt.choice)) throw new Error('Invalid cancellation receipt');
+      const timestamp = new Date(receipt.received_at).toISOString();
+      document.getElementById('receiptReference').textContent = receipt.reference;
+      document.getElementById('receiptTimestamp').textContent = timestamp;
+      document.getElementById('receiptChoice').textContent = timingLabels[receipt.choice];
+      receiptPanel.hidden = false;
+      document.getElementById('receiptHeading').focus();
+    }
+
+    document.getElementById('downloadReceipt').addEventListener('click', () => {
+      const reference = document.getElementById('receiptReference').textContent;
+      const timestamp = document.getElementById('receiptTimestamp').textContent;
+      const choice = document.getElementById('receiptChoice').textContent;
+      const text = [
+        'Mushavo Homes — Cancellation request receipt / Resit permohonan pembatalan',
+        'Reference / Rujukan: ' + reference, 'Received / Diterima (UTC): ' + timestamp,
+        'Requested timing / Masa yang diminta: ' + choice,
+        'Support will verify the request and confirm the outcome.',
+        'Pasukan sokongan akan mengesahkan permohonan dan memaklumkan hasilnya.'
+      ].join('\n');
+      const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'Mushavo-cancellation-' + reference + '.txt';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+    });
+    document.getElementById('printReceipt').addEventListener('click', () => {
+      document.body.classList.add('printing-receipt');
+      window.print();
+    });
+    window.addEventListener('afterprint', () => document.body.classList.remove('printing-receipt'));
+
     function updateRequestFields() {
       const privateRequest = accountKinds.has(requestType.value);
       for (const name of ['fullName', 'country', 'message']) contactForm.elements[name].required = !privateRequest;
-      submitButton.textContent = privateRequest ? 'Submit request / Hantar permohonan' : 'Submit Enquiry';
+      const cancelling = requestType.value === 'cancellation';
+      timing.hidden = timing.disabled = !cancelling;
+      review.hidden = !cancelling || !reviewedIntent;
+      if (cancelling) {
+        submitButton.textContent = reviewedIntent ? 'Confirm request / Sahkan permohonan' : 'Review cancellation / Semak pembatalan';
+      } else {
+        submitButton.textContent = privateRequest ? 'Submit request / Hantar permohonan' : 'Submit Enquiry';
+      }
       copyButton.hidden = privateRequest;
     }
-    requestType.addEventListener('change', updateRequestFields);
+    function returnToEditing() {
+      reviewedIntent = null;
+      updateRequestFields();
+    }
+    contactForm.addEventListener('input', returnToEditing);
+    requestType.addEventListener('change', returnToEditing);
+    document.getElementById('editCancellation').addEventListener('click', () => {
+      returnToEditing();
+      contactForm.elements.email.focus();
+    });
     updateRequestFields();
 
     function getMessage() {
@@ -416,30 +527,62 @@
       if (!contactForm.reportValidity()) return;
       const values = getMessage();
       if (values.website) return;
+      if (submitButton.disabled) return;
       const privateRequest = accountKinds.has(values.enquiryType);
-      submitButton.disabled = true;
+      const cancelling = values.enquiryType === 'cancellation';
+      const choice = contactForm.elements.cancellationChoice.value;
+      const intent = JSON.stringify([values.email, choice, values.fullName, values.country, values.message]);
+      if (cancelling && reviewedIntent !== intent) {
+        receiptPanel.hidden = true;
+        document.getElementById('reviewSummary').textContent = values.email + ' — ' + timingLabels[choice];
+        reviewedIntent = intent;
+        updateRequestFields();
+        document.getElementById('reviewHeading').focus();
+        return;
+      }
+      const controls = Array.from(contactForm.querySelectorAll('input, select, textarea, button')).filter(control => !control.disabled);
+      for (const control of controls) control.disabled = true;
       showStatus('Submitting…');
       try {
-        const result = privateRequest
-          ? await supabaseClient.rpc('submit_account_request', {
-              p_kind: values.enquiryType, p_email: values.email, p_name: values.fullName,
-              p_country: values.country, p_message: values.message
-            })
-          : await supabaseClient.from('enquiries').insert({
-              full_name: values.fullName, email: values.email, country_name: values.country,
-              enquiry_type: values.enquiryType, message: values.message, source: 'website'
-            });
+        let result;
+        if (cancelling) {
+          result = await supabaseClient.rpc('submit_cancellation_request', {
+            p_request_key: requestKey(), p_choice: choice, p_email: values.email, p_name: values.fullName,
+            p_country: values.country, p_message: values.message
+          });
+        } else if (privateRequest) {
+          result = await supabaseClient.rpc('submit_account_request', {
+            p_kind: values.enquiryType, p_email: values.email, p_name: values.fullName,
+            p_country: values.country, p_message: values.message
+          });
+        } else {
+          result = await supabaseClient.from('enquiries').insert({
+            full_name: values.fullName, email: values.email, country_name: values.country,
+            enquiry_type: values.enquiryType, message: values.message, source: 'website'
+          });
+        }
         if (result.error) throw result.error;
+        if (cancelling) {
+          showReceipt(result.data);
+          clearRequestKey();
+        }
+        reviewedIntent = null;
         contactForm.reset();
         if (privateRequest) requestType.value = values.enquiryType;
         updateRequestFields();
         showStatus(privateRequest
           ? 'Request received for review. Your account and subscription have not changed. / Permohonan diterima untuk semakan. Akaun dan langganan anda belum berubah.'
           : 'Enquiry submitted. The Mushavo Homes team will review it.');
-      } catch {
+      } catch (error) {
+        if (cancelling && error.code === 'PT409') {
+          clearRequestKey();
+          returnToEditing();
+          showStatus('Your earlier request used different details. Review this request before confirming again. / Semak permohonan yang telah diubah sebelum mengesahkannya semula.', 'error');
+          return;
+        }
         showStatus('We could not confirm receipt. Your entries are still here. Please retry. / Penerimaan belum disahkan. Sila cuba lagi.', 'error');
       } finally {
-        submitButton.disabled = false;
+        for (const control of controls) control.disabled = false;
       }
     });
 

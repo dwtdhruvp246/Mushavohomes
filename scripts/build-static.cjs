@@ -19,6 +19,7 @@ const publicFiles = [
   "i18n.js",
   "signup-markets.js",
   "listing-photos.js",
+  "monthly-billing.js",
   "assets/site.css",
   "assets/supabase.js",
   "assets/alpine.js",

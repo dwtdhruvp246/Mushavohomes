@@ -71,6 +71,7 @@ async function journey(t, options = {}) {
     calls.push(call);
     let response = options.respond?.(call);
     if (response === undefined && (call.path === '/rest/v1/countries' || call.path.endsWith('/rpc/signup_markets'))) response = healthy([country]);
+    if (response === undefined && call.path.endsWith('/rpc/billing_activate_due_access')) response = healthy(null);
     if (response === undefined && call.path.endsWith('/rpc/signup_market_enabled')) response = healthy(call.body.p_country_id === country.id);
     if (response === undefined) {
       unexpected.push(call.method + ' ' + call.path);
@@ -93,16 +94,43 @@ async function journey(t, options = {}) {
   return {page, visit: route => page.goto(site + '/' + route), calls};
 }
 
-test('London visitor manually chooses Malaysia, switches account type and yearly pricing', async t => {
-  const {page,visit} = await journey(t,{respond: c => c.path === '/rest/v1/pricing_plans' ? healthy([]) : undefined});
+test('worldwide free signup stays separate from Zimbabwe monthly quote enquiries', async t => {
+  const plans = [
+    {account_type:'landlord', plan_key:'free', plan_name:'Free', monthly_amount:0},
+    {account_type:'landlord', plan_key:'growth', plan_name:'Landlord Growth', monthly_amount:10},
+    {account_type:'ipm', plan_key:'pro', plan_name:'IPM Pro', monthly_amount:15},
+    {account_type:'pmc', plan_key:'starter', plan_name:'PMC Starter', monthly_amount:30}
+  ].map(p => ({country_code:'ZW', currency_code:'USD', public_active:true, ...p}));
+  const {page,visit} = await journey(t,{respond: call => call.path === '/rest/v1/pricing_plans' ? healthy(plans) : undefined});
   await visit('pricing.html');
-  await page.selectOption('#countrySelect','MY');
-  await page.getByRole('button',{name:'IPM',exact:true}).click();
-  await page.getByRole('button',{name:/Yearly/}).click();
-  assert.match(await page.locator('#pricingGrid').innerText(),/RM[\d,.]+\/yr/);
-  await page.getByRole('button',{name:'Landlords',exact:true}).click();
-  assert.equal(await page.getByRole('link',{name:'Sign up for free'}).evaluate(a => a.href),site + '/landlord-signup.html');
-  assert.match(await page.locator('#locationNote').innerText(),/country|manually/i);
+  assert.equal(await page.getByRole('button',{name:/yearly|annual/i}).count(),0);
+  assert.equal(await page.locator('#countrySelect').count(),0);
+  for (const role of ['Landlords','IPM','PMC']) {
+    await page.getByRole('button',{name:role,exact:true}).click();
+    const grid = page.locator('#pricingGrid');
+    assert.match(await grid.innerText(), /\/mo|month/i);
+    assert.doesNotMatch(await grid.innerText(), /MYR|RM[\d,.]+|\/yr/i);
+    const destinations = await grid.getByRole('link').evaluateAll(links => links.map(a => new URL(a.href).pathname));
+    assert.ok(destinations.includes('/contact.html'));
+    assert.ok(destinations.every(path => ['/contact.html','/landlord-signup.html'].includes(path)));
+    assert.equal(destinations.includes('/landlord-signup.html'),role === 'Landlords');
+  }
+});
+
+test('the pricing page renders plan names as text and restricts paid links to enquiries', async t => {
+  const plan = {country_code:'ZW', country_name:'Zimbabwe', currency_code:'USD', account_type:'landlord', plan_key:'growth',
+    plan_name:'<b>Fixture Growth</b>', monthly_amount:10, yearly_amount:110, public_active:true,
+    cta_label:'Unused remote action', cta_href:'tenant-signup.html'};
+  const {page,visit} = await journey(t,{respond: call => call.path === '/rest/v1/pricing_plans'
+    ? healthy([plan, {...plan, country_code:'MY',plan_name:'Other market'}, {...plan, public_active:false,plan_name:'Private draft'}])
+    : undefined});
+  await visit('pricing.html');
+  const label = page.getByRole('heading',{name:plan.plan_name,exact:true});
+  await label.waitFor();
+  assert.equal(await label.locator('b').count(),0);
+  assert.equal(await page.getByRole('heading',{name:/Other market|Private draft/}).count(),0);
+  const card = page.getByRole('article').filter({has:label});
+  assert.equal(await card.getByRole('link').evaluate(a => new URL(a.href).pathname), '/contact.html');
 });
 
 test('visitor filters a public listing, retries an enquiry, and recovers keyboard focus', async t => {
@@ -144,7 +172,7 @@ test('visitor filters a public listing, retries an enquiry, and recovers keyboar
   assert.ok(await trigger.evaluate(el => document.activeElement === el));
 });
 
-for (const [purpose,source] of [['privacy','privacy.html'],['deletion','privacy.html'],['cancellation','terms.html']]) {
+for (const [purpose,source] of [['privacy','privacy.html'],['deletion','privacy.html']]) {
   test('signed-out ' + purpose + ' request keeps data on failure and succeeds on retry', async t => {
     let online = false;
     const {page,visit,calls} = await journey(t,{respond: c => c.path.endsWith('/rpc/submit_account_request') ? (online ? healthy(null) : {offline:true}) : undefined});
@@ -170,6 +198,51 @@ for (const [purpose,source] of [['privacy','privacy.html'],['deletion','privacy.
     assert.equal(await form.getByRole('textbox',{name:/^Message/}).inputValue(),'');
   });
 }
+
+test('a signed-out customer reviews a cancellation, retries it, and keeps a private dated receipt', async t => {
+  const reference = '91d6d680-4253-4be0-a639-92cfb9344133';
+  const received = '2026-12-11T10:31:00+00:00';
+  const rpc = '/rest/v1/rpc/submit_cancellation_request';
+  let available = false;
+  const {page,visit,calls} = await journey(t,{respond(call) {
+    if (call.path === rpc) return available ? healthy({reference,received_at:received,choice:call.body.p_choice}) : {offline:true};
+  }});
+  await visit('terms.html');
+  await page.locator('a[href*="request=cancellation"]').first().click();
+  const form = page.locator('#contactForm');
+  await form.getByRole('textbox',{name:/^Email/}).fill(user.email);
+  await form.getByRole('textbox',{name:/^Message/}).fill('Details for support only.');
+  const review = form.locator('[type=submit]');
+  await form.locator('[name=cancellationChoice][value=period_end]').check();
+  await review.click();
+  assert.equal(calls.filter(c => c.path === rpc).length,0);
+  await page.locator('#editCancellation').click();
+  await form.locator('[name=cancellationChoice][value=immediate]').check();
+  await review.click();
+  await review.click();
+  await page.locator('#formStatus').filter({hasText:/could not|couldn.t|failed|unable/i}).waitFor();
+  assert.equal(await form.getByRole('textbox',{name:/^Email/}).inputValue(),user.email);
+  available = true;
+  await review.click();
+  const receipt = page.locator('#cancellationReceipt');
+  await receipt.waitFor();
+  assert.match(await receipt.innerText(),new RegExp(reference,'i'));
+  assert.match(await page.locator('#receiptChoice').innerText(),/immediate/i);
+  assert.ok(await page.locator('#receiptTimestamp').innerText());
+  const downloadEvent = page.waitForEvent('download');
+  await page.locator('#downloadReceipt').click();
+  const download = await downloadEvent;
+  const text = fs.readFileSync(await download.path(),'utf8');
+  assert.match(text,new RegExp(reference,'i'));
+  assert.match(text,/2026/);
+  assert.doesNotMatch(text,/fixture@example|details for support/i);
+  const submissions = calls.filter(c => c.path === rpc);
+  assert.equal(submissions.length,2);
+  assert.equal(submissions[0].body.p_request_key,submissions[1].body.p_request_key);
+  assert.equal(submissions[1].body.p_choice,'immediate');
+  assert.equal(submissions[1].body.p_email,user.email);
+  assert.ok(!calls.some(c => /billing_|payments/.test(c.path)));
+});
 
 test('login preserves the one-time message and announces an invalid password', async t => {
   const flash = 'Fixture invitation accepted. Sign in to continue.';
@@ -198,10 +271,10 @@ for (const role of ['landlord','tenant']) {
   });
 }
 
-async function fillSignup(page, name) {
+async function fillSignup(page, name, countryId = country.id) {
   const form = page.locator('form');
   await form.getByLabel('Full name').fill(name);
-  await form.getByLabel('Country').selectOption(country.id);
+  await form.getByLabel('Country').selectOption(countryId);
   await form.getByLabel('Phone').fill('0005550102');
   await form.getByLabel('Email',{exact:true}).fill(user.email);
   await form.getByLabel('Password',{exact:true}).fill('fixture-password');
@@ -364,13 +437,15 @@ for (const state of ['expired','suspended']) {
     const subscription = state === 'expired'
       ? {status:'active',subscription_plan:'starter',expires_at:'2000-01-01'}
       : {status:'active',subscription_plan:'free',access_suspended_at:'2026-01-01'};
-    const {page,visit} = await journey(t,{session:session(),respond(call) {
+    const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
       if (call.path === '/rest/v1/profiles') return healthy([{id:user.id,role:'landlord',full_name:'Fixture Landlord',country_id:country.id}]);
       if (call.path.endsWith('/my_account_access_state')) return healthy(state);
       if (call.path === '/rest/v1/landlord_subscriptions') return healthy([subscription]);
     }});
     await visit('client.html');
     await page.getByRole('heading',{name:state === 'expired' ? /^Subscription expired$/i : /^Account suspended$/i}).waitFor();
+    const activationIndex = calls.findIndex(c => c.path.endsWith('/billing_activate_due_access'));
+    assert.ok(activationIndex >= 0 && activationIndex < calls.findIndex(c => c.path.endsWith('/my_account_access_state')));
     assert.ok(await page.locator('a[href="privacy.html"]:visible').first().isVisible());
     assert.ok(await page.locator('a[href*="request=deletion"]:visible').first().isVisible());
   });
@@ -390,6 +465,23 @@ for (const role of ['landlord','tenant']) {
     assert.equal(await page.locator('[name=enquiryType]').inputValue(),'Country availability');
     assert.equal(await page.locator('[name=country]').inputValue(),'Japan');
     assert.ok(!calls.some(c => c.path.startsWith('/auth/')));
+  });
+}
+
+for (const role of ['landlord','tenant']) {
+  test(role + ' can start free signup in a newly opened country without entering a billing flow', async t => {
+    const open = {id:'55555555-5555-4555-8555-555555555555',code:'JP',name:'Japan',currency_code:'JPY',signup_enabled:true};
+    const {page,visit,calls} = await journey(t,{respond(call) {
+      if (call.path.endsWith('/signup_markets')) return healthy([country,open]);
+      if (call.path.endsWith('/signup_market_enabled')) return healthy(call.body.p_country_id === open.id);
+      if (call.path === '/auth/v1/signup') return healthy(user);
+    }});
+    await visit(role + '-signup.html');
+    const form = await fillSignup(page,'Fixture Visitor',open.id);
+    await form.locator('[type=submit]').click();
+    await page.waitForURL('**/client.html');
+    assert.equal(calls.find(c => c.path === '/auth/v1/signup').body.data.country_id,open.id);
+    assert.ok(!calls.some(c => /billing_|platform_payments/.test(c.path)));
   });
 }
 
@@ -425,7 +517,7 @@ test('super admin opens and closes a market without archiving it or changing rec
   let market = {...country,market_enabled_at:null,market_enabled_by:null};
   const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
     if (call.path.endsWith('/my_account_access_state')) return healthy('active');
-    if (call.path.endsWith('/admin_note_assignees')) return healthy([]);
+    if (call.path.endsWith('/admin_note_assignees') || call.path.endsWith('/admin_platform_cash_report')) return healthy([]);
     if (call.path === '/rest/v1/profiles' && call.url.searchParams.has('id')) return healthy([{id:user.id,role:'super_admin',full_name:'Fixture Operator',country_id:country.id}]);
     if (call.path === '/rest/v1/countries') {
       if (call.method === 'PATCH') { market = {...market,...call.body}; return healthy({id:market.id}); }
@@ -452,4 +544,86 @@ test('super admin opens and closes a market without archiving it or changing rec
     assert.ok(!('archived_at' in market));
   }
   assert.equal(calls.filter(c => c.method === 'PATCH').length,2);
+});
+
+const billingPayerId = '56565656-5656-4565-8565-565656565656';
+const zw = {...country, name:'Zimbabwe', code:'ZW', currency_code:'USD'};
+const monthlyQuote = {
+  id:'66666666-6666-4666-8666-666666666666', kind:'quote',
+  plan:'growth', currency:'USD', recurring_amount:10, period_start:new Date().toISOString().slice(0,10),
+  period_end:new Date(Date.now()+29*86400000).toISOString().slice(0,10),
+  offer:{seller_name:'Fixture Seller',seller_address:'Fixture Address',seller_email:'seller@example.invalid',
+    service_description:'Property workspace',tax_summary:'Tax included',payment_instructions:'Synthetic transfer instructions'},
+  terms_version:'ZW-monthly-2026-12-11', issued_at:new Date().toISOString(), setup_milestones:[]
+};
+
+test('the signed-in payer can keep a quote and explicitly accept without triggering payment',async t => {
+  let accepted = false;
+  const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
+    if (call.path.endsWith('/my_account_access_state')) return healthy('active');
+    if (call.path === '/rest/v1/profiles') return healthy([{id:user.id,role:'landlord',email:user.email,full_name:'Payer',country_id:zw.id}]);
+    if (call.path === '/rest/v1/countries') return healthy([zw]);
+    if (call.path === '/rest/v1/landlord_subscriptions') return healthy([{status:'active',subscription_plan:'free'}]);
+    if (call.path.endsWith('/billing_my_overview')) return healthy({quotes:[{...monthlyQuote,accepted_at:accepted ? new Date().toISOString() : null}]});
+    if (call.path.endsWith('/billing_accept_quote')) { accepted = true; return healthy(null); }
+    return emptyDashboardReads(call);
+  }});
+  await page.setViewportSize({width:1366,height:900});
+  await visit('client.html');
+  await page.getByRole('button',{name:'My Account',exact:true}).first().click();
+  await page.getByRole('button',{name:'Monthly billing',exact:true}).click();
+  const dialog = page.getByRole('dialog',{name:'Monthly billing'});
+  await dialog.locator('summary').filter({hasText:/^Quote · growth/}).click();
+  assert.match(await dialog.innerText(),/USD 10\.00/);
+  const downloaded = page.waitForEvent('download');
+  await dialog.getByRole('button',{name:'Download billing document'}).click();
+  const document = fs.readFileSync(await (await downloaded).path(),'utf8');
+  assert.match(document,/Fixture Seller/);
+  assert.match(document,/14 calendar days/);
+  assert.match(document,/USD 10\.00/);
+  await dialog.locator('summary').filter({hasText:/^Accept quote$/}).click();
+  await dialog.getByRole('button',{name:'Accept quote'}).click();
+  assert.equal(accepted,false);
+  await dialog.getByRole('checkbox',{name:/I accept this amount/}).check();
+  await dialog.getByRole('button',{name:'Accept quote'}).click();
+  await dialog.getByText('Acceptance recorded.',{exact:true}).waitFor();
+  assert.deepEqual(calls.filter(c => c.path.endsWith('/billing_accept_quote')).map(c => c.body),[{p_quote_id:monthlyQuote.id}]);
+  assert.ok(!calls.some(c => c.path.includes('billing_record_payment') || c.path.includes('billing_admin_overview')));
+});
+
+test('a super admin records a verified refund once through the payer account', async t => {
+  const refund = {id:'77777777-7777-4777-8777-777777777777',payment_id:'88888888-8888-4888-8888-888888888888',
+    reason:'cancellation', amount:4, currency:'USD', due_on:'2027-01-01'};
+  let recorded = false;
+  const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
+    if (call.path.endsWith('/my_account_access_state')) return healthy('active');
+    if (call.path.endsWith('/admin_note_assignees') || call.path.endsWith('/admin_platform_cash_report')) return healthy([]);
+    if (call.path === '/rest/v1/profiles') {
+      if (call.url.searchParams.has('id')) return healthy([{id:user.id,role:'super_admin',full_name:'Operator',country_id:zw.id}]);
+      if (call.url.searchParams.get('role') === 'eq.landlord') return healthy([{id:billingPayerId,role:'landlord',email:'payer@example.invalid',full_name:'Monthly Payer',country_id:zw.id}]);
+    }
+    if (call.path === '/rest/v1/countries') return healthy([zw]);
+    if (call.path.endsWith('/billing_admin_overview')) return healthy({quotes:[],refunds:[{...refund,returned_at: recorded ? '2026-12-19T10:00:00Z' : null}]});
+    if (call.path.endsWith('/billing_record_refund')) { recorded = true; return healthy(null); }
+    return emptyDashboardReads(call);
+  }});
+  await page.setViewportSize({width:1366,height:900});
+  await visit('client.html');
+  await page.getByRole('button',{name:'Open navigation'}).click();
+  await page.getByRole('button',{name:'Landlords',exact:true}).first().click();
+  await page.getByRole('row').filter({hasText:'Monthly Payer'}).getByRole('button',{name:'Monthly billing'}).click();
+  const dialog = page.getByRole('dialog',{name:'Monthly billing'});
+  await dialog.locator('summary').filter({hasText:/^Refund · USD 4.00/}).click();
+  await dialog.locator('summary').filter({hasText:'Record completed refund transfer'}).click();
+  await dialog.getByLabel('Refund transfer reference').fill('FIXTURE-RETURN');
+  await dialog.getByRole('button',{name:'Record completed refund transfer'}).click();
+  assert.equal(recorded,false);
+  await dialog.getByRole('checkbox',{name:/original payer/}).check();
+  await dialog.getByRole('button',{name:'Record completed refund transfer'}).click();
+  await dialog.getByText('Refund transfer recorded.',{exact:true}).waitFor();
+  assert.deepEqual(calls.filter(c => c.path.endsWith('/billing_record_refund')).map(c => c.body),
+    [{p_refund_id:refund.id,p_reference:'FIXTURE-RETURN'}]);
+  assert.equal(calls.find(c => c.path.endsWith('/billing_admin_overview')).body.p_account_id,billingPayerId);
+  await dialog.locator('summary').filter({hasText:/Refund · USD 4.00 · returned/}).click();
+  assert.equal(await dialog.getByRole('button',{name:'Record completed refund transfer'}).count(),0);
 });

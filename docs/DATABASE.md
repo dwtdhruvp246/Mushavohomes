@@ -69,3 +69,11 @@ When the user asks for SQL changes:
 2. Keep it fresh-run safe.
 3. Mention any new tables, columns, policies, functions, or storage changes.
 4. Avoid partial snippets unless explicitly requested.
+
+## Free signup and monthly billing rollout
+
+Free registration uses the existing per-country signup setting. On 11 December 2026 the Mushavo test site opened the 195 remaining nonarchived countries at `2026-12-11 17:25:14.100784+00`. Zimbabwe and Malaysia had earlier activation dates. The public `signup_markets` RPC returned 197 enabled countries. To identify this batch for an authorised rollback, select country rows with that exact activation timestamp. Later administrative changes have a different value.
+
+For a release of the billing branch, apply `20261211110000_cancellation_receipts.sql`, `20261211120000_manual_monthly_billing.sql` and `20261211130000_platform_refund_reporting.sql` in order before deploying the website. The existing Data API hook must still point to `public.mushavo_guard_data_request`. The first migration preserves a receipt for an unverified request. The second gives the payer access to their own quotes and lets a super admin record verified transfers, cancellations and repayments. The final migration reports gross receipts, completed refunds and net cash by currency. Billing uses the existing profile and subscription records. The reviewed workflows require the seller's details in each offer.
+
+Finance must match funds received to their transfer reference and verify the requester through an established account channel before acting on a cancellation. Refunds due and refunds actually returned are separate records. Enter the outgoing transfer reference after the bank repayment. An uploaded proof or duplicate request alone is insufficient. Existing agreements retain their historical records. Rehearse new and existing agreements with synthetic data before any paid activation.
