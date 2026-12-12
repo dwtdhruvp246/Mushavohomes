@@ -497,6 +497,73 @@ async function checkAccessLoss(t, nextState) {
 test('account suspension removes open private records and logout survives reload',t => checkAccessLoss(t,'suspended'));
 test('a revoked session closes the billing dialog and returns to sign-in',t => checkAccessLoss(t,'session_expired'));
 
+async function landlordMarkets(t, role = 'super_admin') {
+  const empty = {...country, market_enabled_at:'2026-01-01'};
+  const first = {id:randomUUID(), name:'Zimbabwe', code:'ZW', currency_code:'USD'};
+  const second = {id:randomUUID(), name:'Botswana', code:'BW', currency_code:'BWP'};
+  const markets = [empty, first, second];
+  const owners = [first, second, second].map((market, i) => ({
+    id:randomUUID(), role:'landlord', full_name:'Owner ' + i, email:'owner' + i + '@example.invalid',
+    country_id:market.id, created_at:'2026-01-01'
+  }));
+  const {page,visit} = await journey(t,{session:session(),respond(call) {
+    if (call.path === '/rest/v1/countries') return healthy(markets);
+    if (call.path === '/rest/v1/profiles' && call.url.searchParams.get('role') === 'eq.landlord') return healthy(owners);
+    if (call.path === '/rest/v1/admin_staff_country_assignments') return healthy([{country_id:first.id,staff_profile_id:user.id}]);
+    if (call.path === '/rest/v1/profiles' && call.url.searchParams.has('id')) return accountReads(call,role);
+    return accountReads(call,'super_admin');
+  }});
+  await visit('client.html');
+  const go = async name => {
+    await page.getByRole('button',{name:'Open navigation'}).click();
+    await page.getByRole('button',{name,exact:true}).first().click();
+  };
+  await go('Landlords');
+  const section = page.locator('#super-admin-landlord-management');
+  await section.getByRole('button',{name:/Zimbabwe/}).waitFor();
+  return {page,section,go,owners};
+}
+
+test('landlord country cards hide empty markets without losing first invitations or Finance countries', async t => {
+  const {page,section,go,owners} = await landlordMarkets(t);
+  const card = name => section.getByRole('button',{name});
+  assert.equal(await card(/Malaysia/).count(),0);
+  await card(/Zimbabwe.*1 landlord/).click();
+  assert.equal(await section.locator('tbody tr').count(),1);
+  await card(/Botswana.*2 landlords/).click();
+  assert.equal(await section.locator('tbody tr').count(),2);
+  await card(/All countries/).click();
+  assert.equal(await section.locator('tbody tr').count(),3);
+  await card('Add Landlord').click();
+  const countries = page.locator('select[x-model="admin.addForm.countryId"]');
+  await countries.selectOption({label:'Malaysia'});
+  assert.equal(await countries.inputValue(),country.id);
+  await page.getByRole('button',{name:'Close modal'}).click();
+  await go('Finance');
+  await page.locator('#super-admin-finance').getByRole('button',{name:/Malaysia/}).click();
+  await go('Landlords');
+  await section.getByRole('heading',{name:'Landlords',exact:true}).waitFor();
+  assert.equal(await section.locator('tbody tr').count(),3);
+  owners.length = 0;
+  await card('Refresh').click();
+  await section.getByText('No landlords yet.').waitFor();
+  assert.equal(await card(/Zimbabwe|Botswana|Malaysia/).count(),0);
+  await card('Add Landlord').click();
+  await countries.waitFor();
+});
+
+test('staff landlord country cards select a populated assigned market and keep other markets private', async t => {
+  const {page,section} = await landlordMarkets(t,'admin_staff');
+  await section.getByRole('heading',{name:'Landlords - Zimbabwe'}).waitFor();
+  assert.equal(await section.getByRole('button',{name:/Botswana|Malaysia|All countries/}).count(),0);
+  assert.equal(await section.locator('tbody tr').count(),1);
+  await section.getByRole('button',{name:'Add Landlord'}).click();
+  const countries = page.locator('select[x-model="admin.addForm.countryId"]');
+  await countries.waitFor();
+  assert.deepEqual(await countries.locator('option').allTextContents(),['Select country','Malaysia','Zimbabwe']);
+  assert.equal(await countries.locator('option:checked').textContent(),'Zimbabwe');
+});
+
 test('admin activity extends the session but 15 idle minutes remove private content', async t => {
   const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
     if (call.path === '/auth/v1/logout') return healthy(null,204);
