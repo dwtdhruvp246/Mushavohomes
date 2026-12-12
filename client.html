@@ -6664,7 +6664,20 @@
   <script>
     const SUPABASE_URL = 'https://rmbvgtaadkvbsasbvdmb.supabase.co';
     const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InJtYnZndGFhZGt2YnNhc2J2ZG1iIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODI2NTQ1NjIsImV4cCI6MjA5ODIzMDU2Mn0.kMhXDI85TVAsw_Mb-PO5iaSHipG3vLFmM7DF3TUnf00';
-    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    // Some payment, upload and admin submissions have no UI saving flag.
+    // Count outstanding writes without reading their payloads or changing fetch globally.
+    let pendingWrites = 0;
+    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      global: {
+        async fetch(input, init) {
+          const method = init?.method || input?.method || 'GET';
+          if (/^(GET|HEAD)$/i.test(method)) return window.fetch(input, init);
+          pendingWrites++;
+          try { return await window.fetch(input, init); }
+          finally { pendingWrites--; }
+        }
+      }
+    });
     const LEASE_DOCUMENT_BUCKET = 'lease-documents';
     const MAX_LEASE_DOCUMENT_SIZE = 20 * 1024 * 1024;
     const TENANT_DOCUMENT_BUCKET = 'tenant-documents';
@@ -7579,6 +7592,33 @@
 
         async init() {
           try {
+            document.addEventListener('mushavo:before-refresh', event => {
+              if (pendingWrites || this.booting || this.authLoading || this.invite.loading ||
+                  this.invite.submitting || this.confirmDialog.open || this.tenant.loading ||
+                  this.settings.savingProfile || this.settings.savingPassword || this.admin.automationRunning ||
+                  this.finance.reconciliationSaving || this.finance.partnerPaymentSaving ||
+                  [this.admin, this.propertyUnit, this.payments, this.maintenance, this.staff,
+                    this.tenant, this.tenantLease, this.notifications, this.leads].some(area => area?.saving)) {
+                event.preventDefault();
+              }
+            });
+
+            // A one-shot, tab-local route hint. All existing role checks still apply.
+            const resumeKey = 'mushavo-update-page';
+            let resume;
+            try {
+              const hint = sessionStorage.getItem(resumeKey);
+              sessionStorage.removeItem(resumeKey);
+              if (hint) resume = JSON.parse(hint);
+            } catch { /* Route restoration is optional. */ }
+            document.addEventListener('mushavo:refreshing', () => {
+              if (!this.user || !this.isPageAllowed(this.currentPage)) return;
+              try {
+                sessionStorage.setItem(resumeKey, JSON.stringify({
+                  userId: this.user.id, shell: this.currentShell, page: this.currentPage
+                }));
+              } catch { /* Keep the normal route fallback. */ }
+            });
             this.registerPageFeedbackReset();
             this.enableTableSorting();
             this.successMessage = sessionStorage.getItem('mushavo_success') || '';
@@ -7620,7 +7660,7 @@
               return;
             }
 
-            await this.loadAuthenticatedUser(data.session.user);
+            await this.loadAuthenticatedUser(data.session.user, resume);
 
             supabaseClient.auth.onAuthStateChange(async (event, session) => {
               try {
@@ -19770,10 +19810,11 @@
           }
         },
 
-        async loadAuthenticatedUser(authUser) {
+        async loadAuthenticatedUser(authUser, resume) {
           if (authUser.id !== this.user?.id) window.MushavoMonthlyBilling?.close();
-          const previousShell = this.currentShell;
-          const previousPage = this.currentPage;
+          const restoring = resume?.userId === authUser.id;
+          const previousShell = restoring ? resume.shell : this.currentShell;
+          const previousPage = restoring ? this.normalizeRoutePage(resume.page) : this.currentPage;
 
           this.booting = true;
           this.stopRealtimeSync();

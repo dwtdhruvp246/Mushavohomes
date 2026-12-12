@@ -1,6 +1,6 @@
-const CACHE_PREFIX = 'mushavo-pwa-';
+const CACHE_PREFIX = 'mushavo-pwa-shell-';
 const BUILD_VERSION = '__MUSHAVO_BUILD_VERSION__';
-const SHELL_CACHE = `${CACHE_PREFIX}shell-${BUILD_VERSION}`;
+const SHELL_CACHE = `${CACHE_PREFIX}${BUILD_VERSION}`;
 const OFFLINE_URL = '/offline';
 
 const EMERGENCY_OFFLINE_HTML = `<!doctype html>
@@ -78,14 +78,8 @@ async function refreshShellCache() {
       return [request, response];
     })
   );
-  const keys = await caches.keys();
-
-  await Promise.all(
-    keys
-      .filter((key) => key.startsWith(CACHE_PREFIX))
-      .map((key) => caches.delete(key))
-  );
-
+  // The diagnostics reset must leave a waiting release's shell intact.
+  await caches.delete(SHELL_CACHE);
   const shellCache = await caches.open(SHELL_CACHE);
   await Promise.all(
     refreshedAssets.map(([request, response]) => shellCache.put(request, response))
@@ -93,10 +87,11 @@ async function refreshShellCache() {
 }
 
 self.addEventListener('install', (event) => {
+  // An already open tab may still run the old controllerchange reload handler.
+  // Wait for consent (or for all controlled tabs to close) before taking over.
   event.waitUntil(
     caches.open(SHELL_CACHE)
-      .then((cache) => cache.addAll(PRECACHE_ASSETS))
-      .then(() => self.skipWaiting())
+      .then((cache) => cache.addAll(PRECACHE_ASSETS.map(url => new Request(url, { cache: 'reload' }))))
   );
 });
 
@@ -112,15 +107,25 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+let activation;
 self.addEventListener('message', (event) => {
   const reply = (payload) => event.ports[0]?.postMessage(payload);
 
   if (event.data?.type === 'MUSHAVO_PWA_STATUS') {
     reply({
       ok: true,
+      manualUpdates: true,
       buildVersion: BUILD_VERSION,
       cacheName: SHELL_CACHE
     });
+    return;
+  }
+
+  if (event.data?.type === 'MUSHAVO_ACTIVATE_UPDATE' && event.data.version === BUILD_VERSION) {
+    // Simultaneous tabs share one activation request.
+    if (!activation) activation = self.skipWaiting().finally(() => { activation = null; });
+    event.waitUntil(activation);
+    reply({ ok: true, buildVersion: BUILD_VERSION });
     return;
   }
 
@@ -142,9 +147,12 @@ self.addEventListener('fetch', (event) => {
   // Supabase, CDNs and every other third-party request remain network-only.
   if (url.origin !== self.location.origin) return;
 
+  // Always let the browser fetch version.json directly with cache: no-store.
+  if (url.pathname === '/version.json') return;
+
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request).catch(() => getOfflineResponse())
+      fetch(request, { cache: 'no-store' }).catch(() => getOfflineResponse())
     );
     return;
   }
@@ -166,7 +174,7 @@ self.addEventListener('fetch', (event) => {
 
   if (CACHE_FIRST_ASSETS.has(url.pathname)) {
     event.respondWith(
-      caches.match(request).then((cachedResponse) => {
+      caches.match(request, { cacheName: SHELL_CACHE }).then((cachedResponse) => {
         if (cachedResponse) return cachedResponse;
 
         return fetch(request).then((response) => {
