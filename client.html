@@ -2826,18 +2826,14 @@
                   <h2 class="text-lg font-bold text-slate-900">Manage Subscription</h2>
                   <p class="mt-1 text-sm text-slate-500" x-text="admin.selectedRow?.email || ''"></p>
                 </div>
-                <button class="rounded-lg p-2 text-slate-500 hover:bg-slate-100" type="button" @click="closeAdminModal" aria-label="Close modal">
+                <button class="rounded-lg p-2 text-slate-500 hover:bg-slate-100" type="button" @click="closeAdminModal" :disabled="admin.saving" aria-label="Close modal">
                   <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                     <path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path>
                   </svg>
                 </button>
               </div>
 
-              <template x-if="admin.formError">
-                <div class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" x-text="admin.formError"></div>
-              </template>
-
-              <form class="space-y-4" @submit.prevent="saveSubscription">
+              <form class="space-y-4" @submit.prevent="saveSubscription" :inert="admin.saving ? '' : null">
                 <label class="block">
                   <span class="mb-2 block text-sm font-medium text-slate-700">Plan / Status</span>
                   <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="admin.subscriptionForm.planStatus" @change="applySubscriptionPlanStatusSelection()" required x-effect='$nextTick(() => { $el.value = admin.subscriptionForm.planStatus ?? "" })'>
@@ -2875,6 +2871,9 @@
                   <textarea class="min-h-28 w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model.trim="admin.subscriptionForm.adminNotes" placeholder="Only admin and admin staff can see this."></textarea>
                   <span class="mt-1 block text-xs text-slate-500">This note is not shown to the landlord.</span>
                 </label>
+                <template x-if="admin.formError">
+                  <div role="alert" class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" x-text="admin.formError"></div>
+                </template>
                 <div class="flex justify-end gap-3 pt-2">
                   <button class="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 hover:bg-slate-50" type="button" @click="closeAdminModal">Cancel</button>
                   <button class="rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="admin.saving">Save</button>
@@ -2992,7 +2991,7 @@
                   <span x-show="profile?.role === 'landlord' || profile?.role === 'management_leader'" class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold" :class="subscriptionDashboardBadgeClass()" x-text="subscriptionDashboardLabel()"></span>
                   <span x-show="profile?.role === 'staff' && profile?.staff_type === 'freelancer'" class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold" :class="staffProfileSubscriptionBadgeClass()" x-text="staffProfileSubscriptionLabel()"></span>
                   <div x-show="profile?.role === 'staff' && profile?.staff_type === 'freelancer'" class="hidden items-center gap-2 lg:flex">
-                    <select x-show="staffContext.relationships.length > 0" class="max-w-52 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none focus:border-emerald-500" x-model="staffContext.activeLandlordId" @change="switchStaffLandlord(staffContext.activeLandlordId)" x-effect='$nextTick(() => { $el.value = staffContext.activeLandlordId ?? "" })'>
+                    <select x-show="staffContext.relationships.length > 0" class="max-w-52 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none focus:border-emerald-500" :value="staffContext.activeLandlordId" :disabled="propertyUnit.switchingLandlord || propertyUnit.saving" @change="switchStaffLandlord($event.target.value, $event.target)" x-effect='$nextTick(() => { $el.value = staffContext.activeLandlordId ?? "" })'>
                       <template x-for="relationship in staffContext.relationships" :key="relationship.id">
                         <option :value="relationship.landlord_id" x-text="relationship.landlord?.full_name || relationship.landlord?.email || 'Landlord'"></option>
                       </template>
@@ -3120,6 +3119,7 @@
                                 <td class="px-4 py-3">
                                   <div x-show="payment.dashboardKind === 'pending'" class="flex flex-wrap gap-2">
                                     <button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="viewDashboardPayment(payment)">View</button>
+                                    <span x-show="tenantEvidenceMissing('payment', payment)" class="text-sm font-medium text-amber-800">Awaiting proof upload</span>
                                     <button x-show="paymentProofPath(payment)" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openPaymentProof(payment)">View Proof</button>
                                     <button x-show="canReviewSubmission(payment, false)" class="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="button" @click="approvePaymentSubmission(payment)" :disabled="payments.saving">Approve</button>
                                     <button x-show="canReviewSubmission(payment, true)" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60" type="button" @click="openRejectPaymentModal(payment)" :disabled="payments.saving">Reject</button>
@@ -3198,6 +3198,7 @@
                         <div class="rounded-lg bg-slate-50 p-3 sm:col-span-2"><dt class="text-slate-500">Notes</dt><dd class="mt-1 font-semibold text-slate-900" x-text="dashboard.selectedPayment?.notes || dashboard.selectedPayment?.reference_note || dashboard.selectedPayment?.purpose_description || '-'"></dd></div>
                       </dl>
                       <div class="mt-5 flex flex-wrap justify-end gap-2">
+                        <span x-show="tenantEvidenceMissing('payment', dashboard.selectedPayment)" class="text-sm font-medium text-amber-800">Awaiting proof upload</span>
                         <button x-show="paymentProofPath(dashboard.selectedPayment)" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openPaymentProof(dashboard.selectedPayment)">View Proof</button>
                         <button x-show="dashboard.selectedPayment?.dashboardKind === 'verified'" class="rounded-lg bg-emerald-500 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-600" type="button" @click="downloadReceipt(dashboard.selectedPayment)">Download Receipt</button>
                       </div>
@@ -3266,7 +3267,7 @@
                         <p class="mt-1 text-sm text-slate-500">Create properties and open one to filter its units.</p>
                       </div>
                       <div class="flex flex-wrap gap-2">
-                        <button x-show="canAddProperties() && !propertyUnit.showPropertyForm && !propertyUnit.editPropertyId" class="rounded-lg bg-emerald-500 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-600" type="button" @click="propertyUnit.showPropertyForm = true">Add Property</button>
+                        <button x-show="canAddProperties() && !propertyUnit.showPropertyForm && !propertyUnit.editPropertyId" class="rounded-lg bg-emerald-500 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-600" type="button" :disabled="propertyUnit.switchingLandlord" @click="startAddProperty">Add Property</button>
                         <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="refreshCurrentPage">Refresh</button>
                       </div>
                     </div>
@@ -3278,19 +3279,19 @@
                     <form data-property-form x-show="(canAddProperties() && propertyUnit.showPropertyForm) || (propertyUnit.editPropertyId && canEditProperties())" x-transition class="grid gap-3 md:grid-cols-[1fr_1fr_1fr_auto]" @submit.prevent="submitPropertyForm">
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Property name</span>
-                        <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" x-model.trim="propertyUnit.propertyForm.name" required>
+                        <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" :disabled="propertyUnit.switchingLandlord || propertyUnit.saving" x-model.trim="propertyUnit.propertyForm.name" required>
                       </label>
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Address</span>
-                        <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" x-model.trim="propertyUnit.propertyForm.address" required>
+                        <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" :disabled="propertyUnit.switchingLandlord || propertyUnit.saving" x-model.trim="propertyUnit.propertyForm.address" required>
                       </label>
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">City</span>
-                        <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" x-model.trim="propertyUnit.propertyForm.city" required>
+                        <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" :disabled="propertyUnit.switchingLandlord || propertyUnit.saving" x-model.trim="propertyUnit.propertyForm.city" required>
                       </label>
                       <div class="flex flex-col gap-2 self-end sm:flex-row md:flex-col xl:flex-row">
-                        <button class="rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="propertyUnit.saving" x-text="propertyUnit.editPropertyId ? 'Save Changes' : 'Add Property'"></button>
-                        <button x-show="propertyUnit.editPropertyId || propertyUnit.showPropertyForm" class="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="cancelPropertyEdit">Cancel</button>
+                        <button class="rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="propertyUnit.saving || propertyUnit.switchingLandlord" x-text="propertyUnit.editPropertyId ? 'Save Changes' : 'Add Property'"></button>
+                        <button x-show="propertyUnit.editPropertyId || propertyUnit.showPropertyForm" class="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" :disabled="propertyUnit.switchingLandlord || propertyUnit.saving" @click="cancelPropertyEdit">Cancel</button>
                       </div>
                     </form>
 
@@ -3843,6 +3844,7 @@
                                 </div>
                               </div>
                               <p class="mt-1 text-xs text-slate-500" x-text="`${titleCase(request.priority)} priority - ${formatDate(request.created_at)}`"></p>
+                              <p x-show="tenantEvidenceMissing('maintenance', request)" class="mt-2 text-sm font-medium text-amber-800">Awaiting photo upload</p>
                               <button x-show="maintenancePhotoPath(request)" class="mt-2 text-xs font-semibold text-emerald-700 underline" type="button" @click="openMaintenancePhoto(request)">View photo</button>
                             </div>
                           </template>
@@ -3870,6 +3872,7 @@
                           <div class="rounded-lg bg-slate-50 p-3 sm:col-span-2"><dt class="text-slate-500">Work Done / Resolution Notes</dt><dd class="mt-1 whitespace-pre-wrap font-semibold text-slate-900" x-text="propertyUnit.selectedMaintenanceRequest?.resolution_notes || 'No work notes recorded yet.'"></dd></div>
                         </dl>
                         <div class="mt-5 flex justify-end">
+                          <span x-show="tenantEvidenceMissing('maintenance', propertyUnit.selectedMaintenanceRequest)" class="text-sm font-medium text-amber-800">Awaiting photo upload</span>
                           <button x-show="maintenancePhotoPath(propertyUnit.selectedMaintenanceRequest)" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openMaintenancePhoto(propertyUnit.selectedMaintenanceRequest)">View Photo</button>
                         </div>
                       </section>
@@ -4622,7 +4625,7 @@
                               <td class="px-4 py-3 text-slate-700" x-text="formatDate(submission.payment_date)"></td>
                               <td class="px-4 py-3 text-slate-700" x-text="titleCase(submission.payment_method)"></td>
                               <td class="max-w-48 truncate px-4 py-3 text-slate-700" x-text="submission.reference_note || '-'"></td>
-                              <td class="px-4 py-3"><button x-show="paymentProofPath(submission)" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openPaymentProof(submission)">View</button><span x-show="!paymentProofPath(submission)" class="text-slate-400">-</span></td>
+                              <td class="px-4 py-3"><button x-show="paymentProofPath(submission)" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openPaymentProof(submission)">View</button><span x-show="!paymentProofPath(submission)" class="text-slate-600" x-text="tenantEvidenceMissing('payment', submission) ? 'Awaiting proof upload' : '-'"></span></td>
                               <td class="px-4 py-3 text-slate-700" x-text="formatDate(submission.created_at)"></td>
                               <td class="px-4 py-3">
                                 <div class="flex flex-wrap gap-2">
@@ -5332,6 +5335,7 @@
                               <td class="px-4 py-3 text-slate-700" x-text="formatDate(request.created_at)"></td>
                               <td class="px-4 py-3">
                                 <div class="flex flex-wrap gap-2">
+                                  <span x-show="tenantEvidenceMissing('maintenance', request)" class="text-sm font-medium text-amber-800">Awaiting photo upload</span>
                                   <button x-show="maintenancePhotoPath(request)" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openMaintenancePhoto(request)">Photo</button>
                                   <button x-show="canCreateMaintenanceQuote(request)" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openMaintenanceQuoteModal(request)">Quote</button>
                                   <button x-show="canUpdateMaintenanceRequest(request)" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openMaintenanceEditModal(request)">Update</button>
@@ -5899,12 +5903,25 @@
                         </div>
 
                         <section class="rounded-lg border border-slate-200 p-4">
+                          <template x-if="isManagementStaffInvite()">
+                            <div class="mb-3">
+                              <label x-show="managementContext.relationships.length" class="block text-sm font-medium text-slate-700">
+                                Landlord for this invitation
+                                <select class="mt-2 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" :disabled="staff.saving" :value="staff.inviteLandlordId" @change="selectStaffInviteLandlord($event.target.value)" x-effect="$nextTick(() => { $el.value = staff.inviteLandlordId })">
+                                  <template x-for="grant in managementContext.relationships" :key="grant.landlord_id">
+                                    <option :value="grant.landlord_id" x-text="[grant.landlord?.full_name, grant.landlord?.email].filter(Boolean).join(' · ') || grant.landlord_id"></option>
+                                  </template>
+                                </select>
+                              </label>
+                              <p x-show="!managementContext.relationships.length" class="text-sm text-slate-600">This invitation will have no landlord or property assignment.</p>
+                            </div>
+                          </template>
                           <label class="inline-flex items-center gap-2 text-sm font-medium text-slate-700">
-                            <input class="h-4 w-4 rounded border-slate-300 text-emerald-500 focus:ring-emerald-500" type="checkbox" x-model="staff.form.allProperties">
+                            <input class="h-4 w-4 rounded border-slate-300 text-emerald-500 focus:ring-emerald-500" type="checkbox" x-model="staff.form.allProperties" :disabled="isManagementStaffInvite() && !staffInviteGrant()?.all_properties">
                             All properties
                           </label>
                           <div x-show="!staff.form.allProperties" class="mt-4 grid gap-2 sm:grid-cols-2">
-                            <template x-for="property in staff.properties" :key="property.id">
+                            <template x-for="property in staffFormProperties()" :key="property.id">
                               <label class="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700">
                                 <input class="h-4 w-4 rounded border-slate-300 text-emerald-500 focus:ring-emerald-500" type="checkbox" :value="property.id" x-model="staff.form.propertyIds">
                                 <span x-text="property.name"></span>
@@ -5966,6 +5983,7 @@
 
                         </div>
 
+                        <p x-show="staff.error" role="alert" class="px-5 py-2 text-sm font-medium text-red-700" x-text="staff.error"></p>
                         <div class="flex justify-end gap-3 border-t border-slate-200 bg-white px-5 py-4">
                           <button class="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 hover:bg-slate-50" type="button" @click="closeStaffModal">Cancel</button>
                           <button class="rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="staff.saving" x-text="staff.modal === 'invite' ? 'Create Invite' : (staff.modal === 'management-permissions' && staff.selectedMember?.managementMode === 'request' ? 'Accept' : 'Save Permissions')"></button>
@@ -6280,6 +6298,20 @@
         </template>
 
         <section class="mx-auto w-full max-w-[1400px] p-3 pb-16 sm:p-4 xl:max-w-[calc(100vw-3rem)] 2xl:max-w-[1800px]">
+          <div x-show="tenant.leases.length && ['tenant-home','tenant-payments','tenant-maintenance'].includes(currentPage)" class="mb-4 min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-soft">
+            <label for="tenant-lease" class="block text-sm font-semibold text-slate-900">Landlord, property and unit</label>
+            <select id="tenant-lease" x-show="tenant.leases.length > 1 || tenant.mustSelect" class="mt-2 block w-full min-w-0 rounded-lg border border-slate-200 bg-slate-100 px-3 py-3 text-sm disabled:opacity-60"
+              :disabled="tenant.loading || tenant.saving || tenant.switchingLease"
+              :aria-busy="tenant.switchingLease" @change="switchTenantLease($el)"
+              x-effect="const selected = tenant.activeLease?.id || ''; $nextTick(() => { $el.value = selected })">
+              <option value="" disabled>Select a lease</option>
+              <template x-for="lease in tenant.leases" :key="lease.id">
+                <option :value="lease.id" :selected="lease.id === tenant.activeLease?.id" x-text="tenantLeaseLabel(lease)"></option>
+              </template>
+            </select>
+            <p class="mt-2 break-words text-sm text-slate-600" :class="{ 'md:hidden': tenant.leases.length > 1 && !tenant.switchingLease }"
+              role="status" x-text="tenant.switchingLease ? 'Loading lease…' : tenantLeaseLabel(tenant.activeLease)"></p>
+          </div>
           <template x-if="tenant.error">
             <div class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" x-text="tenant.error"></div>
           </template>
@@ -6310,8 +6342,8 @@
               </section>
 
               <section class="grid gap-2 sm:grid-cols-2">
-                <button class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-left text-sm font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click.prevent.stop="navigate('tenant-payments', $event)">Submit Payment</button>
-                <button class="rounded-xl border border-slate-200 bg-white px-4 py-3 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click.prevent.stop="navigate('tenant-maintenance', $event)">New Maintenance Request</button>
+                <button class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-left text-sm font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click.prevent.stop="navigate('tenant-payments', $event)" x-text="tenant.activeLease?.status === 'active' ? 'Submit Payment' : 'Payment history'">Submit Payment</button>
+                <button class="rounded-xl border border-slate-200 bg-white px-4 py-3 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click.prevent.stop="navigate('tenant-maintenance', $event)" x-text="tenant.activeLease?.status === 'active' ? 'New Maintenance Request' : 'Maintenance history'">New Maintenance Request</button>
               </section>
 
               <section class="grid gap-3 lg:grid-cols-2">
@@ -6440,7 +6472,7 @@
 
           <template x-if="currentPage === 'tenant-payments'">
             <div class="space-y-5">
-              <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
+              <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft" @input="tenant.paymentForm.edited = true">
                 <div class="mb-5 flex items-start justify-between gap-4">
                   <div>
                     <h1 class="text-xl font-bold text-slate-900">Payments</h1>
@@ -6449,7 +6481,8 @@
                   <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="refreshCurrentPage">Refresh</button>
                 </div>
                 <p class="text-sm text-slate-600" x-show="!tenant.loading && tenant.activeLease?.status !== 'active'">An active lease is required to submit a payment. Your payment history is shown below.</p>
-                <form class="grid gap-3 sm:grid-cols-2" x-show="tenant.activeLease?.status === 'active'" @submit.prevent="submitTenantPayment">
+                <form x-show="tenant.activeLease?.status === 'active'" @submit.prevent="submitTenantPayment">
+                  <fieldset class="grid min-w-0 gap-3 sm:grid-cols-2" :disabled="tenant.saving || !!tenant.switchingLease">
                   <label class="block sm:col-span-2">
                     <span class="mb-2 block text-sm font-medium text-slate-700">Payment is for</span>
                     <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="tenant.paymentForm.rentPeriodKey" @change="syncPaymentPeriodAmount('tenantPayment')" required x-effect='$nextTick(() => { $el.value = tenant.paymentForm.rentPeriodKey ?? "" })'>
@@ -6487,10 +6520,15 @@
                   </label>
                   <label class="block sm:col-span-2">
                     <span class="mb-2 block text-sm font-medium text-slate-700">Proof file</span>
-                    <input x-ref="tenantPaymentProofInput" class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm outline-none file:mr-3 file:rounded-md file:border-0 file:bg-white file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-slate-700 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="file" accept="image/jpeg,image/png,image/webp,application/pdf,.pdf" @change="handleImageSelection($event, 'tenantPayment', 'proofFile')">
+                    <input x-ref="tenantPaymentProofInput" class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm outline-none file:mr-3 file:rounded-md file:border-0 file:bg-white file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-slate-700 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="file" accept="image/jpeg,image/png,image/webp,application/pdf,.pdf" @change="handleImageSelection($event, 'tenantPayment', 'proofFile')" x-effect="restoreTenantFile($el, tenant.paymentForm.proofFile)">
+                    <span x-show="tenant.paymentForm.proofFile" class="mt-2 flex items-center gap-2 break-all text-sm">
+                      <span data-i18n-ignore x-text="tenant.paymentForm.proofFile?.name"></span>
+                      <button type="button" class="font-semibold text-emerald-700 underline" @click.prevent="tenant.paymentForm.proofFile = null">Remove</button>
+                    </span>
                     <span class="mt-1 block text-xs text-slate-500">JPEG, PNG, WebP, or PDF. Max 10 MB.</span>
                   </label>
                   <button class="rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60 sm:col-span-2" type="submit" :disabled="tenant.saving">Submit Payment</button>
+                  </fieldset>
                 </form>
               </section>
 
@@ -6505,6 +6543,15 @@
                         <span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="submissionStatusBadgeClass(submission.status)" x-text="titleCase(submission.status)"></span>
                       </div>
                       <button x-show="paymentProofPath(submission)" class="mt-2 text-xs font-semibold text-emerald-700 underline" type="button" @click="openPaymentProof(submission)">View proof</button>
+                      <template x-if="tenantEvidenceMissing('payment', submission) && submission.status === 'pending'">
+                        <form class="mt-3 space-y-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" @submit.prevent="retryTenantEvidence('payment', submission, $event.currentTarget)">
+                          <p class="break-all" role="status">Missing proof file <strong data-i18n-ignore x-text="submission.proof_image_name"></strong></p>
+                          <label class="block">Choose a file to finish this upload.
+                            <input name="evidence" type="file" required accept="image/jpeg,image/png,image/webp,application/pdf,.pdf" class="mt-1 block w-full min-w-0 text-sm" :disabled="tenant.saving || !!tenant.switchingLease">
+                          </label>
+                          <button type="submit" class="rounded-lg bg-emerald-700 px-4 py-2 font-semibold text-white disabled:opacity-60" :disabled="tenant.saving || !!tenant.switchingLease">Retry proof upload</button>
+                        </form>
+                      </template>
                       <p x-show="submission.rejection_reason" class="mt-2 rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700" x-text="submission.rejection_reason"></p>
                     </div>
                   </template>
@@ -6530,7 +6577,9 @@
             <div class="space-y-5">
               <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
                 <h1 class="text-xl font-bold text-slate-900">Maintenance</h1>
-                <form class="mt-5 space-y-4" @submit.prevent="submitTenantMaintenance">
+                <p class="mt-3 text-sm text-slate-600" x-show="!tenant.loading && tenant.activeLease?.status !== 'active'">Select an active lease to report a repair. Your previous requests are shown below.</p>
+                <form x-show="tenant.activeLease?.status === 'active'" @submit.prevent="submitTenantMaintenance">
+                  <fieldset class="mt-5 min-w-0 space-y-4" :disabled="tenant.saving || !!tenant.switchingLease">
                   <label class="block">
                     <span class="mb-2 block text-sm font-medium text-slate-700">Priority</span>
                     <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="tenant.maintenanceForm.priority" required x-effect='$nextTick(() => { $el.value = tenant.maintenanceForm.priority ?? "" })'>
@@ -6545,10 +6594,15 @@
                   </label>
                   <label class="block">
                     <span class="mb-2 block text-sm font-medium text-slate-700">Photo</span>
-                    <input x-ref="tenantMaintenancePhotoInput" class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm outline-none file:mr-3 file:rounded-md file:border-0 file:bg-white file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-slate-700 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="file" accept="image/jpeg,image/png,image/webp" @change="handleImageSelection($event, 'tenantMaintenance', 'photoFile')">
+                    <input x-ref="tenantMaintenancePhotoInput" class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm outline-none file:mr-3 file:rounded-md file:border-0 file:bg-white file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-slate-700 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="file" accept="image/jpeg,image/png,image/webp" @change="handleImageSelection($event, 'tenantMaintenance', 'photoFile')" x-effect="restoreTenantFile($el, tenant.maintenanceForm.photoFile)">
+                    <span x-show="tenant.maintenanceForm.photoFile" class="mt-2 flex items-center gap-2 break-all text-sm">
+                      <span data-i18n-ignore x-text="tenant.maintenanceForm.photoFile?.name"></span>
+                      <button type="button" class="font-semibold text-emerald-700 underline" @click.prevent="tenant.maintenanceForm.photoFile = null">Remove</button>
+                    </span>
                     <span class="mt-1 block text-xs text-slate-500">JPEG, PNG, or WebP. Max 10 MB.</span>
                   </label>
                   <button class="w-full rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="tenant.saving">Submit Request</button>
+                  </fieldset>
                 </form>
               </section>
 
@@ -6564,6 +6618,15 @@
                       </div>
                       <p class="mt-1 text-xs text-slate-500" x-text="`${titleCase(request.priority)} priority - ${formatDate(request.created_at)}`"></p>
                       <button x-show="maintenancePhotoPath(request)" class="mt-2 text-xs font-semibold text-emerald-700 underline" type="button" @click="openMaintenancePhoto(request)">View photo</button>
+                      <template x-if="tenantEvidenceMissing('maintenance', request) && request.submitted_by_profile_id === profile.id">
+                        <form class="mt-3 space-y-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" @submit.prevent="retryTenantEvidence('maintenance', request, $event.currentTarget)">
+                          <p class="break-all" role="status">Missing photo file <strong data-i18n-ignore x-text="request.photo_name"></strong></p>
+                          <label class="block">Choose a file to finish this upload.
+                            <input name="evidence" type="file" required accept="image/jpeg,image/png,image/webp" class="mt-1 block w-full min-w-0 text-sm" :disabled="tenant.saving || !!tenant.switchingLease">
+                          </label>
+                          <button type="submit" class="rounded-lg bg-emerald-700 px-4 py-2 font-semibold text-white disabled:opacity-60" :disabled="tenant.saving || !!tenant.switchingLease">Retry photo upload</button>
+                        </form>
+                      </template>
                       <p x-show="request.resolution_notes" class="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700" x-text="request.resolution_notes"></p>
                     </div>
                   </template>
@@ -6586,7 +6649,7 @@
                 <div class="divide-y divide-slate-200">
                   <template x-if="notifications.items.length === 0"><p class="px-5 py-10 text-center text-sm text-slate-500">No notifications yet.</p></template>
                   <template x-for="notification in notifications.items" :key="notification.id">
-                    <div class="flex w-full cursor-pointer items-start gap-3 px-5 py-4 text-left hover:bg-slate-50" role="button" tabindex="0" :class="notification.is_read ? 'bg-white' : 'bg-emerald-50/60'" @click="openNotification(notification)" @keydown.enter.prevent="openNotification(notification)">
+                    <div class="flex w-full cursor-pointer items-start gap-3 px-5 py-4 text-left hover:bg-slate-50" role="button" tabindex="0" :class="notification.is_read ? 'bg-white' : 'bg-emerald-50/60'" @click="openNotification(notification)" @keydown.enter.self.prevent="openNotification(notification)">
                       <span class="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" :class="notification.is_read ? 'bg-slate-100 text-slate-500' : 'bg-emerald-500 text-white'" x-html="navIcon(notificationIcon(notification.type))"></span>
                       <span class="min-w-0 flex-1">
                         <span class="block text-sm font-semibold text-slate-900" x-text="notificationTypeLabel(notification.type)"></span>
@@ -6596,11 +6659,24 @@
                           <button type="button" class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60" @click.stop="respondTenantLinkRequest(notification, false)" :disabled="notifications.saving">Reject</button>
                         </span>
                         <span x-show="notification.type === 'tenant_link_request' && tenantRequestStatus(notification) !== 'pending'" class="mt-3 inline-flex rounded-full px-3 py-1.5 text-xs font-semibold" :class="tenantRequestStatus(notification) === 'accepted' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'" x-text="tenantRequestStatus(notification) === 'accepted' ? 'Accepted' : 'Rejected'"></span>
-                        <span x-show="notification.type === 'tenant_reference_request' && tenantReferenceStatus(notification) === 'pending'" class="mt-3 flex flex-wrap gap-2">
+                        <template x-if="notification.reference">
+                          <span class="mt-2 block break-words rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
+                            <span class="block font-semibold">Requester</span>
+                            <span class="block" data-i18n-ignore x-text="notification.reference.requester_name"></span>
+                            <span class="block" data-i18n-ignore x-text="notification.reference.requester_email"></span>
+                            <span class="mt-2 block font-semibold">Purpose</span>
+                            <span class="block whitespace-pre-wrap" data-i18n-ignore x-text="notification.reference.purpose"></span>
+                          </span>
+                        </template>
+                        <span x-show="tenantReferenceStatus(notification) === 'unavailable'" class="mt-2 block text-sm text-slate-600">
+                          Request details unavailable.
+                          <button type="button" class="font-semibold text-emerald-700 underline" @click.stop="loadNotifications()" :disabled="notifications.saving">Retry</button>
+                        </span>
+                        <span x-show="tenantReferenceStatus(notification) === 'pending'" class="mt-3 flex flex-wrap gap-2">
                           <button type="button" class="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60" @click.stop="respondTenantReferenceRequest(notification, true)" :disabled="notifications.saving">Approve Reference</button>
                           <button type="button" class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60" @click.stop="respondTenantReferenceRequest(notification, false)" :disabled="notifications.saving">Reject</button>
                         </span>
-                        <span x-show="notification.type === 'tenant_reference_request' && tenantReferenceStatus(notification) !== 'pending'" class="mt-3 inline-flex rounded-full px-3 py-1.5 text-xs font-semibold" :class="tenantReferenceStatus(notification) === 'approved' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'" x-text="tenantReferenceStatus(notification) === 'approved' ? 'Approved' : 'Rejected'"></span>
+                        <span x-show="['approved', 'rejected', 'withdrawn'].includes(tenantReferenceStatus(notification))" class="mt-3 inline-flex rounded-full px-3 py-1.5 text-xs font-semibold" :class="tenantReferenceStatus(notification) === 'approved' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'" x-text="titleCase(tenantReferenceStatus(notification))"></span>
                         <span class="mt-1 block text-xs text-slate-500" x-text="formatDateTime(notification.created_at)"></span>
                       </span>
                     </div>
@@ -7225,6 +7301,8 @@
           tenants: [],
           leases: [],
           detailMode: '',
+          switchingLandlord: false,
+          draftLandlordId: '',
           showPropertyForm: false,
           propertyForm: {
             name: '',
@@ -7424,6 +7502,7 @@
           members: [],
           managementRequests: [],
           managementPartners: [],
+          inviteLandlordId: '',
           properties: [],
           generatedInviteLink: '',
           form: {
@@ -7534,6 +7613,9 @@
           error: '',
           tenantRows: [],
           tenantRow: null,
+          landlords: [],
+          drafts: {},
+          switchingLease: false,
           landlord: null,
           activeLease: null,
           leases: [],
@@ -10132,6 +10214,8 @@
           this.admin.selectedRow = row;
           this.admin.subscriptionForm = {
             planStatus,
+            originalPlanStatus: planStatus,
+            planDrafts: {},
             plan: plan === 'standard' ? 'custom' : plan,
             status: status === 'suspended' ? 'active' : status,
             expiresAt: this.toDateInputValue(expiresAt),
@@ -10497,20 +10581,19 @@
         },
 
         applySubscriptionPlanStatusSelection() {
-          const selectedPlanStatus = this.subscriptionPlanStatusValue(
-            String(this.admin.subscriptionForm.planStatus || 'free:active').split(':')[0],
-            String(this.admin.subscriptionForm.planStatus || 'free:active').split(':')[1],
-            'landlord'
-          );
-          const [plan = 'free', status = 'active'] = selectedPlanStatus.split(':');
-          this.admin.subscriptionForm.planStatus = selectedPlanStatus;
-          this.admin.subscriptionForm.plan = plan;
-          this.admin.subscriptionForm.status = status;
-          const countryId = this.admin.selectedRow?.country_id || this.admin.selectedRow?.subscription?.country_id || '';
-          Object.assign(this.admin.subscriptionForm, this.subscriptionPlanDefaults('landlord', plan, countryId));
-          if (plan === 'free' && status === 'active') {
-            this.admin.subscriptionForm.expiresAt = '2099-12-31';
+          const form = this.admin.subscriptionForm;
+          const [plan, status] = form.planStatus.split(':');
+          if (plan !== form.plan) {
+            // Switching status must not reset negotiated limits. Restore this session's
+            // values if the administrator switches away from a plan and then back.
+            const { propertyLimit, unitLimit, personalStaffLimit, partnerConnectionLimit, expiresAt } = form;
+            form.planDrafts[form.plan] = { propertyLimit, unitLimit, personalStaffLimit, partnerConnectionLimit, expiresAt };
+            const countryId = this.admin.selectedRow?.country_id || this.admin.selectedRow?.subscription?.country_id || '';
+            Object.assign(form, form.planDrafts[plan] || this.subscriptionPlanDefaults('landlord', plan, countryId));
+            if (plan === 'free' && !form.planDrafts[plan]) form.expiresAt = '2099-12-31';
           }
+          form.plan = plan;
+          form.status = status;
         },
 
         inferIpmPlanStatus(staffRow) {
@@ -11588,72 +11671,97 @@
         },
 
         async saveSubscription() {
-          if (!this.admin.selectedRow?.subscription) {
+          if (this.admin.saving) return;
+          const row = this.admin.selectedRow;
+          const subscription = row?.subscription;
+          if (!subscription?.id || !row.profile_id) {
             this.admin.formError = 'Subscription record not found for this landlord.';
             return;
           }
 
-          this.admin.formError = '';
-          const row = this.admin.selectedRow;
-          if (!await this.confirmRecentSignIn() || row !== this.admin.selectedRow) return;
           this.admin.saving = true;
-          this.applySubscriptionPlanStatusSelection();
-          const [selectedPlan = 'free', selectedStatus = 'active'] = String(this.admin.subscriptionForm.planStatus || 'free:active').split(':');
-
-          const subscriptionPayload = {
-            subscription_plan: selectedPlan,
-            status: selectedStatus,
-            expires_at: `${this.admin.subscriptionForm.expiresAt}T23:59:59.000Z`,
-            property_limit: Number(this.admin.subscriptionForm.propertyLimit || 0),
-            unit_limit: Number(this.admin.subscriptionForm.unitLimit || 0),
-            personal_staff_limit: Number(this.admin.subscriptionForm.personalStaffLimit || 0),
-            partner_connection_limit: Number(this.admin.subscriptionForm.partnerConnectionLimit || 0),
-            notes: this.admin.subscriptionForm.notes || '',
-            updated_by: this.profile.id
-          };
-
-          const { error } = await supabaseClient
-            .from('landlord_subscriptions')
-            .update(subscriptionPayload)
-            .eq('id', this.admin.selectedRow.subscription.id);
-
-          if (error) {
-            this.admin.formError = error.message;
-            this.admin.saving = false;
-            return;
-          }
-
-          if (this.admin.selectedRow.profile_id) {
-            const { error: landlordSubscriptionError } = await supabaseClient
-              .from('landlord_subscriptions')
-              .update(subscriptionPayload)
-              .eq('landlord_id', this.admin.selectedRow.profile_id);
-
-            if (landlordSubscriptionError) {
-              this.admin.formError = landlordSubscriptionError.message;
-              this.admin.saving = false;
-              return;
+          this.admin.formError = '';
+          const form = this.admin.subscriptionForm;
+          const actor = this.profile.id;
+          const current = () => this.profile?.id === actor && row === this.admin.selectedRow
+            && form === this.admin.subscriptionForm && this.admin.modal === 'subscription';
+          let subscriptionSaved = false;
+          try {
+            if (!await this.confirmRecentSignIn() || !current()) return;
+            // Only send edited fields. An internal note never needs to rewrite a subscription.
+            const changes = {};
+            const reductions = [];
+            for (const [key, column, label] of [
+              ['propertyLimit', 'property_limit', 'properties'],
+              ['unitLimit', 'unit_limit', 'units'],
+              ['personalStaffLimit', 'personal_staff_limit', 'personal staff'],
+              ['partnerConnectionLimit', 'partner_connection_limit', 'IPM / PMC connections']
+            ]) {
+              const value = form[key];
+              if (!Number.isSafeInteger(value) || value < 0) {
+                this.admin.formError = 'Enter a whole number of zero or more for each limit.';
+                return;
+              }
+              if (value !== subscription[column]) changes[column] = value;
+              if (value < subscription[column]) reductions.push(`${label} from ${subscription[column]} to ${value}`);
             }
+
+            const [originalPlan, originalStatus] = form.originalPlanStatus.split(':');
+            if (form.plan !== originalPlan) changes.subscription_plan = form.plan;
+            if (form.status !== originalStatus && subscription.status !== 'suspended') changes.status = form.status;
+            if (form.expiresAt !== this.toDateInputValue(subscription.expires_at)) {
+              changes.expires_at = `${form.expiresAt}T23:59:59.000Z`;
+            }
+            if (form.notes !== (subscription.notes || '')) changes.notes = form.notes;
+            if (reductions.length && !await this.requestConfirm({
+              title: 'Reduce subscription limits?',
+              message: `For ${row.email || row.full_name}, this will reduce ${reductions.join(', ')}.`,
+              confirmText: 'Reduce limits and save'
+            })) return;
+            if (!current()) return;
+
+            if (Object.keys(changes).length) {
+              const { data, error } = await supabaseClient.from('landlord_subscriptions')
+                .update({ ...changes, updated_by: actor })
+                .eq('id', subscription.id)
+                .eq('landlord_id', row.profile_id)
+                .eq('updated_at', subscription.updated_at)
+                .select('id, updated_at').maybeSingle();
+              if (!current()) return;
+              if (error) throw error;
+              if (!data) {
+                this.admin.formError = 'The subscription changed or is no longer available. Refresh and review it before saving.';
+                return;
+              }
+              // If the separate private note fails, a retry should only save that note.
+              Object.assign(subscription, changes, data);
+              form.originalPlanStatus = form.planStatus;
+              subscriptionSaved = true;
+            }
+
+            if (form.adminNotes !== (subscription.admin_notes || '')) {
+              const { error } = await supabaseClient.from('landlord_subscription_admin_notes')
+                .upsert({
+                  landlord_id: row.profile_id,
+                  notes: form.adminNotes,
+                  updated_by: actor,
+                  updated_at: new Date().toISOString()
+                }, { onConflict: 'landlord_id' });
+              if (!current()) return;
+              if (error) throw error;
+              subscription.admin_notes = form.adminNotes;
+            }
+
+            this.admin.message = 'Subscription updated.';
+            this.closeAdminModal();
+            await this.loadSuperAdminData();
+          } catch {
+            if (current()) this.admin.formError = subscriptionSaved
+              ? 'Subscription saved. The internal note could not be saved. Save again to retry the note.'
+              : 'Unable to confirm the save. Refresh and check the subscription before trying again.';
+          } finally {
+            if (form === this.admin.subscriptionForm) this.admin.saving = false;
           }
-
-          const { error: notesError } = await supabaseClient
-            .from('landlord_subscription_admin_notes')
-            .upsert({
-              landlord_id: this.admin.selectedRow.profile_id,
-              notes: this.admin.subscriptionForm.adminNotes || '',
-              updated_by: this.profile.id,
-              updated_at: new Date().toISOString()
-            }, { onConflict: 'landlord_id' });
-
-          if (notesError) {
-            this.admin.formError = notesError.message;
-            this.admin.saving = false;
-            return;
-          }
-
-          this.admin.message = 'Subscription updated.';
-          this.closeAdminModal();
-          await this.loadSuperAdminData();
         },
 
         async suspendLandlord(row) {
@@ -12692,22 +12800,50 @@
           };
         },
 
-        async switchStaffLandlord(landlordId) {
-          this.closeAiLeaseAssistant();
-          if (!landlordId || landlordId === this.currentLandlordId()) return;
-          this.staffContext.error = '';
-          const { error } = await supabaseClient.rpc('switch_staff_landlord', {
-            p_landlord_id: landlordId
-          });
-          if (error) {
-            this.staffContext.error = error.message;
-            return;
+        async switchStaffLandlord(landlordId, selector) {
+          // Keep the displayed choice on the confirmed owner until the RPC succeeds.
+          if (selector) selector.value = this.currentLandlordId() || '';
+          return this.switchPortfolioLandlord(landlordId, this.staffContext);
+        },
+
+        async switchPortfolioLandlord(landlordId, context) {
+          if (!landlordId || this.propertyUnit.switchingLandlord || this.propertyUnit.saving) return false;
+          if (landlordId === this.currentLandlordId()) return true;
+          const active = context.relationships.find(row => row.landlord_id === landlordId);
+          if (!active) return false;
+          const actor = this.profile.id;
+          context.error = '';
+          this.propertyUnit.switchingLandlord = true;
+          try {
+            if (this.propertyUnit.showPropertyForm && !await this.requestConfirm({
+              title: 'Discard property draft?',
+              message: 'Finish the property under the current landlord, or discard this draft to switch landlords.',
+              cancelText: 'Keep draft',
+              confirmText: 'Discard and switch'
+            })) return false;
+            if (this.profile?.id !== actor) return false;
+            if (this.profile.role === 'staff') {
+              try {
+                const { error } = await supabaseClient.rpc('switch_staff_landlord', { p_landlord_id: landlordId });
+                if (error) throw error;
+              } catch (error) {
+                context.error = error.message || 'Could not switch landlords. Try again.';
+                return false;
+              }
+              if (this.profile?.id !== actor) return false;
+              this.profile.landlord_id = landlordId;
+            } else {
+              this.writeScopedState('management_landlord_id', landlordId);
+            }
+            this.closeAiLeaseAssistant();
+            this.cancelPropertyEdit();
+            context.activeLandlordId = landlordId;
+            this.permissions = this.permissionStateFromRow(active);
+            await this.refreshCurrentPagePreservingView();
+            return true;
+          } finally {
+            this.propertyUnit.switchingLandlord = false;
           }
-          this.profile.landlord_id = landlordId;
-          this.staffContext.activeLandlordId = landlordId;
-          const active = this.staffContext.relationships.find(row => row.landlord_id === landlordId);
-          this.permissions = this.permissionStateFromRow(active);
-          await this.refreshCurrentPagePreservingView();
         },
 
         async requestAdditionalStaffLandlord() {
@@ -12779,29 +12915,16 @@
         },
 
         async switchManagementLandlord(landlordId) {
-          this.closeAiLeaseAssistant();
-          if (!landlordId || landlordId === this.currentLandlordId()) return;
-          this.managementContext.error = '';
-          this.managementContext.activeLandlordId = landlordId;
-          this.writeScopedState('management_landlord_id', landlordId);
-          const active = this.managementContext.relationships.find(row => row.landlord_id === landlordId);
-          this.permissions = this.permissionStateFromRow(active);
-          await this.refreshCurrentPagePreservingView();
+          return this.switchPortfolioLandlord(landlordId, this.managementContext);
         },
 
         async openManagementLandlord(landlordId) {
-          if (!landlordId) return;
-          if (landlordId !== this.currentLandlordId()) {
-            await this.switchManagementLandlord(landlordId);
-          }
+          if (!await this.switchManagementLandlord(landlordId)) return;
           await this.navigate('dashboard');
         },
 
         async openManagementLandlordProperties(landlordId) {
-          if (!landlordId) return;
-          if (landlordId !== this.currentLandlordId()) {
-            await this.switchManagementLandlord(landlordId);
-          }
+          if (!await this.switchManagementLandlord(landlordId)) return;
           this.propertyUnit.filters.landlordId = landlordId;
           this.propertyUnit.filters.search = '';
           this.propertyUnit.filters.sort = 'property';
@@ -13103,6 +13226,7 @@
         },
 
         canReviewSubmission(row, reject) {
+          if (!reject && this.tenantEvidenceMissing('payment', row)) return false;
           const lease = row?.lease || row?.leases;
           if (!lease || lease.landlord_id !== this.currentLandlordId()) return false;
           if (this.profile?.role === 'landlord') return this.profile.id === lease.landlord_id;
@@ -13580,6 +13704,21 @@
           this.finishDataLoad('propertyUnit', this.propertyUnit);
         },
 
+        startAddProperty() {
+          if (!this.canAddProperties() || this.propertyUnit.switchingLandlord || this.propertyUnit.saving || this.propertyUnit.showPropertyForm) return;
+          this.propertyUnit.draftLandlordId = this.currentLandlordId();
+          this.propertyUnit.showPropertyForm = true;
+        },
+
+        propertyDraftReady() {
+          if (this.propertyUnit.saving || this.propertyUnit.switchingLandlord) return false;
+          if (!this.propertyUnit.draftLandlordId || this.propertyUnit.draftLandlordId !== this.currentLandlordId()) {
+            this.propertyUnit.error = 'The active landlord changed. Return to the original landlord or cancel this draft.';
+            return false;
+          }
+          return true;
+        },
+
         async submitPropertyForm() {
           if (this.propertyUnit.editPropertyId) {
             await this.savePropertyEdit();
@@ -13589,6 +13728,7 @@
         },
 
         async addProperty() {
+          if (!this.propertyDraftReady()) return;
           this.propertyUnit.error = '';
           if (!this.canAddProperties()) {
             this.propertyUnit.error = 'You do not have permission to add properties.';
@@ -13609,7 +13749,7 @@
           const { error } = await supabaseClient
             .from('properties')
             .insert({
-              landlord_id: this.currentLandlordId(),
+              landlord_id: this.propertyUnit.draftLandlordId,
               name: this.propertyUnit.propertyForm.name,
               address: this.propertyUnit.propertyForm.address,
               city: this.propertyUnit.propertyForm.city
@@ -13621,16 +13761,16 @@
             return;
           }
 
-          this.propertyUnit.propertyForm = { name: '', address: '', city: '' };
-          this.propertyUnit.showPropertyForm = false;
+          this.cancelPropertyEdit();
           this.propertyUnit.saving = false;
           await this.loadPropertyUnitData();
           await this.loadDashboardData();
         },
 
         startEditProperty(property) {
-          if (!property || !this.canEditProperties()) return;
+          if (!property || !this.canEditProperties() || this.propertyUnit.switchingLandlord || this.propertyUnit.saving) return;
           this.propertyUnit.error = '';
+          this.propertyUnit.draftLandlordId = this.currentLandlordId();
           this.propertyUnit.editPropertyId = property.id;
           this.propertyUnit.showPropertyForm = true;
           this.propertyUnit.propertyForm = {
@@ -13644,6 +13784,7 @@
         },
 
         cancelPropertyEdit() {
+          this.propertyUnit.draftLandlordId = '';
           this.propertyUnit.editPropertyId = '';
           this.propertyUnit.showPropertyForm = false;
           this.propertyUnit.propertyForm = { name: '', address: '', city: '' };
@@ -13651,6 +13792,7 @@
         },
 
         async savePropertyEdit() {
+          if (!this.propertyDraftReady()) return;
           const propertyId = this.propertyUnit.editPropertyId;
           if (!propertyId) return;
           if (!this.canEditProperties()) {
@@ -13681,63 +13823,53 @@
           await this.loadDashboardData();
         },
 
+        archiveBlockedByTenancies(units) {
+          const occupied = units.flatMap(unit => {
+            const lease = this.propertyUnit.leases.find(row => row.unit_id === unit.id && row.status === 'active');
+            if (unit.status !== 'occupied' && !lease) return [];
+            const name = this.canViewTenants() && lease?.tenant?.full_name;
+            return [name ? `Unit ${unit.unit_number} (${name})` : `Unit ${unit.unit_number}`];
+          });
+          if (!occupied.length) return false;
+          this.propertyUnit.error = `Cannot archive ${occupied.join(', ')} while occupied. Review each tenancy and end it separately before archiving. No records were changed.`;
+          return true;
+        },
+
+        async changeUnitOccupancy(action, targetId, leaseId = null) {
+          if (this.propertyUnit.saving) return false;
+          this.propertyUnit.saving = true;
+          this.propertyUnit.error = '';
+          try {
+            const { data, error } = await supabaseClient.rpc('change_unit_occupancy', {
+              p_action: action, p_target_id: targetId, p_expected_lease_id: leaseId
+            });
+            if (error) throw error;
+            if (data !== targetId) throw new Error('Unconfirmed occupancy action');
+            return true;
+          } catch (error) {
+            this.propertyUnit.error = ['23514', '42501'].includes(error?.code) && !/permission denied|row-level security/i.test(error.message)
+              ? error.message
+              : this.friendlyDatabaseError(error, 'Could not confirm the change. Refresh the property list and check your permissions before trying again.');
+            return false;
+          } finally {
+            this.propertyUnit.saving = false;
+          }
+        },
+
         async deleteProperty(property) {
-          if (!property) return;
+          if (!property || this.propertyUnit.saving) return;
           if (!this.canArchiveProperties()) {
             this.propertyUnit.error = 'You do not have permission to archive properties.';
             return;
           }
+          const units = this.propertyUnit.units.filter(unit => unit.property_id === property.id);
+          if (this.archiveBlockedByTenancies(units)) return;
           const confirmed = await this.requestConfirm({
             title: 'Archive property',
-            message: `Archive ${property.name}? It will be removed from active property lists, but units, leases, payments, and maintenance records will stay saved.`,
+            message: `Archive ${property.name} and all its vacant units? No leases will be ended. Occupied units block this action. Rental history will stay saved.`,
             confirmText: 'Archive'
           });
-          if (!confirmed) return;
-
-          this.propertyUnit.error = '';
-          const propertyUnitIds = this.propertyUnit.units
-            .filter(unit => unit.property_id === property.id)
-            .map(unit => unit.id);
-
-          if (propertyUnitIds.length > 0) {
-            const { error: leaseError } = await supabaseClient
-              .from('leases')
-              .update({ status: 'terminated' })
-              .in('unit_id', propertyUnitIds)
-              .eq('status', 'active');
-
-            if (leaseError) {
-              this.propertyUnit.error = leaseError.message;
-              return;
-            }
-          }
-
-          const { error: unitError } = await supabaseClient
-            .from('units')
-            .update({
-              status: 'vacant',
-              archived_at: new Date().toISOString(),
-              archived_by: this.profile.id
-            })
-            .eq('property_id', property.id);
-
-          if (unitError) {
-            this.propertyUnit.error = unitError.message;
-            return;
-          }
-
-          const { error } = await supabaseClient
-            .from('properties')
-            .update({
-              archived_at: new Date().toISOString(),
-              archived_by: this.profile.id
-            })
-            .eq('id', property.id);
-
-          if (error) {
-            this.propertyUnit.error = error.message;
-            return;
-          }
+          if (!confirmed || !await this.changeUnitOccupancy('archive_property', property.id)) return;
 
           if (this.propertyUnit.selectedPropertyId === property.id) {
             this.propertyUnit.selectedPropertyId = '';
@@ -13795,43 +13927,18 @@
         },
 
         async deleteUnit(unit) {
-          if (!unit) return;
+          if (!unit || this.propertyUnit.saving) return;
           if (!this.canArchiveUnits()) {
             this.propertyUnit.error = 'You do not have permission to archive units.';
             return;
           }
+          if (this.archiveBlockedByTenancies([unit])) return;
           const confirmed = await this.requestConfirm({
             title: 'Archive unit',
-            message: `Archive unit ${unit.unit_number}? It will be removed from active unit lists, but linked leases, payments, and maintenance records will stay saved.`,
+            message: `Archive vacant unit ${unit.unit_number}? No leases will be ended. Rental history will stay saved.`,
             confirmText: 'Archive'
           });
-          if (!confirmed) return;
-
-          this.propertyUnit.error = '';
-          const { error: leaseError } = await supabaseClient
-            .from('leases')
-            .update({ status: 'terminated' })
-            .eq('unit_id', unit.id)
-            .eq('status', 'active');
-
-          if (leaseError) {
-            this.propertyUnit.error = leaseError.message;
-            return;
-          }
-
-          const { error } = await supabaseClient
-            .from('units')
-            .update({
-              status: 'vacant',
-              archived_at: new Date().toISOString(),
-              archived_by: this.profile.id
-            })
-            .eq('id', unit.id);
-
-          if (error) {
-            this.propertyUnit.error = error.message;
-            return;
-          }
+          if (!confirmed || !await this.changeUnitOccupancy('archive_unit', unit.id)) return;
 
           if (this.propertyUnit.selectedUnit?.id === unit.id) this.propertyUnit.selectedUnit = null;
           await this.loadPropertyUnitData();
@@ -13840,43 +13947,22 @@
         },
 
         async markUnitVacant(unit) {
-          if (!unit) return;
+          if (!unit || this.propertyUnit.saving) return;
           if (!this.canMarkUnitsVacant()) {
             this.propertyUnit.error = 'You do not have permission to mark units vacant.';
             return;
           }
+          const lease = this.propertyUnit.leases.find(row => row.unit_id === unit.id && row.status === 'active');
+          const name = this.canViewTenants() && lease?.tenant?.full_name;
           const confirmed = await this.requestConfirm({
             title: 'Mark unit vacant',
-            message: `Mark unit ${unit.unit_number} as vacant? The active lease will be terminated if one is linked.`,
-            confirmText: 'Mark Vacant',
-            tone: 'neutral'
+            message: lease
+              ? `End the active lease${name ? ' for ' + name : ''} and mark unit ${unit.unit_number} vacant? Rental history will stay saved.`
+              : `Mark unit ${unit.unit_number} vacant only if there is no active lease? This will not end a lease.`,
+            confirmText: lease ? 'End lease and mark vacant' : 'Mark Vacant',
+            tone: lease ? 'danger' : 'neutral'
           });
-          if (!confirmed) return;
-
-          this.propertyUnit.error = '';
-          const activeLease = this.propertyUnit.leases.find(lease => lease.unit_id === unit.id && lease.status === 'active') || null;
-
-          if (activeLease) {
-            const { error } = await supabaseClient
-              .from('leases')
-              .update({ status: 'terminated' })
-              .eq('id', activeLease.id);
-
-            if (error) {
-              this.propertyUnit.error = error.message;
-              return;
-            }
-          }
-
-          const { error: unitError } = await supabaseClient
-            .from('units')
-            .update({ status: 'vacant' })
-            .eq('id', unit.id);
-
-          if (unitError) {
-            this.propertyUnit.error = unitError.message;
-            return;
-          }
+          if (!confirmed || !await this.changeUnitOccupancy('mark_vacant', unit.id, lease?.id)) return;
 
           await this.loadPropertyUnitData();
           await this.loadTenantLeaseData();
@@ -14563,7 +14649,7 @@
               amount: Number(payment.amount_paid || 0),
               date: payment.paid_at || payment.created_at,
               method: 'Recorded payment',
-              period: `${this.formatDate(payment.period_start)} - ${this.formatDate(payment.period_end)}`,
+              period: `${this.formatDate(this.dateOnly(payment.period_start))} - ${this.formatDate(this.dateOnly(payment.period_end))}`,
               notes: payment.notes || '',
               receipt: '',
               purpose: 'partner_payment',
@@ -15302,11 +15388,19 @@
           const request = (form.scheduleRequest || 0) + 1;
           const profileId = this.profile?.id;
           form.scheduleRequest = request;
-          form.rentPeriodKey = '';
-          form.amount = '';
-          form.rentSchedule = null;
-          if (!lease?.id || lease.status !== 'active') return;
-          form.rentSchedule = {leaseId: lease.id, state: 'loading', rows: []};
+          // Tenant forms belong to a lease. Refresh its options without clearing edits or files.
+          const tenantForm = scope === 'tenantPayment';
+          if (!tenantForm) {
+            form.rentPeriodKey = '';
+            form.amount = '';
+          }
+          if (!lease?.id || lease.status !== 'active') {
+            form.rentSchedule = null;
+            return;
+          }
+          if (!tenantForm || form.rentSchedule?.leaseId !== lease.id) {
+            form.rentSchedule = {leaseId: lease.id, state: 'loading', rows: []};
+          }
           const current = () => this.profile?.id === profileId && this.paymentPeriodForm(scope) === form
             && form.scheduleRequest === request;
           try {
@@ -15322,6 +15416,17 @@
               return false;
             });
             form.rentSchedule = {leaseId: lease.id, state: review ? 'review' : 'ready', rows: review ? [] : rows};
+            if (tenantForm && (form.edited || form.reference || form.proofFile || form.otherDescription
+                || form.rentPeriodKey !== (form.suggestedPeriod ?? '') || form.amount !== (form.suggestedAmount ?? ''))) {
+              if (!review && form.rentPeriodKey && !this.selectedPaymentPeriod(scope)) {
+                form.rentSchedule.note = 'That period is no longer available. Check the balance and choose a payment purpose.';
+              }
+              return;
+            }
+            if (tenantForm) {
+              form.rentPeriodKey = form.suggestedPeriod = '';
+              form.amount = form.suggestedAmount = '';
+            }
             if (review || form.rentPeriodKey || form.amount !== '') return;
             const options = this.paymentOptions(scope);
             const earliestDue = options.find(o => o.start && o.status !== 'advance');
@@ -15330,6 +15435,10 @@
             if (chosen) {
               form.rentPeriodKey = chosen.key;
               this.syncPaymentPeriodAmount(scope);
+              if (tenantForm) {
+                form.suggestedPeriod = form.rentPeriodKey;
+                form.suggestedAmount = form.amount;
+              }
             } else if (preferredKey) {
               form.rentSchedule.note = 'That period is no longer available. Check the balance before recording a payment.';
             } else if (earliestDue?.pending) {
@@ -15586,7 +15695,37 @@
           await this.loadDashboardData();
         },
 
+        async partnerPaymentForReceipt(payment) {
+          const context = this.ownerStatementPartnerContext();
+          const unavailable = 'This partner payment is unavailable. Refresh Finance and try again.';
+          if (!this.canUsePartnerFinance() || !context || !payment.id || !payment.landlordId) throw new Error(unavailable);
+          const ipm = context.partnerType === 'ipm';
+          const partnerId = ipm ? context.partnerStaffId : context.managementCompanyId;
+          if (!partnerId) throw new Error(unavailable);
+
+          // Recheck the original fee and its scope under the signed-in account's current access.
+          const { data, error } = await supabaseClient
+            .from('partner_payments')
+            .select('id, landlord_id, amount_paid, paid_at, period_start, period_end, notes')
+            .eq('id', payment.id)
+            .eq('landlord_id', payment.landlordId)
+            .eq('partner_type', context.partnerType)
+            .eq(ipm ? 'partner_staff_id' : 'management_company_id', partnerId)
+            .maybeSingle();
+          if (error || !data || data.landlord_id !== payment.landlordId || data.id !== payment.id) throw new Error(unavailable);
+          const company = this.managementContext.company;
+          const payer = this.ownerStatementLandlordOptions().find(row => row.id === data.landlord_id)?.label || payment.landlordName;
+          return {
+            ...data,
+            payment_date: data.paid_at,
+            payer: payer && payer !== 'Landlord' ? payer : `Landlord ${data.landlord_id}`,
+            recipient: ipm ? this.profile.full_name || `IPM ${partnerId}`
+              : (company?.id === partnerId && company.company_name) || `PMC ${partnerId}`
+          };
+        },
+
         async paymentForReceipt(payment, leaseContext = null) {
+          if (payment.purpose === 'partner_payment') return this.partnerPaymentForReceipt(payment);
           let normalized = this.normalizePayment({
             ...payment,
             lease: leaseContext || payment.lease || payment.leases || null
@@ -15599,11 +15738,15 @@
               .eq('id', payment.id)
               .maybeSingle();
 
-            if (error) throw error;
-            normalized = this.normalizePayment(data || payment);
+            if (error || !data) throw new Error('This payment is unavailable. Refresh the page and try again.');
+            normalized = this.normalizePayment(data);
           }
 
-          if (leaseContext && !normalized.lease?.unit && this.propertyUnit.selectedUnit) {
+          if (normalized.lease_id && normalized.lease?.id !== normalized.lease_id) {
+            throw new Error('The lease for this payment could not be verified. Refresh the page and try again.');
+          }
+          if (leaseContext && !normalized.lease?.unit && this.propertyUnit.selectedUnit
+              && normalized.lease?.unit_id === this.propertyUnit.selectedUnit.id) {
             normalized.lease = {
               ...normalized.lease,
               unit: {
@@ -15618,16 +15761,20 @@
 
         async downloadReceipt(payment, leaseContext = null) {
           this.payments.error = '';
+          if (this.currentPage === 'finance') this.finance.error = '';
 
           try {
+            const partner = payment.purpose === 'partner_payment';
             const receiptPayment = await this.paymentForReceipt(payment, leaseContext);
+            if (!receiptPayment.payment_date || receiptPayment.amount_paid == null || !Number.isFinite(Number(receiptPayment.amount_paid))) {
+              throw new Error('Payment details are incomplete. Refresh the page and try again.');
+            }
             const lease = receiptPayment.lease || {};
             const unit = lease.unit || {};
             const property = unit.properties || unit.property || {};
             const tenant = lease.tenant || {};
-            const landlordName = this.leaseOwnerName(lease);
-            const amountPaid = receiptPayment.amount_paid;
-            const receiptNumber = receiptPayment.receipt_number || `RR-${receiptPayment.id?.slice(0, 8) || Date.now()}`;
+            const amountPaid = this.formatCurrency(receiptPayment.amount_paid, receiptPayment.currency_code);
+            const receiptNumber = receiptPayment.receipt_number || `${partner ? 'PP' : 'RR'}-${receiptPayment.id}`;
             const { jsPDF } = window.jspdf;
             const doc = new jsPDF();
 
@@ -15635,23 +15782,29 @@
             doc.setFontSize(20);
             doc.text('Mushavo Homes', 20, 22);
             doc.setFontSize(13);
-            doc.text('Payment Receipt', 20, 32);
+            doc.text(partner ? 'Partner Payment Receipt' : 'Payment Receipt', 20, 32);
 
             doc.setFont('helvetica', 'normal');
             doc.setFontSize(10);
-            doc.text(`Receipt Number: ${receiptNumber}`, 140, 22);
-            doc.text(`Date: ${this.formatDate(receiptPayment.payment_date)}`, 140, 29);
+            doc.text(`Receipt Number: ${receiptNumber}`, 190, 22, { align: 'right' });
+            doc.text(`Date: ${this.formatDate(this.dateOnly(receiptPayment.payment_date))}`, 190, 29, { align: 'right' });
 
             doc.setDrawColor(16, 185, 129);
             doc.setLineWidth(0.8);
             doc.line(20, 40, 190, 40);
 
-            const rows = [
-              ['Landlord', landlordName || '-'],
-              ['Tenant', tenant.full_name || '-'],
+            const rows = partner ? [
+              ['Paid by', receiptPayment.payer],
+              ['Received by', receiptPayment.recipient],
+              ['Amount Paid', amountPaid],
+              ['Payment For', 'Management fees'],
+              ['Period', `${this.formatDate(this.dateOnly(receiptPayment.period_start))} - ${this.formatDate(this.dateOnly(receiptPayment.period_end))}`]
+            ] : [
+              ['Landlord', this.leaseOwnerName(lease)],
+              ['Tenant', tenant.full_name || (this.profile?.role === 'tenant' && this.profile.full_name) || '-'],
               ['Unit', unit.unit_number || '-'],
               ['Property Address', [property.name, property.address, property.city].filter(Boolean).join(', ') || '-'],
-              ['Amount Paid', this.formatCurrency(amountPaid)],
+              ['Amount Paid', amountPaid],
               ['Payment For', this.paymentPeriodLabel(receiptPayment)],
               ['Method', this.titleCase(receiptPayment.payment_method)]
             ];
@@ -15677,12 +15830,14 @@
             doc.setFontSize(11);
             doc.text('Thank you for your payment', 20, 280);
             doc.save(`${receiptNumber}.pdf`);
-            this.recordAuditEvent('export', 'payments', receiptPayment.id || payment?.id || null, lease.landlord_id || payment?.landlord_id || null, null, {
+            await this.recordAuditEvent('export', partner ? 'partner_payments' : 'payments', receiptPayment.id,
+              partner ? receiptPayment.landlord_id : lease.landlord_id || payment.landlord_id || null, null, {
               source: 'payment_receipt_pdf',
               receipt_number: receiptNumber
             });
           } catch (error) {
             const message = error.message || 'Receipt could not be generated.';
+            if (this.currentPage === 'finance') this.finance.error = message;
             this.payments.error = message;
             this.propertyUnit.error = message;
             this.tenant.error = message;
@@ -16637,6 +16792,34 @@
           this.finishDataLoad('managementContext', this.managementContext);
         },
 
+        isManagementStaffInvite() {
+          return this.profile?.role === 'management_leader' && this.staff.modal === 'invite';
+        },
+
+        staffInviteGrant() {
+          return this.managementContext.relationships.find(row =>
+            row.landlord_id === this.staff.inviteLandlordId && row.status === 'approved'
+            && row.management_company_id === this.managementContext.company?.id
+          );
+        },
+
+        selectStaffInviteLandlord(landlordId, opening = false) {
+          this.staff.inviteLandlordId = landlordId || '';
+          this.staff.form.propertyIds = [];
+          this.staff.form.allProperties = opening && Boolean(this.staffInviteGrant()?.all_properties);
+          this.staff.error = '';
+        },
+
+        staffFormProperties() {
+          if (!this.isManagementStaffInvite()) return this.staff.properties;
+          const grant = this.staffInviteGrant();
+          if (!grant) return [];
+          const allowed = new Set(grant.property_ids || []);
+          return this.managementLandlordProperties(grant.landlord_id).filter(property =>
+            !property.archived_at && (grant.all_properties || allowed.has(property.id))
+          );
+        },
+
         openStaffInviteModal() {
           this.staff.error = '';
           this.staff.generatedInviteLink = '';
@@ -16653,6 +16836,7 @@
           this.staff.selectedMember = null;
           this.staff.form = this.defaultStaffForm();
           this.staff.modal = 'invite';
+          if (this.isManagementStaffInvite()) this.selectStaffInviteLandlord(this.currentLandlordId(), true);
         },
 
         openStaffPermissionsModal(member) {
@@ -16722,9 +16906,20 @@
           }
 
           const token = this.generateSecureToken();
-          const hasActiveManagementLandlord = this.profile?.role !== 'management_leader' || Boolean(this.currentLandlordId());
+          const isLeader = this.profile?.role === 'management_leader';
+          const landlordId = isLeader ? (this.staff.inviteLandlordId || null) : this.currentLandlordId();
           const permissions = this.staffFormPayload();
-          if (this.profile?.role === 'management_leader' && !hasActiveManagementLandlord) {
+          if (isLeader && (landlordId || this.managementContext.relationships.length)) {
+            const grant = this.staffInviteGrant();
+            const allowed = new Set(this.staffFormProperties().map(property => property.id));
+            if (!grant || (permissions.all_properties
+              ? !grant.all_properties
+              : !permissions.property_ids.length || permissions.property_ids.some(id => !allowed.has(id)))) {
+              this.staff.error = 'Choose a landlord and select only properties that landlord has granted to your company.';
+              this.staff.saving = false;
+              return;
+            }
+          } else if (isLeader) {
             permissions.all_properties = false;
             permissions.property_ids = [];
             permissions.can_view_properties = false;
@@ -16744,7 +16939,7 @@
               token,
               email: this.staff.form.email,
               role: this.profile?.role === 'management_leader' ? 'management_staff' : 'staff',
-              landlord_id: hasActiveManagementLandlord ? this.currentLandlordId() : null,
+              landlord_id: landlordId,
               metadata,
               expires_at: this.addHoursIso(48)
             });
@@ -17118,184 +17313,222 @@
           return classes[status] || 'bg-slate-100 text-slate-600';
         },
 
-        async loadTenantData() {
-          if (this.profile?.role !== 'tenant') return;
+        tenantLeaseLabel(lease) {
+          if (!lease) return 'Select a lease to continue.';
+          const owner = this.tenant.landlords.find(row => row.id === lease.landlord_id);
+          const unit = lease.unit;
+          const sameName = owner && this.tenant.landlords.some(row => row.id !== owner.id && row.full_name === owner.full_name);
+          return [
+            owner?.full_name || 'Landlord ' + String(lease.landlord_id || '').slice(0, 8),
+            sameName && owner.email,
+            unit?.properties?.name || 'Property details unavailable',
+            'Unit ' + (unit?.unit_number || '—'),
+            this.titleCase(lease.status),
+            lease.start_date
+          ].filter(Boolean).join(' · ');
+        },
 
-          this.beginDataLoad('tenant', this.tenant);
-          this.tenant.error = '';
-          this.tenant.rentBalanceId = null;
-          this.tenant.rentBalance = null;
-
-          const { error: linkError } = await supabaseClient.rpc('link_current_tenant_account');
-
-          if (linkError) {
-            this.tenant.error = linkError.message;
-            this.finishDataLoad('tenant', this.tenant);
-            return;
+        async switchTenantLease(select) {
+          const id = select.value;
+          const tenant = this.tenant;
+          // Keep the picker on the displayed lease until its replacement is ready.
+          select.value = tenant.activeLease?.id || '';
+          if (tenant.saving || tenant.loading || tenant.switchingLease || id === select.value
+              || !tenant.leases.some(lease => lease.id === id)) return;
+          tenant.switchingLease = true;
+          try {
+            await this.loadTenantData({leaseId: id});
+          } finally {
+            tenant.switchingLease = false;
+            select.value = tenant.activeLease?.id || '';
           }
+        },
 
+        async loadTenantData({leaseId, afterSave = false} = {}) {
+          const tenant = this.tenant;
+          const profileId = this.profile?.id;
+          if (this.profile?.role !== 'tenant' || (tenant.saving && !afterSave)
+              || (tenant.switchingLease && !leaseId)) return;
+          const request = tenant.loadRequest = (tenant.loadRequest || 0) + 1;
+          const current = () => this.profile?.id === profileId && this.tenant === tenant && tenant.loadRequest === request;
+          this.beginDataLoad('tenant', tenant);
+          tenant.error = '';
+          try {
+            // Remember only the selected ID in this tab so a reload can resume a missing upload.
+            // Always resolve it against the currently authorised leases before displaying anything.
+            const key = this.scopedStateKey('selected_lease');
+            let requestedId = leaseId || tenant.activeLease?.id;
+            if (!requestedId && !tenant.mustSelect) {
+              try { requestedId = window.sessionStorage.getItem(key); } catch {}
+            }
+            const snapshot = await this.readTenantLease(profileId, requestedId, tenant.mustSelect);
+            if (!current() || (tenant.saving && !afterSave)) return;
+            this.applyTenantLease(snapshot);
+            try {
+              if (tenant.activeLease) window.sessionStorage.setItem(key, tenant.activeLease.id);
+              else window.sessionStorage.removeItem(key);
+            } catch {}
+            if (this.currentPage === 'tenant-payments' && tenant.activeLease) {
+              await this.loadPaymentRentOptions('tenantPayment', tenant.activeLease);
+            }
+          } catch (error) {
+            if (current()) tenant.error = this.friendlyDatabaseError(error, 'Lease details could not be loaded. Please refresh and try again.');
+          } finally {
+            if (current()) this.finishDataLoad('tenant', tenant);
+          }
+        },
+
+        async readTenantLease(profileId, requestedId, mustSelect) {
+          // Only explicit invitation/link acceptance changes a relationship.
           const { data: tenantRows, error: tenantError } = await supabaseClient
             .from('tenants')
             .select('id, landlord_id, profile_id, full_name, phone, email, invite_accepted, created_at')
-            .eq('profile_id', this.profile.id)
+            .eq('profile_id', profileId)
+            .eq('invite_accepted', true)
             .is('archived_at', null)
             .order('created_at', { ascending: false });
-
-          if (tenantError) {
-            this.tenant.error = tenantError.message;
-            this.finishDataLoad('tenant', this.tenant);
-            return;
+          if (tenantError) throw tenantError;
+          const snapshot = {
+            tenantRows: tenantRows || [], tenantRow: tenantRows?.[0] || null, leases: [], activeLease: null,
+            landlord: null, landlords: [], contacts: [], rentBalanceId: null, rentBalance: null,
+            charges: [], payments: [], paymentSubmissions: [], maintenanceRequests: [],
+            inspections: [], inspectionFiles: [], mustSelect: false
+          };
+          if (!snapshot.tenantRows.length) {
+            snapshot.error = 'No tenant record is linked to this account yet.';
+            return snapshot;
           }
-
-          this.tenant.tenantRows = tenantRows || [];
-
-          if (this.tenant.tenantRows.length === 0) {
-            this.tenant.tenantRow = null;
-            this.tenant.landlord = null;
-            this.tenant.activeLease = null;
-            this.tenant.leases = [];
-            this.tenant.charges = [];
-            this.tenant.payments = [];
-            this.tenant.paymentSubmissions = [];
-            this.tenant.maintenanceRequests = [];
-            this.tenant.contacts = [];
-            this.tenant.inspections = [];
-            this.tenant.inspectionFiles = [];
-            this.tenant.error = 'No tenant record is linked to this account yet.';
-            this.finishDataLoad('tenant', this.tenant);
-            return;
+          const [leaseResult, owners] = await Promise.all([
+            supabaseClient.from('leases')
+              .select('id, unit_id, tenant_id, landlord_id, start_date, end_date, monthly_rent, deposit_amount, deposit_paid, verified_deposit_total, pending_deposit_total, lease_document_url, lease_document_path, lease_document_name, lease_document_size, lease_document_uploaded_by, lease_document_uploaded_at, status, created_at, units(id, unit_number, property_id, properties(id, name, address, city))')
+              .in('tenant_id', tenantRows.map(row => row.id))
+              .order('created_at', { ascending: false }),
+            supabaseClient.rpc('tenant_landlord_relationships')
+          ]);
+          if (leaseResult.error || owners.error) throw leaseResult.error || owners.error;
+          snapshot.landlords = (owners.data || []).map(row => ({
+            id: row.landlord_id, full_name: row.landlord_name, email: row.landlord_email, phone: row.landlord_phone
+          }));
+          snapshot.leases = (leaseResult.data || []).map(lease => this.normalizeLease(lease));
+          const balanceLease = requestedId || mustSelect
+            ? snapshot.leases.find(lease => lease.id === requestedId)
+            : snapshot.leases.find(lease => lease.status === 'active') || snapshot.leases[0];
+          if (!balanceLease) {
+            snapshot.mustSelect = Boolean(snapshot.leases.length);
+            return snapshot;
           }
-
-          const tenantIds = this.tenant.tenantRows.map(row => row.id);
-          const { data: leases, error: leaseError } = await supabaseClient
-            .from('leases')
-            .select('id, unit_id, tenant_id, landlord_id, start_date, end_date, monthly_rent, deposit_amount, deposit_paid, verified_deposit_total, pending_deposit_total, lease_document_url, lease_document_path, lease_document_name, lease_document_size, lease_document_uploaded_by, lease_document_uploaded_at, status, created_at, units(id, unit_number, property_id, properties(id, name, address, city))')
-            .in('tenant_id', tenantIds)
-            .order('created_at', { ascending: false });
-
-          if (leaseError) {
-            this.tenant.error = leaseError.message;
-            this.finishDataLoad('tenant', this.tenant);
-            return;
-          }
-
-          this.tenant.leases = (leases || []).map(lease => this.normalizeLease(lease));
-          this.tenant.activeLease = this.tenant.leases.find(lease => lease.status === 'active') || this.tenant.leases[0] || null;
-          this.tenant.tenantRow = this.tenant.tenantRows.find(row => row.id === this.tenant.activeLease?.tenant_id) || this.tenant.tenantRows[0] || null;
-          this.tenant.landlord = null;
-          if (this.tenant.activeLease?.landlord_id) {
-            const { data: landlordRows, error: landlordError } = await supabaseClient.rpc('current_tenant_landlord');
-            if (!landlordError) this.tenant.landlord = Array.isArray(landlordRows) ? landlordRows[0] || null : landlordRows || null;
-          }
-          this.tenant.contacts = [];
-          if (this.tenant.activeLease?.unit_id) {
-            const { data: contacts, error: contactsError } = await supabaseClient.rpc('tenant_unit_contacts', {
-              p_unit_id: this.tenant.activeLease.unit_id
-            });
-            if (!contactsError) this.tenant.contacts = contacts || [];
-          }
-          const leaseIds = this.tenant.leases.map(lease => lease.id);
-
-          if (leaseIds.length === 0) {
-            this.tenant.charges = [];
-            this.tenant.payments = [];
-            this.tenant.paymentSubmissions = [];
-            this.tenant.maintenanceRequests = [];
-            this.tenant.contacts = [];
-            this.tenant.inspections = [];
-            this.tenant.inspectionFiles = [];
-            this.tenant.landlord = null;
-            this.finishDataLoad('tenant', this.tenant);
-            return;
-          }
-
-          const balanceLease = this.tenant.activeLease;
-          const [chargesResult, paymentsResult, submissionsResult, maintenanceResult, inspectionsResult, balanceResult] = await Promise.all([
+          snapshot.activeLease = balanceLease;
+          snapshot.tenantRow = tenantRows.find(row => row.id === balanceLease.tenant_id && row.landlord_id === balanceLease.landlord_id);
+          if (!snapshot.tenantRow) throw new Error('The selected lease does not match an accepted landlord.');
+          snapshot.landlord = snapshot.landlords.find(owner => owner.id === balanceLease.landlord_id) || null;
+          const [chargesResult, paymentsResult, submissionsResult, maintenanceResult, inspectionsResult, balanceResult, contactsResult] = await Promise.all([
             supabaseClient
               .from('lease_charges')
               .select('id, lease_id, charge_type, charge_status, due_date, period_start, period_end, description, amount, amount_paid, created_at')
-              .in('lease_id', leaseIds)
+              .in('lease_id', [balanceLease.id])
               .order('due_date', { ascending: true }),
             supabaseClient
               .from('payments')
               .select('id, lease_id, submission_id, amount_paid, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, recorded_by, created_at, leases(id, landlord_id, monthly_rent, tenants(id, full_name, email), units(id, unit_number, property_id, properties(id, name, address, city)))')
-              .in('lease_id', leaseIds)
+              .in('lease_id', [balanceLease.id])
               .order('payment_date', { ascending: false }),
             supabaseClient
               .from('payment_submissions')
               .select('id, lease_id, tenant_id, amount_claimed, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, reference_note, proof_image_url, proof_image_path, proof_image_name, proof_image_size, proof_image_uploaded_by, proof_image_uploaded_at, status, rejection_reason, reviewed_at, created_at')
-              .in('lease_id', leaseIds)
+              .in('lease_id', [balanceLease.id])
               .order('created_at', { ascending: false }),
             supabaseClient
               .from('maintenance_requests')
               .select('id, unit_id, lease_id, landlord_id, submitted_by_profile_id, description, photo_url, photo_path, photo_name, photo_size, photo_uploaded_by, photo_uploaded_at, status, priority, resolution_notes, workflow_notes, scheduled_for, final_cost, completed_at, completed_by, cancelled_at, cancellation_reason, created_at, resolved_at, updated_at')
-              .in('lease_id', leaseIds)
+              .in('lease_id', [balanceLease.id])
               .is('archived_at', null)
               .order('created_at', { ascending: false }),
             supabaseClient.rpc('get_my_property_inspections'),
             this.rentPeriods(balanceLease.status === 'active' ? 'get_active_rent_periods' : 'get_ended_lease_rent', balanceLease.id)
-              .then(data => ({data}), error => ({error}))
+              .then(data => ({data}), error => ({error})),
+            balanceLease.status === 'active'
+              ? supabaseClient.rpc('tenant_unit_contacts', { p_unit_id: balanceLease.unit_id })
+              : { data: [] }
           ]);
-
-          if (inspectionsResult.error) {
-            console.error('[Mushavo Homes inspections] tenant inspection load failed', inspectionsResult.error);
-            this.tenant.error = this.inspectionDatabaseError(inspectionsResult.error, 'Tenant inspection records could not be loaded.');
-            this.finishDataLoad('tenant', this.tenant);
-            return;
+          const firstError = chargesResult.error || paymentsResult.error || submissionsResult.error || maintenanceResult.error || inspectionsResult.error;
+          if (firstError) throw firstError;
+          if (!balanceResult.error && !balanceResult.data.some(r => r.review_reason || r.lease_id !== balanceLease.id)) {
+            snapshot.rentBalance = balanceResult.data.reduce((sum,r) => sum + Number(r.charged) - Number(r.verified_paid), 0);
+            snapshot.rentBalanceId = balanceLease.id;
           }
-
-          const firstError = chargesResult.error || paymentsResult.error || submissionsResult.error || maintenanceResult.error;
-          if (firstError) {
-            this.tenant.error = firstError.message;
-            this.finishDataLoad('tenant', this.tenant);
-            return;
+          const selectedRows = result => (result.data || []).filter(row => row.lease_id === balanceLease.id);
+          snapshot.charges = selectedRows(chargesResult);
+          snapshot.payments = selectedRows(paymentsResult).map(payment => this.normalizePayment(payment));
+          snapshot.paymentSubmissions = selectedRows(submissionsResult);
+          snapshot.maintenanceRequests = selectedRows(maintenanceResult);
+          snapshot.contacts = contactsResult.data || [];
+          snapshot.inspections = selectedRows(inspectionsResult);
+          const inspectionIds = snapshot.inspections.map(inspection => inspection.id);
+          if (inspectionIds.length) {
+            const filesResult = await supabaseClient.from('inspection_files').select('id, inspection_id, landlord_id, property_id, unit_id, lease_id, tenant_id, file_kind, room_name, caption, object_path, mime_type, file_size, uploaded_by, created_at').in('inspection_id', inspectionIds).order('created_at', { ascending: false });
+            if (filesResult.error) throw filesResult.error;
+            snapshot.inspectionFiles = selectedRows(filesResult);
           }
-
-          if (!balanceResult.error && balanceLease.id === this.tenant.activeLease?.id && !balanceResult.data.some(r=>r.review_reason)) {
-            this.tenant.rentBalance = balanceResult.data.reduce((sum,r)=>sum+Number(r.charged)-Number(r.verified_paid),0);
-            this.tenant.rentBalanceId = balanceLease.id;
-          }
-          this.tenant.charges = chargesResult.data || [];
-          this.tenant.payments = (paymentsResult.data || []).map(payment => this.normalizePayment(payment));
-          this.tenant.paymentSubmissions = submissionsResult.data || [];
-          this.tenant.maintenanceRequests = maintenanceResult.data || [];
-          const reviewRows = inspectionsResult.data || [];
-          const inspectionIds = reviewRows.map(inspection => inspection.id);
-          const filesResult = inspectionIds.length
-            ? await supabaseClient.from('inspection_files').select('id, inspection_id, landlord_id, property_id, unit_id, lease_id, tenant_id, file_kind, room_name, caption, object_path, mime_type, file_size, uploaded_by, created_at').in('inspection_id', inspectionIds).order('created_at', { ascending: false })
-            : { data: [], error: null };
-          if (filesResult.error) {
-            console.error('[Mushavo Homes inspections] tenant evidence load failed', filesResult.error);
-            this.tenant.inspections = [];
-            this.tenant.inspectionFiles = [];
-            this.tenant.error = this.inspectionDatabaseError(filesResult.error, 'Inspection evidence could not be loaded.');
-            this.finishDataLoad('tenant', this.tenant);
-            return;
-          }
-          this.tenant.inspections = reviewRows;
-          this.tenant.inspectionFiles = filesResult.data || [];
-          await this.resetTenantForms();
-          this.finishDataLoad('tenant', this.tenant);
+          return snapshot;
         },
 
-        async resetTenantForms() {
-          this.tenant.paymentForm = {
-            amount: '',
-            rentPeriodKey: '',
-            otherDescription: '',
-            date: this.toIsoDate(new Date()),
-            method: 'bank_transfer',
-            reference: '',
-            proofFile: null
-          };
-          this.tenant.maintenanceForm = {
-            priority: 'medium',
-            description: '',
-            photoFile: null
-          };
-          if (this.$refs.tenantPaymentProofInput) this.$refs.tenantPaymentProofInput.value = '';
-          if (this.$refs.tenantMaintenancePhotoInput) this.$refs.tenantMaintenancePhotoInput.value = '';
-          if (this.currentPage === 'tenant-payments') await this.loadPaymentRentOptions('tenantPayment', this.tenant.activeLease);
+        applyTenantLease(snapshot) {
+          const tenant = this.tenant;
+          const previous = tenant.activeLease;
+          const next = snapshot.activeLease;
+          // Never persist tenant text or files to browser storage. Discard drafts on loss of access.
+          const stillActive = lease => lease?.status === 'active' && snapshot.leases.some(row =>
+            row.id === lease.id && row.status === 'active' && row.tenant_id === lease.tenant_id
+            && row.landlord_id === lease.landlord_id && row.unit_id === lease.unit_id);
+          const keepPrevious = stillActive(previous);
+          const changed = !keepPrevious || previous.id !== next?.id;
+          if (changed && keepPrevious) {
+            tenant.drafts[previous.id] = {lease: previous, paymentForm: tenant.paymentForm, maintenanceForm: tenant.maintenanceForm};
+          }
+          for (const [id, draft] of Object.entries(tenant.drafts)) {
+            if (!stillActive(draft.lease)) delete tenant.drafts[id];
+          }
+          Object.assign(tenant, snapshot);
+          if (!changed) return;
+          tenant.expandedInspectionId = null;
+          tenant.inspectionSignatureName = '';
+          const saved = tenant.drafts[next?.id];
+          if (saved) {
+            tenant.paymentForm = saved.paymentForm;
+            tenant.maintenanceForm = saved.maintenanceForm;
+            delete tenant.drafts[next.id];
+          } else {
+            this.resetTenantForms('both');
+          }
+        },
+
+        restoreTenantFile(input, file) {
+          if (input.files?.[0] === file) return;
+          input.value = '';
+          if (!file || typeof DataTransfer !== 'function') return;
+          // The draft retains the real File and shows its name even on browsers without FileList assignment.
+          try {
+            const transfer = new DataTransfer();
+            transfer.items.add(file);
+            input.files = transfer.files;
+          } catch {}
+        },
+
+        resetTenantForms(kind) {
+          if (kind !== 'maintenance') {
+            this.tenant.paymentForm = {
+              amount: '', rentPeriodKey: '', otherDescription: '', date: this.toIsoDate(new Date()),
+              method: 'bank_transfer', reference: '', proofFile: null
+            };
+            if (this.$refs?.tenantPaymentProofInput) this.$refs.tenantPaymentProofInput.value = '';
+          }
+          if (kind !== 'payment') {
+            this.tenant.maintenanceForm = {priority: 'medium', description: '', photoFile: null};
+            if (this.$refs?.tenantMaintenancePhotoInput) this.$refs.tenantMaintenancePhotoInput.value = '';
+          }
+          if (!kind && this.currentPage === 'tenant-payments') {
+            return this.loadPaymentRentOptions('tenantPayment', this.tenant.activeLease);
+          }
         },
 
         tenantHomeSubtitle() {
@@ -17335,116 +17568,139 @@
           return this.formatCurrency(this.tenant.rentBalance);
         },
 
+        tenantEvidenceMissing(kind, row) {
+          if (kind === 'payment') return Boolean(row?.proof_image_name && !row.proof_image_path && !row.proof_image_url);
+          return Boolean(row?.photo_name && !row.photo_path && !row.photo_url);
+        },
+
         async submitTenantPayment() {
-          const lease = this.tenant.activeLease;
-          const tenantRow = this.tenant.tenantRow;
-          if (lease?.status !== 'active' || !tenantRow) {
+          if (this.tenant.saving || this.tenant.switchingLease) return;
+          const { activeLease: lease, tenantRow, paymentForm: form } = this.tenant;
+          if (lease?.status !== 'active' || !tenantRow || lease.tenant_id !== tenantRow.id) {
             this.tenant.error = 'A current lease is required before submitting payment.';
             return;
           }
-
-          this.tenant.error = '';
-          this.tenant.saving = true;
-          const selectedPeriod = this.selectedPaymentPeriod('tenantPayment');
-          if (!selectedPeriod) {
+          if (!this.selectedPaymentPeriod('tenantPayment')) {
             this.tenant.error = 'Select what this payment is for.';
-            this.tenant.saving = false;
             return;
           }
-          const periodPayload = this.paymentPeriodPayload('tenantPayment');
-          if (periodPayload.error) {
-            this.tenant.error = periodPayload.error;
-            this.tenant.saving = false;
+          const period = this.paymentPeriodPayload('tenantPayment');
+          if (period.error) {
+            this.tenant.error = period.error;
             return;
           }
-
-          const proofFile = this.tenant.paymentForm.proofFile;
-          const { data: submissionRow, error } = await supabaseClient
-            .from('payment_submissions')
-            .insert({
-              lease_id: lease.id,
-              tenant_id: tenantRow.id,
-              amount_claimed: Number(this.tenant.paymentForm.amount || 0),
-              payment_date: this.tenant.paymentForm.date,
-              payment_method: this.tenant.paymentForm.method,
-              rent_period_start: periodPayload.start,
-              rent_period_end: periodPayload.end,
-              rent_period_label: periodPayload.label,
-              payment_purpose: periodPayload.purpose,
-              purpose_description: periodPayload.purposeDescription,
-              reference_note: this.tenant.paymentForm.reference || null,
-              status: 'pending'
-            })
-            .select('id')
-            .single();
-
-          if (error) {
-            this.tenant.error = error.message;
-            this.tenant.saving = false;
-            return;
-          }
-
-          if (proofFile) {
-            try {
-              await this.attachPaymentProof(submissionRow, proofFile, lease.landlord_id);
-            } catch (error) {
-              this.tenant.error = `Payment was submitted, but the proof upload failed: ${error.message}`;
-              this.tenant.saving = false;
-              await this.loadTenantData();
-              return;
-            }
-          }
-
-          this.tenant.saving = false;
-          await this.loadTenantData();
+          await this.saveTenantSubmission('payment', form, form.proofFile, {
+            lease_id: lease.id,
+            tenant_id: tenantRow.id,
+            amount_claimed: Number(form.amount || 0),
+            payment_date: form.date,
+            payment_method: form.method,
+            rent_period_start: period.start,
+            rent_period_end: period.end,
+            rent_period_label: period.label,
+            payment_purpose: period.purpose,
+            purpose_description: period.purposeDescription,
+            reference_note: form.reference || null,
+            proof_image_name: form.proofFile?.name || null,
+            status: 'pending'
+          });
         },
 
         async submitTenantMaintenance() {
-          const lease = this.tenant.activeLease;
-          if (!lease) {
+          if (this.tenant.saving || this.tenant.switchingLease) return;
+          const { activeLease: lease, maintenanceForm: form } = this.tenant;
+          if (lease?.status !== 'active') {
             this.tenant.error = 'A current lease is required before submitting maintenance.';
             return;
           }
+          await this.saveTenantSubmission('maintenance', form, form.photoFile, {
+            unit_id: lease.unit_id,
+            lease_id: lease.id,
+            landlord_id: lease.landlord_id,
+            submitted_by_profile_id: this.profile.id,
+            assigned_to_staff_id: null,
+            description: form.description,
+            photo_name: form.photoFile?.name || null,
+            status: 'open',
+            priority: form.priority,
+            resolution_notes: null
+          });
+        },
 
+        async saveTenantSubmission(kind, form, file, payload) {
+          const payment = kind === 'payment';
+          const table = payment ? 'payment_submissions' : 'maintenance_requests';
           this.tenant.error = '';
           this.tenant.saving = true;
-
-          const photoFile = this.tenant.maintenanceForm.photoFile;
-          const { data: requestRow, error } = await supabaseClient
-            .from('maintenance_requests')
-            .insert({
-              unit_id: lease.unit_id,
-              lease_id: lease.id,
-              landlord_id: lease.landlord_id,
-              submitted_by_profile_id: this.profile.id,
-              assigned_to_staff_id: null,
-              description: this.tenant.maintenanceForm.description,
-              status: 'open',
-              priority: this.tenant.maintenanceForm.priority,
-              resolution_notes: null
-            })
-            .select('id, landlord_id')
-            .single();
-
-          if (error) {
-            this.tenant.error = error.message;
-            this.tenant.saving = false;
-            return;
-          }
-
-          if (photoFile) {
-            try {
-              await this.attachMaintenancePhoto(requestRow, photoFile);
-            } catch (error) {
-              this.tenant.error = `Request was submitted, but the photo upload failed: ${error.message}`;
-              this.tenant.saving = false;
-              await this.loadTenantData();
-              return;
+          try {
+            if (file) {
+              try {
+                await window.MushavoPrivateDownloads.fileType(payment ? PAYMENT_PROOF_BUCKET : MAINTENANCE_PHOTO_BUCKET, file);
+              } catch (error) {
+                this.tenant.error = error.message;
+                return;
+              }
             }
+            // Reuse the same key after a lost insert response, even if the first save committed.
+            form.submissionId ||= window.crypto.randomUUID();
+            const {data, error} = await supabaseClient.from(table)
+              .insert({...payload, id: form.submissionId})
+              .select(payment ? 'id' : 'id, landlord_id').single();
+            if (error) {
+              if (error.code === '23505') {
+                await this.loadTenantData({afterSave: true});
+                const entries = payment ? this.tenant.paymentSubmissions : this.tenant.maintenanceRequests;
+                if (entries.some(row => row.id === form.submissionId)) {
+                  this.resetTenantForms(kind);
+                  this.tenant.error = 'This record was already saved. Check the entry below before continuing.';
+                  return;
+                }
+              }
+              throw error;
+            }
+            this.resetTenantForms(kind);
+            await this.finishTenantEvidence(kind, data, file);
+          } catch (error) {
+            this.tenant.error = this.friendlyDatabaseError(error, 'Could not confirm the save. Check your history before trying again.');
+          } finally {
+            this.tenant.saving = false;
           }
+        },
 
-          this.tenant.saving = false;
-          await this.loadTenantData();
+        async retryTenantEvidence(kind, row, form) {
+          if (this.tenant.saving || this.tenant.switchingLease) return;
+          const file = form.elements.evidence.files[0];
+          if (!file || !this.tenantEvidenceMissing(kind, row) || row.lease_id !== this.tenant.activeLease?.id) return;
+          if (kind === 'payment' ? row.status !== 'pending' || row.tenant_id !== this.tenant.tenantRow?.id
+                                 : row.submitted_by_profile_id !== this.profile.id) return;
+          this.tenant.error = '';
+          this.tenant.saving = true;
+          try {
+            await this.finishTenantEvidence(kind, row, file);
+          } finally {
+            this.tenant.saving = false;
+          }
+        },
+
+        async finishTenantEvidence(kind, row, file) {
+          const payment = kind === 'payment';
+          let failure;
+          try {
+            if (file && payment) await this.attachPaymentProof(row, file, this.tenant.activeLease.landlord_id);
+            if (file && !payment) await this.attachMaintenancePhoto(row, file);
+          } catch (error) {
+            failure = error;
+          }
+          // Reconcile a lost attachment acknowledgement before offering a retry.
+          await this.loadTenantData({afterSave: true});
+          const entries = payment ? this.tenant.paymentSubmissions : this.tenant.maintenanceRequests;
+          const saved = entries.find(entry => entry.id === row.id);
+          if (file && this.tenantEvidenceMissing(kind, saved)) {
+            const action = payment ? 'proof' : 'photo';
+            this.tenant.error = `Record saved. The ${action} upload failed. Check the file type and size, then retry the upload on the saved entry below.`;
+          } else if (failure && !saved) {
+            this.tenant.error = 'Record saved. Refresh your history to check the upload before trying again.';
+          }
         },
 
         async loadTenantLeaseData() {
@@ -17721,26 +17977,18 @@
           if (!confirmed) return;
 
           this.tenantLease.error = '';
-          const { error } = await supabaseClient
+          // The lease trigger changes occupancy in the same transaction.
+          const { data, error } = await supabaseClient
             .from('leases')
             .update({ status: 'terminated' })
-            .eq('id', lease.id);
+            .eq('id', lease.id)
+            .eq('status', 'active')
+            .select('id')
+            .single();
 
-          if (error) {
-            this.tenantLease.error = error.message;
+          if (error || data?.id !== lease.id) {
+            this.tenantLease.error = this.friendlyDatabaseError(error, 'Could not confirm termination. Refresh and review the lease.');
             return;
-          }
-
-          if (lease.unit_id) {
-            const { error: unitError } = await supabaseClient
-              .from('units')
-              .update({ status: 'vacant' })
-              .eq('id', lease.unit_id);
-
-            if (unitError) {
-              this.tenantLease.error = unitError.message;
-              return;
-            }
           }
 
           if (this.tenantLease.selectedLease?.id === lease.id) {
@@ -18268,7 +18516,7 @@
         async createTenantReferenceRequest() {
           const lease = this.tenantLease.selectedLease;
           const form = this.tenantLease.referenceRequestForm;
-          if (!lease?.id || !this.canEditLeases()) return;
+          if (!lease?.id || this.tenantLease.saving || !this.canEditLeases()) return;
           if (!form.requesterName || !form.requesterEmail || !form.purpose) {
             this.tenantLease.error = 'Requester name, email, and purpose are required.';
             return;
@@ -18276,21 +18524,23 @@
 
           this.tenantLease.error = '';
           this.tenantLease.saving = true;
-          const { error } = await supabaseClient.rpc('create_tenant_reference_request', {
-            p_lease_id: lease.id,
-            p_requester_name: form.requesterName,
-            p_requester_email: form.requesterEmail,
-            p_purpose: form.purpose
-          });
-
-          if (error) {
-            this.tenantLease.error = this.friendlyDatabaseError(error, 'Reference request could not be created.');
-          } else {
+          try {
+            const { data, error } = await supabaseClient.rpc('create_tenant_reference_request', {
+              p_lease_id: lease.id,
+              p_requester_name: form.requesterName,
+              p_requester_email: form.requesterEmail,
+              p_purpose: form.purpose
+            });
+            if (error || !data) throw error || new Error('Reference request could not be confirmed.');
+            if (this.tenantLease.selectedLease?.id !== lease.id) return;
             this.tenantLease.referenceRequestForm = { requesterName: '', requesterEmail: '', purpose: '' };
             await this.loadSelectedLeaseLifecycleData();
             this.successMessage = 'Tenant reference consent request sent.';
+          } catch (error) {
+            this.tenantLease.error = this.friendlyDatabaseError(error, 'Reference request could not be created.');
+          } finally {
+            this.tenantLease.saving = false;
           }
-          this.tenantLease.saving = false;
         },
 
         referenceConsentBadgeClass(status) {
@@ -18480,7 +18730,7 @@
           if (!file || !submission?.id) return;
 
           const objectPath = await this.uploadPaymentProofFile(landlordId, submission.id, file);
-          const { error } = await supabaseClient.rpc('attach_payment_proof', {
+          const { error, status } = await supabaseClient.rpc('attach_payment_proof', {
             p_submission_id: submission.id,
             p_path: objectPath,
             p_name: file.name,
@@ -18488,7 +18738,8 @@
           });
 
           if (error) {
-            await supabaseClient.storage.from(PAYMENT_PROOF_BUCKET).remove([objectPath]);
+            // A timeout may follow a committed attachment. Never delete an unconfirmed result.
+            if (status >= 400 && status < 500 && status !== 408) await supabaseClient.storage.from(PAYMENT_PROOF_BUCKET).remove([objectPath]);
             throw error;
           }
         },
@@ -18515,7 +18766,7 @@
 
           this.validateImageFile(file);
           const objectPath = await this.uploadPrivateFile(MAINTENANCE_PHOTO_BUCKET, request.landlord_id, request.id, file);
-          const { error } = await supabaseClient.rpc('attach_maintenance_photo', {
+          const { error, status } = await supabaseClient.rpc('attach_maintenance_photo', {
             p_request_id: request.id,
             p_path: objectPath,
             p_name: file.name,
@@ -18523,7 +18774,8 @@
           });
 
           if (error) {
-            await supabaseClient.storage.from(MAINTENANCE_PHOTO_BUCKET).remove([objectPath]);
+            // A timeout may follow a committed attachment. Never delete an unconfirmed result.
+            if (status >= 400 && status < 500 && status !== 408) await supabaseClient.storage.from(MAINTENANCE_PHOTO_BUCKET).remove([objectPath]);
             throw error;
           }
         },
@@ -18644,6 +18896,10 @@
           if (!ownerId) return 'Not recorded';
           if (this.profile?.role === 'landlord' && this.profile.id === ownerId) return this.profile.full_name || 'Not recorded';
           if (lease.landlord?.id === ownerId && lease.landlord.full_name) return lease.landlord.full_name;
+          if (this.profile?.role === 'tenant') {
+            const owner = [this.tenant.landlord, ...(this.tenant.landlords || [])].find(row => row?.id === ownerId && row.full_name);
+            return owner?.full_name || 'Not recorded';
+          }
           const relationships = [...(this.staffContext?.relationships || []), ...(this.managementContext?.relationships || [])];
           return relationships.find(row => row.landlord_id === ownerId && row.landlord?.id === ownerId)?.landlord?.full_name || 'Not recorded';
         },
@@ -19023,26 +19279,44 @@
         },
 
         async loadNotifications() {
-          if (!this.profile?.id) return;
+          const profileId = this.profile?.id;
+          if (!profileId) return;
 
           this.beginDataLoad('notifications', this.notifications);
           this.notifications.error = '';
+          const loadId = this.notifications.loadId = (this.notifications.loadId || 0) + 1;
+          const current = () => this.profile?.id === profileId && this.notifications.loadId === loadId;
+          try {
+            const { data, error } = await supabaseClient
+              .from('notifications')
+              .select('id, profile_id, landlord_id, type, message, related_id, response_status, is_read, created_at')
+              .eq('profile_id', profileId)
+              .order('created_at', { ascending: false })
+              .limit(80);
+            if (!current()) return;
+            if (error) throw error;
 
-          const { data, error } = await supabaseClient
-            .from('notifications')
-            .select('id, profile_id, landlord_id, type, message, related_id, response_status, is_read, created_at')
-            .eq('profile_id', this.profile.id)
-            .order('created_at', { ascending: false })
-            .limit(80);
-
-          if (error) {
-            this.notifications.error = error.message;
-            this.finishDataLoad('notifications', this.notifications);
-            return;
+            const items = data || [];
+            const ids = items.filter(item => item.type === 'tenant_reference_request' && item.related_id)
+              .map(item => item.related_id);
+            if (this.profile.role === 'tenant' && ids.length) {
+              // Fetch consent details from the scoped record, never from a push message.
+              const result = await supabaseClient.from('tenant_reference_requests')
+                .select('id, landlord_id, requester_name, requester_email, purpose, consent_status').in('id', ids);
+              if (!current()) return;
+              const requests = new Map((result.error ? [] : result.data || []).map(row => [row.id, row]));
+              for (const item of items) {
+                if (item.type !== 'tenant_reference_request') continue;
+                const request = requests.get(item.related_id);
+                if (request && request.landlord_id === item.landlord_id) item.reference = request;
+              }
+            }
+            this.notifications.items = items;
+          } catch (error) {
+            if (current()) this.notifications.error = this.friendlyDatabaseError(error, 'Could not load notifications. Please try again.');
+          } finally {
+            if (current()) this.finishDataLoad('notifications', this.notifications);
           }
-
-          this.notifications.items = data || [];
-          this.finishDataLoad('notifications', this.notifications);
         },
 
         async markAllNotificationsRead() {
@@ -19108,35 +19382,38 @@
         },
 
         async respondTenantReferenceRequest(notification, accept) {
-          if (!notification?.related_id) return;
-
+          if (this.notifications.saving || this.tenantReferenceStatus(notification) !== 'pending'
+              || notification.profile_id !== this.profile?.id || typeof accept !== 'boolean') return;
           this.notifications.error = '';
           this.notifications.saving = true;
-
-          const { error } = await supabaseClient.rpc('respond_tenant_reference_request', {
-            p_request_id: notification.related_id,
-            p_accept: Boolean(accept)
-          });
-
-          if (error) {
+          try {
+            const { data, error } = await supabaseClient.rpc('respond_tenant_reference_request', {
+              p_request_id: notification.related_id,
+              p_accept: accept
+            });
+            if (error || data !== notification.related_id) throw error || new Error('Reference decision could not be confirmed.');
+            if (notification.profile_id !== this.profile?.id) return;
+            notification.response_status = accept ? 'accepted' : 'rejected';
+            notification.reference.consent_status = accept ? 'approved' : 'rejected';
+            notification.is_read = true;
+            this.successMessage = accept ? 'Reference consent approved.' : 'Reference request rejected.';
+            await Promise.all([this.loadUnreadCount(this.profile.id), this.loadNotifications()]);
+          } catch (error) {
             this.notifications.error = this.friendlyDatabaseError(error, 'This reference request could not be updated. Please refresh and try again.');
+          } finally {
             this.notifications.saving = false;
-            return;
           }
-
-          notification.response_status = accept ? 'approved' : 'rejected';
-          notification.is_read = true;
-          this.notifications.items = this.notifications.items.map(item => item.id === notification.id ? { ...item, response_status: notification.response_status, is_read: true } : item);
-          await this.loadUnreadCount(this.profile.id);
-          this.successMessage = accept ? 'Reference consent approved.' : 'Reference request rejected.';
-          await this.loadNotifications();
-          this.notifications.saving = false;
         },
 
         tenantReferenceStatus(notification) {
           if (notification?.type !== 'tenant_reference_request') return '';
-          const status = String(notification?.response_status || 'pending').toLowerCase();
-          return ['approved', 'rejected'].includes(status) ? status : 'pending';
+          const request = notification.reference;
+          const status = request?.consent_status || notification.response_status;
+          if (status === 'accepted' || status === 'approved') return 'approved';
+          if (status === 'rejected' || status === 'withdrawn') return status;
+          if (status !== 'pending' || !request || request.id !== notification.related_id
+              || !request.requester_name?.trim() || !request.requester_email?.trim() || !request.purpose?.trim()) return 'unavailable';
+          return 'pending';
         },
 
         async openNotification(notification) {
@@ -21169,7 +21446,11 @@
           this.closeAiLeaseAssistant();
           this.stopUnreadRefresh();
           this.stopRealtimeSync();
+          this.cancelPropertyEdit();
           this.clearStoredPage();
+          if (this.profile?.role === 'tenant') {
+            try { window.sessionStorage.removeItem(this.scopedStateKey('selected_lease')); } catch {}
+          }
           this.user = null;
           this.profile = null;
           this.subscription = null;
@@ -21217,6 +21498,9 @@
             error: '',
             tenantRows: [],
             tenantRow: null,
+            landlords: [],
+            drafts: {},
+            switchingLease: false,
             activeLease: null,
             leases: [],
             payments: [],

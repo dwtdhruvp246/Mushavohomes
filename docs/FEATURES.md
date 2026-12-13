@@ -25,7 +25,22 @@ This file summarizes what Mushavo is expected to do. Use it before making change
 8. If a unit is marked vacant, the tenant may drop the landlord relationship in settings.
 9. Dropping the relationship must not delete historical payments, leases, or reports.
 
+## Occupancy and property access
+
+- A property draft stays with its original landlord. A portfolio manager must finish it or confirm discarding it before switching. A failed switch keeps the draft and original landlord.
+- A company staff invitation can cover only buildings granted by the selected landlord. Changing landlords clears the building selection.
+- Mark Vacant identifies any visible active lease and asks before ending it. The database checks access and applies the lease and occupancy changes in one transaction. A hidden or changed active lease blocks the action.
+- End each active tenancy separately before archiving a unit or property. Archiving a building requires permission to archive its remaining units. If any step fails, the whole archive rolls back.
+
+## Tenant workspace
+
+- Select a lease to see its landlord, unit, balance, payment periods and repairs. This tab remembers the selected lease and checks access again on reload. Unsubmitted text and files stay in memory per lease through background refreshes and switches. Reloading or signing out clears these drafts.
+- If a chosen payment proof or repair photo fails to upload, select the file again on the saved entry. Approval waits for an outstanding payment proof. Repairs remain open while a missing photo is flagged.
+- A tenant can review the requester, email and purpose before approving or rejecting a reference. The linked request and alert update together. A repeated response cannot reverse a decision.
+
 ## Landlord Signup And Free Plan
+
+Editing an internal note leaves negotiated limits unchanged. Selecting a different plan loads its defaults. A reduction requires confirmation.
 
 New landlords created directly or invited by IPM/PMC should default to:
 
@@ -45,6 +60,7 @@ New landlords created directly or invited by IPM/PMC should default to:
 - Deposits are refundable/non-revenue and should not count as rent revenue.
 - A pending deposit proof is not a verified receipt. Show verified amounts against the lease deposit; preserve historical paid declarations and flag contradictions for review. Refunds and deductions must reconcile to money actually held.
 - Payment receipts show the recorded amount and identify an unknown currency. A single receipt does not establish a rent balance.
+- Partner receipts use the fee record, paying landlord and receiving individual or company. Rental receipts identify the owner through the payment's lease. Export events identify the relevant payment table and record.
 - Manual rent logging should require a lease where rent is involved.
 
 ## Finance

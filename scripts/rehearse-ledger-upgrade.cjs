@@ -198,12 +198,13 @@ async function main() {
     const expected = expectedHistory(await history(db));
     const list = fs.readdirSync(path.join(root,'supabase/migrations')).filter(f => /^\d{14}_.*\.sql$/.test(f)).sort();
     const files = mode === '--cumulative-base' ? ['existing_database_patch.sql'] : list.filter(f => {
-      if (phaseOne) return f.includes('_phase_two_');
+      // Replay every migration after the pinned snapshot, including account workflow fixes.
+      if (phaseOne) return f >= '20261212120738_';
       if (legacy) return f.startsWith('202612081300');
       return mode !== '--launch-base' || !f.startsWith('202612081300');
     }).map(f => 'supabase/migrations/'+f);
     assert.ok(files.length);
-    if (phaseOne) assert.equal(files.length, 4);
+    if (phaseOne) assert.equal(files.filter(f => f.includes('_phase_two_')).length, 4);
     let first;
     for (let pass = 1; pass <= 2; pass++) {
       for (const file of files) {

@@ -22502,3 +22502,379 @@ using (
 
 notify pgrst, 'reload schema';
 commit;
+
+-- 20261213110000_atomic_occupancy.sql
+begin;
+
+-- Run these checks with full visibility, including rows hidden from the caller.
+-- The existing lease trigger sets occupied when a lease starts and sets vacant
+-- only when its final active lease ends. It also passes through the unit guard.
+create or replace function mushavo_private.guard_unit_occupancy()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if new.archived_at is not null and new.status = 'occupied' then
+    raise exception 'An occupied unit cannot be archived. End its tenancy separately.' using errcode = '23514';
+  end if;
+  if tg_op = 'UPDATE' and new.status = 'vacant' and exists (
+    select 1 from public.leases l where l.unit_id = new.id and l.status = 'active'
+  ) then
+    raise exception 'An active lease prevents this change. Refresh or ask the landlord to end the lease first.' using errcode = '23514';
+  end if;
+  -- Serialize additions, moves and restores with property archive. A lease
+  -- cannot reopen an archived building, even on a previously inconsistent row.
+  if new.archived_at is null and (tg_op = 'INSERT' or old.property_id is distinct from new.property_id
+      or old.archived_at is not null or new.status = 'occupied') then
+    perform 1 from public.properties p where p.id = new.property_id and p.archived_at is null for share;
+    if not found then
+      raise exception 'Choose an active property.' using errcode = '23514';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function mushavo_private.guard_unit_occupancy() from public, anon, authenticated, service_role;
+drop trigger if exists units_guard_occupancy on public.units;
+create trigger units_guard_occupancy before insert or update of status,archived_at,property_id on public.units
+for each row execute function mushavo_private.guard_unit_occupancy();
+
+create or replace function mushavo_private.guard_property_archive()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if new.archived_at is not null and exists (
+    select 1 from public.units u where u.property_id = old.id and (
+      u.archived_at is null or u.status = 'occupied'
+      or exists (select 1 from public.leases l where l.unit_id = u.id and l.status = 'active')
+    )
+  ) then
+    raise exception 'Every unit must be vacant and archived. End active leases separately and check your unit archive permissions.' using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function mushavo_private.guard_property_archive() from public, anon, authenticated, service_role;
+drop trigger if exists properties_guard_archive on public.properties;
+create trigger properties_guard_archive before update of archived_at on public.properties
+for each row execute function mushavo_private.guard_property_archive();
+
+-- Keep the caller's RLS and action permissions. Reject a stale lease ID, a
+-- missing row or a partial cascade. Any exception rolls back the whole action.
+create or replace function public.change_unit_occupancy(p_action text, p_target_id uuid, p_expected_lease_id uuid default null)
+returns uuid language plpgsql security invoker set search_path = '' as $$
+declare
+  actor uuid := auth.uid();
+  owner_id uuid;
+begin
+  if actor is null or public.my_account_access_state() is distinct from 'active' then
+    raise exception 'An active account is required.' using errcode = '42501';
+  end if;
+
+  if p_action = 'archive_property' then
+    perform 1 from public.properties where id = p_target_id and archived_at is null for update;
+    if not found then
+      raise exception 'Refresh the property list and check your archive permissions.' using errcode = '42501';
+    end if;
+    -- The property guard rejects any skipped, hidden or occupied unit, even
+    -- when RLS made the preceding update appear successful.
+    update public.units set archived_at = now(), archived_by = actor
+      where property_id = p_target_id and archived_at is null and status = 'vacant';
+    update public.properties set archived_at = now(), archived_by = actor
+      where id = p_target_id and archived_at is null;
+    if not found then
+      raise exception 'The property could not be archived. Check your permissions.' using errcode = '42501';
+    end if;
+  elsif p_action = 'archive_unit' then
+    update public.units set archived_at = now(), archived_by = actor
+      where id = p_target_id and archived_at is null and status = 'vacant';
+    if not found then
+      raise exception 'End any tenancy separately, then check your unit archive permissions.' using errcode = '42501';
+    end if;
+  elsif p_action = 'mark_vacant' then
+    select p.landlord_id into owner_id from public.units u join public.properties p on p.id = u.property_id
+      where u.id = p_target_id and u.archived_at is null and p.archived_at is null and u.status = 'occupied'
+      for update of u;
+    if not found or (case public.current_profile_role()
+      when 'landlord' then owner_id = actor
+      when 'staff' then public.staff_permission_flag('can_mark_units_vacant')
+      when 'management_leader' then public.management_permission_flag('can_mark_units_vacant', owner_id)
+      when 'management_staff' then public.management_permission_flag('can_mark_units_vacant', owner_id)
+      else false end) is not true then
+      raise exception 'Refresh the unit and check your permission to mark it vacant.' using errcode = '42501';
+    end if;
+    if p_expected_lease_id is not null then
+      update public.leases set status = 'terminated' where id = p_expected_lease_id
+        and landlord_id = owner_id and unit_id = p_target_id and status = 'active';
+      if not found then
+        raise exception 'The lease changed or is unavailable. Refresh and review the tenancy first.' using errcode = '23514';
+      end if;
+    else
+      -- The full-visibility guard refuses this if a hidden or new lease exists.
+      update public.units set status = 'vacant' where id = p_target_id and status = 'occupied';
+    end if;
+    if not exists (select 1 from public.units where id = p_target_id and status = 'vacant' and archived_at is null) then
+      raise exception 'The vacancy could not be verified. No changes were saved.' using errcode = '23514';
+    end if;
+  else
+    raise exception 'Unknown occupancy action.' using errcode = '22023';
+  end if;
+  return p_target_id;
+end;
+$$;
+revoke all on function public.change_unit_occupancy(text,uuid,uuid) from public, anon, authenticated, service_role;
+grant execute on function public.change_unit_occupancy(text,uuid,uuid) to authenticated;
+
+notify pgrst, 'reload schema';
+commit;
+
+-- 20261213120000_management_staff_invite_scope.sql
+begin;
+
+-- Check pending invitations at issue and on changes, without broadening
+-- access to company grants or properties. Acceptance retains its own check.
+create or replace function mushavo_private.check_management_staff_invite_scope()
+returns trigger language plpgsql security invoker set search_path = '' as $$
+declare
+  grant_row public.management_landlord_permissions%rowtype;
+  assign_all boolean := coalesce((new.metadata ->> 'all_properties')::boolean, false);
+  selected_ids jsonb := coalesce(new.metadata -> 'property_ids', '[]'::jsonb);
+begin
+  -- A company without a landlord can invite an unassigned employee.
+  if new.landlord_id is null and not assign_all and selected_ids = '[]'::jsonb then
+    return new;
+  end if;
+
+  select mlp.* into grant_row
+    from public.management_landlord_permissions mlp
+    where mlp.management_company_id = (new.metadata ->> 'management_company_id')::uuid
+      and mlp.landlord_id = new.landlord_id and mlp.status = 'approved';
+
+  if not found or (assign_all and not grant_row.all_properties) or exists (
+    select 1 from jsonb_array_elements_text(selected_ids) as requested(id)
+    where not exists (
+      select 1 from public.properties pr
+      where pr.id = requested.id::uuid and pr.landlord_id = new.landlord_id
+        and pr.archived_at is null and (grant_row.all_properties or pr.id = any(grant_row.property_ids))
+    )
+  ) then
+    raise exception 'Choose only properties granted by the selected landlord to this company.' using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function mushavo_private.check_management_staff_invite_scope() from public, anon, authenticated;
+
+drop trigger if exists management_staff_invite_scope on public.invite_tokens;
+create trigger management_staff_invite_scope
+before insert or update of role, landlord_id, metadata, used, expires_at on public.invite_tokens
+for each row when (new.role = 'management_staff' and not new.used)
+execute function mushavo_private.check_management_staff_invite_scope();
+
+commit;
+
+begin;
+
+-- Invitations and relationship requests have their own consent actions. Keep the
+-- legacy dashboard RPC read-only, including for open tabs on older versions.
+create or replace function public.link_current_tenant_account()
+returns uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select t.id
+  from public.tenants t
+  join public.profiles p on p.id = t.profile_id
+  where p.id = auth.uid() and p.role = 'tenant' and p.archived_at is null
+    and t.archived_at is null and t.invite_accepted is true
+  order by t.created_at desc, t.id
+  limit 1
+$$;
+
+revoke execute on function public.link_current_tenant_account() from public, anon;
+grant execute on function public.link_current_tenant_account() to authenticated;
+
+commit;
+
+-- Save the selected filename with the initial payment or repair. A name
+-- without an object path now marks an interrupted upload across sessions.
+begin;
+
+create or replace function mushavo_private.check_tenant_evidence()
+returns trigger language plpgsql security definer set search_path = '' as $$
+declare
+  bucket text;
+  object_key text;
+  previous_key text;
+begin
+  if tg_table_name = 'payment_submissions' then
+    bucket := 'payment-proofs';
+    object_key := coalesce(nullif(new.proof_image_path,''),nullif(new.proof_image_url,''));
+    if tg_op = 'UPDATE' then
+      previous_key := coalesce(nullif(old.proof_image_path,''),nullif(old.proof_image_url,''));
+      if new.status = 'approved' and old.status = 'pending' and nullif(old.proof_image_name,'') is not null
+          and previous_key is null then
+        raise exception 'Wait for the tenant to finish uploading the payment proof before approval.';
+      end if;
+      if object_key is distinct from previous_key and old.status <> 'pending' then
+        raise exception 'This payment has already been reviewed.';
+      end if;
+    end if;
+  else
+    bucket := 'maintenance-photos';
+    object_key := coalesce(nullif(new.photo_path,''),nullif(new.photo_url,''));
+    if tg_op = 'UPDATE' then
+      previous_key := coalesce(nullif(old.photo_path,''),nullif(old.photo_url,''));
+    end if;
+  end if;
+  if object_key is not distinct from previous_key or public.current_profile_role() is distinct from 'tenant' then
+    return new;
+  end if;
+
+  -- A stale retry must not replace the file that won the first upload.
+  if previous_key is not null or tg_op = 'INSERT' then
+    raise exception 'Refresh the saved record before attaching a file.';
+  end if;
+  if not exists (select 1 from storage.objects o where o.bucket_id = bucket
+      and o.name = object_key and o.owner_id = auth.uid()::text)
+      or mushavo_private.private_file_allowed(bucket,object_key,true) is not true then
+    raise exception 'The selected file could not be confirmed. Please retry the upload.';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function mushavo_private.check_tenant_evidence() from public, anon, authenticated;
+
+drop trigger if exists tenant_payment_evidence on public.payment_submissions;
+create trigger tenant_payment_evidence before insert or update of status,proof_image_path,proof_image_url
+  on public.payment_submissions for each row execute function mushavo_private.check_tenant_evidence();
+drop trigger if exists tenant_repair_evidence on public.maintenance_requests;
+create trigger tenant_repair_evidence before insert or update of photo_path,photo_url
+  on public.maintenance_requests for each row execute function mushavo_private.check_tenant_evidence();
+
+commit;
+
+-- Tenant reference consent: 20261213150000_tenant_reference_consent.sql
+begin;
+
+-- Consent is a decision by the linked tenant. Keep the existing scoped
+-- read policy but make the two RPCs the only browser writers.
+drop policy if exists "tenant reference requests manage scoped" on public.tenant_reference_requests;
+revoke insert, update, delete on public.tenant_reference_requests from public, anon, authenticated;
+
+-- A recipient can mark an alert read. Only the consent workflow can create,
+-- remove or change the decision on a reference alert.
+create or replace function mushavo_private.protect_reference_alert()
+returns trigger language plpgsql security invoker set search_path = '' as $$
+begin
+  if current_user in ('anon', 'authenticated') and (
+    (tg_op <> 'INSERT' and old.type = 'tenant_reference_request')
+    or (tg_op <> 'DELETE' and new.type = 'tenant_reference_request')
+  ) then
+    if tg_op <> 'UPDATE' or (to_jsonb(new) - 'is_read') is distinct from (to_jsonb(old) - 'is_read') then
+      raise exception 'Use the reference consent action to respond to this request.';
+    end if;
+  end if;
+  if tg_op = 'DELETE' then return old; end if;
+  return new;
+end;
+$$;
+revoke all on function mushavo_private.protect_reference_alert() from public, anon, authenticated;
+drop trigger if exists protect_reference_alert on public.notifications;
+create trigger protect_reference_alert before insert or update or delete on public.notifications
+for each row execute function mushavo_private.protect_reference_alert();
+
+create or replace function public.create_tenant_reference_request(
+  p_lease_id uuid, p_requester_name text, p_requester_email text, p_purpose text
+)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare
+  target record;
+  request_id uuid;
+begin
+  if auth.uid() is null or public.my_account_access_state() is distinct from 'active' then
+    raise exception 'Sign in to an active account to request a reference.';
+  end if;
+  if nullif(btrim(p_requester_name), '') is null or nullif(btrim(p_requester_email), '') is null
+     or nullif(btrim(p_purpose), '') is null then
+    raise exception 'Requester name, email, and purpose are required.';
+  end if;
+
+  -- Serialize retries for this lease and require a reachable, accepted tenant.
+  -- A previous tenancy is eligible for a reference while its link still exists.
+  select l.id, l.landlord_id, l.tenant_id, t.profile_id into target
+  from public.leases l
+  join public.tenants t on t.id = l.tenant_id and t.landlord_id = l.landlord_id
+  where l.id = p_lease_id and t.archived_at is null and t.invite_accepted and t.profile_id is not null
+    and (l.landlord_id = auth.uid()
+      or public.is_super_admin()
+      or public.admin_staff_can_access_landlord(l.landlord_id)
+      or (public.staff_can_access_lease(l.id) and public.staff_permission_flag('can_edit_leases'))
+      or (public.management_can_access_lease(l.id) and public.management_permission_flag('can_edit_leases', l.landlord_id)))
+  for update of l, t;
+  if not found then
+    raise exception 'You need permission to edit this lease and an accepted tenant link.';
+  end if;
+
+  select r.id into request_id from public.tenant_reference_requests r
+  where r.lease_id = target.id and r.landlord_id = target.landlord_id and r.tenant_id = target.tenant_id
+    and r.consent_status = 'pending' and r.requester_name = btrim(p_requester_name)
+    and r.requester_email = lower(btrim(p_requester_email)) and r.purpose = btrim(p_purpose)
+  order by r.requested_at desc, r.id limit 1;
+  if not found then
+    insert into public.tenant_reference_requests
+      (lease_id, landlord_id, tenant_id, requester_name, requester_email, purpose)
+    values (target.id, target.landlord_id, target.tenant_id, btrim(p_requester_name),
+            lower(btrim(p_requester_email)), btrim(p_purpose))
+    returning id into request_id;
+  end if;
+
+  -- Keep names, contact details and purpose out of lock-screen notifications.
+  insert into public.notifications(profile_id, landlord_id, type, message, related_id, response_status)
+  select target.profile_id, target.landlord_id, 'tenant_reference_request',
+         'Review the requester and purpose before consenting to a rental reference.', request_id, 'pending'
+  where not exists (
+    select from public.notifications n where n.profile_id = target.profile_id
+      and n.type = 'tenant_reference_request' and n.related_id = request_id
+  );
+  return request_id;
+end;
+$$;
+
+create or replace function public.respond_tenant_reference_request(p_request_id uuid, p_accept boolean)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare
+  current_status text;
+  decision text := case when p_accept then 'approved' else 'rejected' end;
+begin
+  if auth.uid() is null or public.my_account_access_state() is distinct from 'active' or p_accept is null then
+    raise exception 'Sign in to an active account and choose whether to approve or reject.';
+  end if;
+
+  select r.consent_status into current_status
+  from public.tenant_reference_requests r
+  join public.tenants t on t.id = r.tenant_id and t.landlord_id = r.landlord_id
+  where r.id = p_request_id and t.profile_id = auth.uid() and t.invite_accepted and t.archived_at is null
+    and nullif(btrim(r.requester_name), '') is not null and nullif(btrim(r.requester_email), '') is not null
+    and nullif(btrim(r.purpose), '') is not null
+  for update of t, r;
+  if not found then raise exception 'This reference request is no longer available.'; end if;
+  if current_status = decision then return p_request_id; end if;
+  if current_status <> 'pending' then raise exception 'This reference request has already been answered.'; end if;
+
+  update public.tenant_reference_requests set consent_status = decision, responded_at = now()
+  where id = p_request_id;
+  update public.notifications set is_read = true,
+    response_status = case when p_accept then 'accepted' else 'rejected' end
+  where profile_id = auth.uid() and type = 'tenant_reference_request' and related_id = p_request_id;
+  if not found then raise exception 'The reference notification is unavailable. Please request a new one.'; end if;
+  return p_request_id;
+end;
+$$;
+
+revoke execute on function public.create_tenant_reference_request(uuid,text,text,text),
+  public.respond_tenant_reference_request(uuid,boolean) from public, anon;
+grant execute on function public.create_tenant_reference_request(uuid,text,text,text),
+  public.respond_tenant_reference_request(uuid,boolean) to authenticated;
+
+notify pgrst, 'reload schema';
+commit;
