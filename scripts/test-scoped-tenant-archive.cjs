@@ -89,6 +89,25 @@ async function test() {
           cross join (values (#1::uuid,false),(#2::uuid,true)) as contract(owner,archives) where mc.leader_profile_id=#6;
     `);
     assert.equal((await first("select has_function_privilege('anon','public.delete_tenant_account(uuid)','execute') allowed")).allowed,false);
+    const lookup = read('supabase/migrations/20261213130000_tenant_link_lookup.sql');
+    assert.ok(schema.includes(lookup.trim()) && patch.includes(lookup.trim()));
+    await install(db, lookup);
+    // Older tabs still request a link on every refresh. Verify no tenant row changed.
+    const linkVersions = async () => (await query('select id, xmin::text from tenants order by id')).rows;
+    const beforeRefresh = await linkVersions();
+    await actor(3);
+    for (let n = 0; n < 3; n++) {
+      const { linked } = await first('select public.link_current_tenant_account() as linked');
+      assert.ok([30, 31, 32].some(n => id(n) === linked));
+    }
+    assert.equal((await query('select * from public.tenant_landlord_relationships()')).rows.length, 2);
+    assert.equal((await query("select id from leases where status='active'")).rows.length, 3);
+    for (const lease of [41,42,43]) {
+      const periods = (await query('select * from public.get_payment_form_rent_periods($1)', [id(lease)])).rows;
+      assert.ok(periods.length && periods.every(row => row.lease_id === id(lease) && !row.review_reason));
+    }
+    await db.exec('reset role');
+    assert.deepEqual(await linkVersions(), beforeRefresh);
     await actor(7);
     await assert.rejects(adminArchive(30,true), /unavailable/i);
     await assert.rejects(adminArchive(31,true), /active leases/i);

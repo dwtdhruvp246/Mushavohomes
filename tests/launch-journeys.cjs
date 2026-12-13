@@ -781,6 +781,131 @@ for (const returning of [false,true]) {
   });
 }
 
+test('tenant drafts, files, rent and submissions stay with the selected lease across repeated updates', async t => {
+  const tenants = ['North', 'South'].map(name => ({
+    id:randomUUID(), profile_id:user.id, landlord_id:randomUUID(), invite_accepted:true, full_name:'Fixture Tenant',
+    owner:name + ' Rentals'
+  }));
+  const leases = [0, 1, 0].map((n,i) => ({
+    id:randomUUID(), tenant_id:tenants[n].id, landlord_id:tenants[n].landlord_id, unit_id:randomUUID(), status:'active',
+    units:{unit_number:String(i+1),properties:{name:'Building '+(i+1)}}, monthly_rent:500-i*100,
+    start_date:'2025-01-01', end_date:'2028-01-01'
+  }));
+  const writes = [];
+  let fail = false;
+  const {page, visit} = await journey(t,{session:session(),respond(call) {
+    const name = call.path.split('/').at(-1);
+    if (name === 'tenants') return healthy(tenants);
+    if (name === 'leases') return healthy(leases);
+    if (name === 'tenant_landlord_relationships') return healthy(tenants.map(row => ({
+      tenant_id:row.id, landlord_id:row.landlord_id, landlord_name:row.owner
+    })));
+    if (name === 'tenant_unit_contacts') return healthy([]);
+    if (['get_active_rent_periods','get_payment_form_rent_periods'].includes(name)) {
+      if (call.url.searchParams.get('offset') !== '0') return healthy([]);
+      const index = leases.findIndex(row => row.id === call.body.p_lease_id);
+      const start = '2025-0'+(index+1)+'-01';
+      return healthy([{lease_id:leases[index].id,period_start:start,due_date:start,
+        charged:leases[index].monthly_rent,verified_paid:100,submitted:0}]);
+    }
+    if (name === 'maintenance_requests' && fail) return healthy({message:'Fixture failure'},400);
+    if (['payment_submissions','maintenance_requests'].includes(name)) {
+      if (call.method === 'GET') return healthy(writes.filter(row => row.table === name));
+      const row = {...call.body, table:name, id:call.body.id || randomUUID()};
+      writes.push(row);
+      return healthy(row,201);
+    }
+    return accountReads(call,'tenant');
+  }});
+  await visit('client.html');
+  const picker = page.locator('#tenant-lease');
+  const button = name => page.getByRole('button',{name, exact:true}).first();
+  const app = page.locator('[x-data="mushavoApp()"]');
+  const refresh = () => app.evaluate(el => Alpine.$data(el).refreshCurrentPagePreservingView());
+  const waitReady = () => page.locator('#tenant-lease:enabled').waitFor();
+  const choose = async index => {
+    await picker.selectOption(leases[index].id);
+    await waitReady();
+    assert.equal(await picker.inputValue(),leases[index].id);
+  };
+  await waitReady();
+  assert.equal(await picker.inputValue(),leases[0].id);
+  assert.match(await picker.innerText(), /South Rentals.*Building 2.*Unit 2/);
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await choose(1);
+  assert.equal(await app.evaluate(el => Alpine.$data(el).tenant.rentBalance),300);
+  await page.getByText('South Rentals',{exact:true}).waitFor();
+  await choose(0);
+  await page.setViewportSize({width:1366,height:900});
+  await button('Payments').click();
+  const ref = page.locator('[x-model\\.trim="tenant.paymentForm.reference"]');
+  const amount = page.locator('[x-model\\.number="tenant.paymentForm.amount"]');
+  const file = page.locator('[x-ref="tenantPaymentProofInput"]');
+  await page.waitForFunction(() => document.querySelector('#tenant-shell input[type=number]')?.value === '400');
+  await amount.fill('145');
+  await ref.fill('Draft ABC123');
+  await file.setInputFiles({name:'draft.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4')});
+  await app.evaluate(el => Alpine.$data(el).handleRealtimeChange({table:'payments',eventType:'UPDATE'}));
+  await page.waitForFunction(() => {
+    const state = Alpine.$data(document.querySelector('[x-data="mushavoApp()"]'));
+    return state.tenant.paymentForm.scheduleRequest >= 2 && !state.realtimeRefreshInProgress;
+  });
+  await refresh();
+  await choose(2);
+  assert.equal(await amount.inputValue(),'200');
+  assert.equal(await ref.inputValue(),'');
+  assert.equal(await file.evaluate(el => el.files.length),0);
+  await ref.fill('Lease 3');
+  await choose(1);
+  assert.equal(await amount.inputValue(),'300');
+  await button('Maintenance').click();
+  const desc = page.locator('#tenant-shell textarea');
+  const photo = page.locator('[x-ref="tenantMaintenancePhotoInput"]');
+  await desc.fill('Repair in unit 2');
+  await photo.setInputFiles({name:'tap.png',mimeType:'image/png',buffer:Buffer.from('fixture')});
+  await refresh();
+  await choose(0);
+  assert.equal(await desc.inputValue(),'');
+  await button('Payments').click();
+  await refresh();
+  assert.equal(await amount.inputValue(),'145');
+  assert.equal(await ref.inputValue(),'Draft ABC123');
+  assert.equal(await file.evaluate(el => el.files[0].name),'draft.pdf');
+  fail = true;
+  await picker.selectOption(leases[1].id);
+  await waitReady();
+  assert.equal(await picker.inputValue(),leases[0].id);
+  assert.equal(await amount.inputValue(),'145');
+  fail = false;
+  await file.setInputFiles([]);
+  await button('Submit Payment').click();
+  await waitReady();
+  await choose(2);
+  assert.equal(await ref.inputValue(),'Lease 3');
+  await button('Submit Payment').click();
+  await waitReady();
+  await choose(1);
+  await button('Maintenance').click();
+  await refresh();
+  assert.equal(await desc.inputValue(),'Repair in unit 2');
+  assert.equal(await photo.evaluate(el => el.files[0].name),'tap.png');
+  await photo.setInputFiles([]);
+  await button('Submit Request').click();
+  await waitReady();
+  assert.deepEqual(writes.slice(0,2).map(row => [row.lease_id,row.tenant_id,row.amount_claimed,row.rent_period_start,row.reference_note]),[
+    [leases[0].id,tenants[0].id,145,'2025-01-01','Draft ABC123'],
+    [leases[2].id,tenants[0].id,200,'2025-03-01','Lease 3']
+  ]);
+  assert.equal(writes.length,3);
+  assert.deepEqual([writes[2].lease_id,writes[2].unit_id,writes[2].landlord_id,writes[2].description],
+    [leases[1].id,leases[1].unit_id,tenants[1].landlord_id,'Repair in unit 2']);
+  await page.reload();
+  await waitReady();
+  assert.equal(await picker.inputValue(),leases[1].id);
+  assert.equal(await desc.inputValue(),'');
+  await page.getByText('Repair in unit 2',{exact:true}).waitFor();
+});
+
 test('landlord prepares a lease worksheet for the selected tenancy entirely in the browser', async t => {
   const lease = {
     id:'44444444-4444-4444-8444-444444444444',landlord_id:user.id,status:'active',monthly_rent:1400,deposit_amount:800,
