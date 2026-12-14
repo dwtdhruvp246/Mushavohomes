@@ -228,3 +228,29 @@ test('automatic reconnect preserves a password result and input, while reopening
   assert.equal(app.settings.passwordFeedback.error, '');
   assert.equal(app.settings.passwordForm.password, '');
 });
+
+for (const [role, shell, source, destination, loader] of [
+  ['landlord', 'app', 'dashboard', 'settings', 'loadDashboardData'],
+  ['tenant', 'tenant', 'tenant-home', 'tenant-settings', 'loadTenantData']
+]) {
+  test(role + ' settings edits survive a late response from the previous page', async () => {
+    const { app } = fixture();
+    const pending = Promise.withResolvers();
+    app.currentShell = shell;
+    app.currentPage = source;
+    app.profile = { role, full_name: 'Fixture Owner' };
+    app[loader] = () => pending.promise;
+    app.loadTenantSettingsLandlords = () => {};
+    const previous = app.refreshCurrentPage();
+
+    app.currentPage = destination;
+    await app.refreshCurrentPage();
+    assert.equal(app.settings.profileForm.fullName, 'Fixture Owner');
+    app.settings.profileForm.fullName = 'Unsaved draft';
+    app.settings.passwordForm.currentPassword = 'fixture';
+    pending.resolve();
+    await previous;
+    assert.equal(app.settings.profileForm.fullName, 'Unsaved draft');
+    assert.equal(app.settings.passwordForm.currentPassword, 'fixture');
+  });
+}

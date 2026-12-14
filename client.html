@@ -21244,7 +21244,9 @@
             return;
           }
 
+          // Check Settings before awaiting any other page. A late response must not reset a new draft.
           if (this.currentShell === 'app') {
+            if (this.currentPage === 'settings') return this.loadSettingsData();
             if (this.currentPage === 'dashboard') await this.loadDashboardData();
           if (this.currentPage === 'properties') await this.loadPropertyUnitData();
             if (this.currentPage === 'leases') await this.loadTenantLeaseData();
@@ -21255,15 +21257,14 @@
             if (this.currentPage === 'management-landlords') await this.loadManagementPageData();
             if (this.currentPage === 'staff') await this.loadStaffData();
             if (this.currentPage === 'notifications') await this.loadNotifications();
-            if (this.currentPage === 'settings') this.loadSettingsData();
             if (this.currentPage === 'my-account') await this.loadMyAccountData();
             return;
           }
 
           if (this.currentShell === 'tenant') {
+            if (this.currentPage === 'tenant-settings') return this.loadSettingsData();
             if (this.currentPage === 'tenant-home' || this.currentPage === 'tenant-payments' || this.currentPage === 'tenant-maintenance') await this.loadTenantData();
             if (this.currentPage === 'tenant-notifications') await this.loadNotifications();
-            if (this.currentPage === 'tenant-settings') this.loadSettingsData();
           }
         },
 
