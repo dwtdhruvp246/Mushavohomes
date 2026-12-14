@@ -6893,6 +6893,21 @@
       return payload;
     }
 
+    function staffInvitePermissions(metadata, defaultViewProperties) {
+      // Only permission keys belong on the member. Keep identity and invitation state separate.
+      const enabled = value => value === true || value === 'true';
+      const flags = {};
+      for (const key of PERMISSION_KEYS) {
+        const fallback = key === 'can_view_properties' && defaultViewProperties;
+        flags[key] = enabled(metadata[key] ?? fallback);
+      }
+      return {
+        all_properties: enabled(metadata.all_properties),
+        property_ids: Array.isArray(metadata.property_ids) ? [...metadata.property_ids] : [],
+        ...normalizePermissionPayload(flags)
+      };
+    }
+
     function normalizePermissionFormState(form = {}) {
       const raw = {};
       PERMISSION_KEYS.forEach((key) => { raw[key] = Boolean(form[PERMISSION_MATRIX[key].form]); });
@@ -16669,16 +16684,8 @@
               created_at: invite.created_at,
               invited_at: invite.created_at,
               expires_at: invite.expires_at,
-              all_properties: metadata.all_properties !== false,
-              property_ids: metadata.property_ids || [],
-              can_view_properties: metadata.can_view_properties !== false,
-              can_view_units: Boolean(metadata.can_view_units),
-              can_archive_units: Boolean(metadata.can_archive_units),
-              can_view_tenants: Boolean(metadata.can_view_tenants),
-              can_manage_maintenance: Boolean(metadata.can_manage_maintenance),
-              can_view_payments: Boolean(metadata.can_view_payments),
-              can_verify_payments: Boolean(metadata.can_verify_payments),
-              can_manage_leases: Boolean(metadata.can_manage_leases)
+              invite_metadata: metadata,
+              ...staffInvitePermissions(metadata, true)
             };
           });
 
@@ -16764,16 +16771,7 @@
                   created_at: invite.created_at,
                   invited_at: invite.created_at,
                   expires_at: invite.expires_at,
-                  all_properties: metadata.all_properties === true,
-                  property_ids: metadata.property_ids || [],
-                  can_view_properties: Boolean(metadata.can_view_properties),
-                  can_view_units: Boolean(metadata.can_view_units),
-                  can_archive_units: Boolean(metadata.can_archive_units),
-                  can_view_tenants: Boolean(metadata.can_view_tenants),
-                  can_manage_maintenance: Boolean(metadata.can_manage_maintenance),
-                  can_view_payments: Boolean(metadata.can_view_payments),
-                  can_verify_payments: Boolean(metadata.can_verify_payments),
-                  can_manage_leases: Boolean(metadata.can_manage_leases)
+                  ...staffInvitePermissions(metadata, false)
                 };
               });
               this.staff.members = [...pendingInviteMembers, ...acceptedMembers].sort((a, b) => new Date(b.invited_at || b.created_at).getTime() - new Date(a.invited_at || a.created_at).getTime());
@@ -17071,20 +17069,21 @@
               return;
             }
           } else {
-            const metadata = {
-              full_name: this.staff.form.fullName,
-              phone: this.staff.form.phone || '',
-              staff_type: member.staff_type || (this.profile?.role === 'management_leader' ? 'management' : 'landlord'),
-              ...permissions
-            };
-
-            const { error } = await supabaseClient
+            const metadata = { ...member.invite_metadata, ...permissions };
+            const { data, error } = await supabaseClient
               .from('invite_tokens')
               .update({ metadata })
-              .eq('id', member.invite_id);
+              .eq('id', member.invite_id)
+              .eq('landlord_id', this.currentLandlordId())
+              .eq('role', 'staff')
+              .eq('used', false)
+              .gt('expires_at', 'now')
+              .select('id');
 
-            if (error) {
-              this.staff.error = error.message;
+            if (error || !data?.length) {
+              this.staff.error = error
+                ? this.friendlyDatabaseError(error, 'Staff invitation permissions could not be saved. Please try again.')
+                : 'This invitation is no longer pending. Refresh the staff list to see its current status.';
               this.staff.saving = false;
               return;
             }
