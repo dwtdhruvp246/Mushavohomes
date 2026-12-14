@@ -25,8 +25,8 @@ Mushavo Homes is currently a static multi-page HTML application backed by Supaba
 | Client area | `client.html` | Main authenticated app for admin, admin staff, landlords, tenants, IPM, PMC, and staff |
 | Landlord signup | `landlord-signup.html` | Free landlord self-signup |
 | Tenant signup | `tenant-signup.html` | Tenant self-signup |
-| PWA runtime | `manifest.webmanifest`, `pwa-register.js`, `sw.js`, `offline.html` | Installation, updates, service worker, and offline shell |
-| PWA diagnostics | `pwa-diagnostics.html` | Developer status and safe PWA cache/update controls; available by direct URL |
+| Website updates | `scripts/build-static.cjs`, `update-notice.js`, `update-notice.css`, `client.html` | Each page checks `version.json` on load, return, reconnect and every 15 seconds while visible and online. Refresh requires a user action and protects active submissions. |
+| Retiring older installations | `sw.js`, `update-notice.js` | No new registrations, offline page, install prompts or device alerts. Keep the uncached `/sw.js` endpoint so older tabs can finish a user-requested refresh. Returning browsers remove the old root worker and only the `mushavo-pwa-shell-` caches. |
 | Translations | `i18n.js` | English, Bahasa Melayu, Chinese translation dictionary/helpers |
 | Database | `rentradar_loop1_schema.sql` | Supabase schema, RLS, RPC, storage, realtime |
 | Existing database patch | `existing_database_patch.sql` | Idempotent SQL changes to run against the current hosted Supabase database; keep aligned with the master schema |

@@ -4,13 +4,6 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#047857">
-  <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Mushavo Homes">
-  <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
-  <script defer src="/pwa-register.js"></script>
   <title>Mushavo Homes</title>
   <meta name="description" content="Your property, handled simply.">
   <link rel="icon" type="image/png" href="mushavo-logo.png">
@@ -6013,8 +6006,6 @@
                     </template>
                   </section>
 
-                  <div x-init="$nextTick(() => window.MushavoPwaNotifications?.mount($el))"></div>
-
                   <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
                     <div class="divide-y divide-slate-200">
                       <template x-if="!notifications.loading && notifications.items.length === 0">
@@ -6644,7 +6635,6 @@
                 </div>
                 <template x-if="notifications.error"><div class="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" x-text="notifications.error"></div></template>
               </section>
-              <div x-init="$nextTick(() => window.MushavoPwaNotifications?.mount($el))"></div>
               <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
                 <div class="divide-y divide-slate-200">
                   <template x-if="notifications.items.length === 0"><p class="px-5 py-10 text-center text-sm text-slate-500">No notifications yet.</p></template>
@@ -21254,7 +21244,9 @@
             return;
           }
 
+          // Check Settings before awaiting any other page. A late response must not reset a new draft.
           if (this.currentShell === 'app') {
+            if (this.currentPage === 'settings') return this.loadSettingsData();
             if (this.currentPage === 'dashboard') await this.loadDashboardData();
           if (this.currentPage === 'properties') await this.loadPropertyUnitData();
             if (this.currentPage === 'leases') await this.loadTenantLeaseData();
@@ -21265,15 +21257,14 @@
             if (this.currentPage === 'management-landlords') await this.loadManagementPageData();
             if (this.currentPage === 'staff') await this.loadStaffData();
             if (this.currentPage === 'notifications') await this.loadNotifications();
-            if (this.currentPage === 'settings') this.loadSettingsData();
             if (this.currentPage === 'my-account') await this.loadMyAccountData();
             return;
           }
 
           if (this.currentShell === 'tenant') {
+            if (this.currentPage === 'tenant-settings') return this.loadSettingsData();
             if (this.currentPage === 'tenant-home' || this.currentPage === 'tenant-payments' || this.currentPage === 'tenant-maintenance') await this.loadTenantData();
             if (this.currentPage === 'tenant-notifications') await this.loadNotifications();
-            if (this.currentPage === 'tenant-settings') this.loadSettingsData();
           }
         },
 

@@ -47,26 +47,6 @@
     window.scrollTo({ top: 0, behavior: reduced.matches ? 'instant' : 'smooth' });
   });
 
-  // The install prompt can stay open for the whole visit, including on iOS.
-  // Keep the return control and the last footer links above its actual height.
-  if ('ResizeObserver' in window) {
-    const root = document.documentElement;
-    let prompt;
-    const size = new ResizeObserver(() => {
-      if (prompt) root.style.setProperty('--mh-install-space', Math.ceil(innerHeight - prompt.getBoundingClientRect().top) + 'px');
-    });
-    function watchPrompt() {
-      const next = document.querySelector('body > aside[role="region"]');
-      if (next === prompt) return;
-      size.disconnect();
-      prompt = next;
-      if (prompt) size.observe(prompt);
-      else root.style.removeProperty('--mh-install-space');
-    }
-    new MutationObserver(watchPrompt).observe(document.body, { childList: true });
-    watchPrompt();
-  }
-
   const progress = back.querySelector('circle');
   let pending = false;
   function updateScroll() {

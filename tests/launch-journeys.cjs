@@ -23,7 +23,7 @@ const signup = fs.readFileSync(path.join(root, 'landlord-signup.html'), 'utf8');
 const api = new URL(signup.match(/SUPABASE_URL\s*=\s*['"]([^'"]+)['"]/)[1]);
 const sessionKey = 'sb-' + api.hostname.split('.')[0] + '-auth-token';
 const newPassword = 'Tide 42!';
-const mime = {'.html':'text/html', '.js':'application/javascript', '.css':'text/css', '.png':'image/png', '.woff2':'font/woff2', '.webmanifest':'application/manifest+json', '.txt':'text/plain'};
+const mime = {'.html':'text/html', '.js':'application/javascript', '.css':'text/css', '.png':'image/png', '.woff2':'font/woff2', '.txt':'text/plain'};
 const healthy = (data, status = 200) => ({ status, data });
 const unavailable = () => healthy({ code:'unavailable', message:'Unavailable fixture' }, 503);
 let browser;
@@ -445,7 +445,7 @@ test('home motion honours reduced motion and keeps the translated return control
   assert.equal(await page.evaluate(() => scrollY),0);
 });
 
-test('mobile return control clears footer links, the install banner and the release notice', async t => {
+test('the mobile return control clears footer links and the release notice without an install banner', async t => {
   const {page,visit} = await journey(t, {respond: call =>
     call.path.endsWith('/get_public_unit_listings') ? healthy([]) : undefined});
   await page.setViewportSize({width:320,height:640});
@@ -462,9 +462,8 @@ test('mobile return control clears footer links, the install banner and the rele
       return r.right <= b.left || r.bottom <= b.top;
     });
   }));
-  await page.evaluate(() => dispatchEvent(new Event('beforeinstallprompt', {cancelable:true})));
-  await page.waitForFunction(() => document.querySelector('#mh-back-top').getBoundingClientRect().bottom <
-    document.querySelector('body > aside[role="region"]').getBoundingClientRect().top);
+  assert.ok(await page.evaluate(() => dispatchEvent(new Event('beforeinstallprompt', {cancelable:true}))));
+  assert.equal(await page.getByRole('region', {name:'Install Mushavo Homes'}).count(), 0);
   await page.locator('#menuButton').click();
   assert.ok(await back.isHidden());
   await page.keyboard.press('Escape');

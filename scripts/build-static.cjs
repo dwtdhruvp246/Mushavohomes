@@ -30,7 +30,7 @@ for (const relativePath of publicFiles) {
 }
 
 // Hash only the site's bare inline script blocks. The standard Alpine build
-// still needs dynamic expressions. Offline retry is the sole event attribute.
+// still needs dynamic expressions. Event attributes are disabled.
 function scriptHash(source) {
   // The HTML parser normalizes CRLF and CR before the browser checks CSP.
   const digest = createHash("sha256").update(source.replace(/\r\n?/g, "\n")).digest("base64");
@@ -46,8 +46,7 @@ for (const file of pages) {
 }
 
 const template = fs.readFileSync(path.join(projectRoot, "_headers"), "utf8")
-  .replace("__MUSHAVO_SCRIPT_HASHES__", [...scriptHashes].join(" "))
-  .replace("__MUSHAVO_RELOAD_HASH__", scriptHash("window.location.reload()"));
+  .replace("__MUSHAVO_SCRIPT_HASHES__", [...scriptHashes].join(" "));
 const policy = template.match(/^  Content-Security-Policy: (.+)$/m)?.[1];
 if (!policy) throw new Error("Missing enforced content security policy.");
 const headers = template.replace("__MUSHAVO_ENFORCED_POLICY__", policy) + "\n" + cacheRules;
@@ -56,6 +55,7 @@ if (headers.includes("__MUSHAVO_") || headers.split(/\r?\n/).some((line) => line
 }
 fs.writeFileSync(path.join(outputDirectory, "_headers"), headers);
 
+// Only pre-retirement tabs use this stamp to validate their final refresh.
 const serviceWorkerPath = path.join(outputDirectory, "sw.js");
 const serviceWorkerMarker = "__MUSHAVO_BUILD_VERSION__";
 const serviceWorkerSource = fs.readFileSync(serviceWorkerPath, "utf8");

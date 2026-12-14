@@ -1,7 +1,5 @@
 /* The space saved by the compact bar stays in the document, keeping content still. */
 @media screen {
-  body:has(> aside[role="region"]) { padding-bottom: var(--mh-install-space); }
-  html:has(> body > aside[role="region"]) { scroll-padding-bottom: var(--mh-install-space); }
   html:has([data-mh-nav]) { scroll-padding-top: 8rem; }
   [data-mh-nav] {
     --bar: 7.5rem;
@@ -94,7 +92,7 @@ body > :is(header, main, footer) :is(a, button):focus-visible,
   position: fixed;
   z-index: 20;
   right: max(1rem, env(safe-area-inset-right));
-  bottom: calc(var(--mh-install-space, 0px) + max(1rem, env(safe-area-inset-bottom)));
+  bottom: max(1rem, env(safe-area-inset-bottom));
   width: 3rem;
   height: 3rem;
   display: grid;
