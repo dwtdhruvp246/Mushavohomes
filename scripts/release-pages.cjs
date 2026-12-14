@@ -20,11 +20,7 @@ function pageRenderer(root, version) {
     if (!source.includes('</head>') || source.includes('<meta name="mushavo-build"')) {
       throw new Error('Expected an unstamped page with a head in ' + page);
     }
-    // The cached offline page must be able to check on reconnection without
-    // fetching or caching any additional scripts, styles or account data.
-    const runtime = page === 'offline.html'
-      ? `<style>${read('update-notice.css')}</style>\n  <script>${read('update-notice.js')}</script>`
-      : '<link rel="stylesheet" href="/update-notice.css">\n  <script defer src="/update-notice.js"></script>';
+    const runtime = '<link rel="stylesheet" href="/update-notice.css">\n  <script defer src="/update-notice.js"></script>';
     const markup = source.replace('</head>', () =>
       `  <meta name="mushavo-build" content="${version}">\n  ${runtime}\n</head>`);
     return markup.replace(/\b(?:src|href)="\/?([\w./-]+\.(?:js|css))"/g, (attribute, file) => {

@@ -26,10 +26,9 @@ Mushavo is currently a static multi-page HTML application backed by Supabase.
 | Monthly platform billing | `monthly-billing.js`, `client.html` | Super admin issues quotes and records transfers. The named payer accepts the quote in My Account. |
 | Landlord signup | `landlord-signup.html` | Free landlord self-signup |
 | Tenant signup | `tenant-signup.html` | Tenant self-signup |
-| PWA runtime | `manifest.webmanifest`, `pwa-register.js`, `sw.js`, `offline.html` | Installation, service worker, and offline shell |
-| Website updates | `scripts/build-static.cjs`, `update-notice.js`, `update-notice.css`, `sw.js`, `client.html` | The build stamps each page and worker, then emits `version.json`. Visible online tabs poll every 15 seconds. Only a user request can reload a tab. The client guards submissions and restores permitted dashboard pages. |
-| PWA diagnostics | `pwa-diagnostics.html` | Developer status and safe PWA cache/update controls; available by direct URL |
-| PWA push sender | `supabase/functions/send-web-push/` | Server-only delivery for existing notification IDs; excluded from the public website build |
+| Website updates | `scripts/build-static.cjs`, `update-notice.js`, `update-notice.css`, `client.html` | Each page checks `version.json` on load, return, reconnect and every 15 seconds while visible and online. Refresh requires a user action and protects active submissions. |
+| Retiring older installations | `sw.js`, `update-notice.js` | No new registrations, offline page, install prompts or device alerts. Keep the uncached `/sw.js` endpoint so older tabs can finish a user-requested refresh. Returning browsers remove the old root worker and only the `mushavo-pwa-shell-` caches. |
+| Legacy web push | `supabase/functions/send-web-push/` | Separate server-only code, excluded from the website build. The website displays notifications inside signed-in accounts. |
 | Translations | `i18n.js` | English, Bahasa Melayu, Chinese translation dictionary/helpers |
 | Database | `rentradar_loop1_schema.sql` | Supabase schema, RLS, RPC, storage, realtime |
 | Former lease drafting endpoint | `ai-lease-worker.js` | Returns a closed response to older clients |

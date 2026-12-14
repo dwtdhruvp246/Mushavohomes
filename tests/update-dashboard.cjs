@@ -11,7 +11,7 @@ const siteHeaders = require('../scripts/test-support/site-headers.cjs')(root);
 const client = fs.readFileSync(path.join(root, 'client.html'), 'utf8');
 const initial = JSON.parse(fs.readFileSync(path.join(root, 'version.json'), 'utf8')).version;
 const site = 'https://mushavo.test';
-const address = site + '/client?source=pwa#workspace';
+const address = site + '/client?source=bookmark#workspace';
 const api = new URL(client.match(/SUPABASE_URL\s*=\s*['"]([^'"]+)['"]/)[1]);
 const key = 'sb-' + api.hostname.split('.')[0] + '-auth-token';
 const busyMessage = 'Please wait for the current action to finish, then try again.';
@@ -93,6 +93,10 @@ async function dashboard(t, role, afterReload = {}) {
       json = [{id: user.id, role: changes.role || role, country_id: country, email: user.email, full_name: 'Fixture Owner'}];
     }
     if (pathname === '/rest/v1/landlord_subscriptions') json = [{status: 'active', subscription_plan: 'free'}];
+    if (pathname === '/rest/v1/notifications' && request.method() === 'GET') {
+      json = [{id: randomUUID(), profile_id: user.id, type: role === 'tenant' ? 'tenant_link_request' : 'maintenance_update',
+        message: 'Fixture account alert', related_id: randomUUID(), created_at: new Date().toISOString(), is_read: true}];
+    }
     return route.fulfill({headers, json});
   });
   await page.goto(address);
@@ -114,6 +118,26 @@ async function dashboard(t, role, afterReload = {}) {
     assert.deepEqual(errors, []);
   }
   return {page, publish, refresh, verifyReload, release, quote, billingWrites, calls, navigations, errors};
+}
+
+for (const role of ['landlord', 'tenant']) {
+  test(role + ' can read account alerts before and after a refresh without a device permission panel', async t => {
+    const {page, publish, refresh, verifyReload} = await dashboard(t, role);
+    await page.locator('button[aria-label="Notifications"]:visible').click();
+    const alert = page.getByText('Fixture account alert', {exact: true});
+    await alert.waitFor();
+    const panel = page.locator('[data-mushavo-notification-permission], [data-mushavo-enable-notifications]');
+    assert.equal(await panel.count(), 0);
+    await publish();
+    await refresh.click();
+    await verifyReload(alert);
+    assert.equal(await panel.count(), 0);
+    if (role === 'tenant') {
+      for (const name of ['Accept', 'Reject']) {
+        assert.ok(await page.getByRole('button', {name, exact: true}).isEnabled());
+      }
+    }
+  });
 }
 
 test('an update waits for an active save, protects a failed draft and restores the landlord session and page', async t => {

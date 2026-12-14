@@ -55,13 +55,13 @@ function checkRelease() {
   assert.equal(headers['x-frame-options'], 'DENY');
   assert.equal(headers['referrer-policy'], 'no-referrer');
   const policy = headers['content-security-policy'];
-  for (const directive of ['frame-ancestors','base-uri','object-src']) {
+  for (const directive of ['frame-ancestors','base-uri','object-src','script-src-attr']) {
     assert.ok(policy.split('; ').includes(directive + " 'none'"), 'Missing CSP restriction for ' + directive);
   }
   assert.match(policy, /(?:^|; )script-src 'self'(?: 'unsafe-eval')?(?: 'sha256-[A-Za-z0-9+/]{43}=')+(?:;|$)/);
   inspect('dist/_headers');
   for (const name of publicFiles) {
-    if (!tracked.has(name) || !/^(?:update-notice\.css|[\w-]+\.(?:html|js|png|webmanifest)|icons\/[\w-]+\.png|assets\/(?:fonts\/)?[\w-]+\.(?:css|woff2|js|txt))$/.test(name) || name === 'ai-lease-worker.js') {
+    if (!tracked.has(name) || !/^(?:update-notice\.css|[\w-]+\.(?:html|js|png)|assets\/(?:fonts\/)?[\w-]+\.(?:css|woff2|js|txt))$/.test(name) || name === 'ai-lease-worker.js') {
       throw new Error('Only tracked public web assets may be released');
     }
     const bytes = inspect('dist/' + name);

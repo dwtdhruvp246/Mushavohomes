@@ -6,6 +6,27 @@
   if (!uuid.test(build) || window.MushavoUpdateMonitor) return;
   window.MushavoUpdateMonitor = true;
 
+  // A normal visit can arrive before the browser activates the retirement
+  // script. Remove only our old root registration, never another site's worker.
+  async function retireLegacyWorker() {
+    const registration = await navigator.serviceWorker?.getRegistration('/');
+    if (registration?.scope !== location.origin + '/') return;
+    const workers = [registration.active, registration.waiting, registration.installing].filter(Boolean);
+    if (workers.length && workers.every(worker => worker.scriptURL === location.origin + '/sw.js')) {
+      await registration.unregister();
+    }
+  }
+
+  async function removeLegacyShells() {
+    if (!window.caches) return;
+    const names = await caches.keys();
+    await Promise.all(names.filter(name => name.startsWith('mushavo-pwa-shell-')).map(name => caches.delete(name)));
+  }
+
+  // Storage can be restricted independently. Neither task should block a
+  // version check, reload a page or clear logins and account preferences.
+  void Promise.allSettled([retireLegacyWorker(), removeLegacyShells()]);
+
   const interval = 15000;
   let timer, probe, notice;
   let refreshing = false;
@@ -58,96 +79,6 @@
     }
   }
 
-  function requestWorker(worker, type = 'MUSHAVO_PWA_STATUS', version) {
-    return new Promise((resolve, reject) => {
-      const channel = new MessageChannel();
-      const timeout = setTimeout(() => {
-        channel.port1.close();
-        reject(new Error('Worker did not respond'));
-      }, 3000);
-      channel.port1.onmessage = event => {
-        clearTimeout(timeout);
-        channel.port1.close();
-        resolve(event.data);
-      };
-      worker.postMessage({ type, version }, [channel.port2]);
-    });
-  }
-
-  function waitForState(worker, state) {
-    return new Promise((resolve, reject) => {
-      // Installation must succeed. After an installed, matching worker confirms
-      // skipWaiting, the browser can still defer takeover for in-flight requests.
-      // The previous worker also fetches navigations network-only, and the new
-      // HTML selects the new assets, so a slow takeover needn't strand this tab.
-      const activating = state === 'activated';
-      const timeout = setTimeout(() => finish(activating && worker.state !== 'redundant'), activating ? 2500 : 10000);
-      function finish(ok) {
-        clearTimeout(timeout);
-        worker.removeEventListener('statechange', check);
-        if (ok) resolve();
-        else reject(new Error('Worker unavailable'));
-      }
-      function check() {
-        if (worker.state === 'redundant') finish(false);
-        else if (worker.state === state || worker.state === 'activated') finish(true);
-      }
-      worker.addEventListener('statechange', check);
-      check();
-    });
-  }
-
-  async function activate(version) {
-    let registration;
-    try {
-      registration = await navigator.serviceWorker?.getRegistration('/');
-    } catch (error) {
-      // Private browsing and storage restrictions can disable this API.
-      if (error.name === 'SecurityError') return;
-      throw error;
-    }
-    if (!registration?.active) return; // Network-only pages and first install.
-    // Check the active and waiting builds first. A peer may have already
-    // downloaded or activated this release while this tab was still open.
-    const current = registration.active;
-    let active;
-    try {
-      active = await requestWorker(current);
-    } catch (error) {
-      if (current === registration.active) throw error;
-      active = await requestWorker(registration.active);
-    }
-    // A pre-feature worker may still control pages that reload on takeover.
-    // Let it retire naturally. It already fetches HTML and scripts online.
-    if (!active.manualUpdates) return;
-    // WebKit can leave a sibling tab's state at "activating" after takeover.
-    // An active worker that replies with this build already handles navigation.
-    if (active.buildVersion === version) return;
-
-    let worker = registration.waiting;
-    if (!worker || (await requestWorker(worker)).buildVersion !== version) {
-      let timeout;
-      try {
-        await Promise.race([
-          registration.update(),
-          new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('Update timed out')), 10000); })
-        ]);
-      } finally {
-        clearTimeout(timeout);
-      }
-      if (registration.installing) await waitForState(registration.installing, 'installed');
-      worker = registration.waiting || registration.active;
-      if (!worker || (await requestWorker(worker)).buildVersion !== version) {
-        throw new Error('Release changed while preparing the update');
-      }
-    }
-    if (worker.state === 'installed') {
-      const receipt = await requestWorker(worker, 'MUSHAVO_ACTIVATE_UPDATE', version);
-      if (!receipt.ok || receipt.buildVersion !== version) throw new Error('Activation refused');
-      await waitForState(worker, 'activated');
-    }
-  }
-
   async function refresh(button, status) {
     if (refreshing) return;
     const busy = 'Please wait for the current action to finish, then try again.';
@@ -162,18 +93,12 @@
     try {
       const version = await publishedVersion();
       if (!version) throw new Error('Release unavailable');
-      if (version !== build) {
-        // Two tabs can request the same update before either sees a takeover.
-        if (navigator.locks) await navigator.locks.request('mushavo-pwa-update', () => activate(version));
-        else await activate(version);
-      }
       if (blocked() || editCount !== confirmedAt) {
         status.textContent = editCount !== confirmedAt ? 'Your work changed. Review it before refreshing.' : busy;
         return;
       }
       if (navigator.onLine === false) throw new Error('Offline');
       document.dispatchEvent(new Event('mushavo:refreshing'));
-      // No URL rewriting, cache purge, token changes or controllerchange reload.
       window.location.reload();
       navigating = true;
     } catch {
@@ -217,7 +142,6 @@
     const reserveSpace = () => document.documentElement.style.setProperty('--mh-update-height', notice.offsetHeight + 'px');
     reserveSpace();
     if ('ResizeObserver' in window) new ResizeObserver(reserveSpace).observe(notice);
-    document.dispatchEvent(new Event('mushavo:update-ready'));
   }
 
   async function check() {
