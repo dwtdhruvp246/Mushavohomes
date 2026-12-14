@@ -905,6 +905,86 @@ test('tenant drafts, files, rent and submissions stay with the selected lease ac
   await page.getByText('Repair in unit 2',{exact:true}).waitFor();
 });
 
+test('editing a pending staff invitation keeps the other permissions and selected properties', async t => {
+  const property = {id:randomUUID(),name:'North House'};
+  const original = {
+    full_name:'Invited Employee',phone:'123456',staff_type:'landlord',management_company_id:null,
+    all_properties:false,property_ids:[property.id],
+    can_view_properties:true,can_add_properties:true,can_edit_properties:true,can_archive_properties:true,
+    can_view_units:true,can_add_units:true,can_edit_units:true,can_archive_units:true,can_mark_units_vacant:true,
+    can_view_tenants:true,can_add_tenants:true,can_edit_tenants:true,can_archive_tenants:true,
+    can_view_leases:true,can_create_leases:true,can_edit_leases:true,can_terminate_leases:true,
+    can_view_lease_documents:true,can_upload_lease_documents:false,can_manage_leases:true,
+    can_manage_maintenance:true,can_create_maintenance:true,can_assign_maintenance:true,can_add_resolution_notes:true,
+    can_view_payments:true,can_log_payments:true,can_reject_payments:true,can_view_payment_proofs:true,
+    can_verify_payments:true,can_view_finance:true,can_manage_staff:false,
+    can_publish_listings:true,can_manage_leads:true,can_schedule_viewings:true
+  };
+  const invite = {
+    id:randomUUID(),email:'employee@example.invalid',token:'fixture-staff',role:'staff',metadata:original,
+    created_at:new Date().toISOString(),expires_at:new Date(Date.now()+86400000).toISOString()
+  };
+  const writes = [];
+  let accepted = false;
+  const {page,visit} = await journey(t,{session:session(),respond(call) {
+    if (call.path === '/rest/v1/landlord_subscriptions') return healthy([{status:'active',personal_staff_limit:2}]);
+    if (call.path === '/rest/v1/properties') return healthy([property]);
+    if (call.path === '/rest/v1/invite_tokens') {
+      if (call.method === 'GET') return healthy(accepted ? [] : [invite]);
+      if (call.method === 'PATCH') {
+        writes.push(call);
+        if (accepted) return healthy([]);
+        invite.metadata = call.body.metadata;
+        return healthy([{id:invite.id}]);
+      }
+    }
+    return accountReads(call,'landlord');
+  }});
+  await page.setViewportSize({width:1366,height:900});
+  await visit('client.html');
+  await page.getByRole('button',{name:'Staff',exact:true}).first().click();
+  const row = page.getByRole('row').filter({hasText:invite.email});
+  const edit = row.getByRole('button',{name:'Edit',exact:true});
+  const save = page.getByRole('button',{name:'Save Permissions'});
+  const box = name => page.getByRole('checkbox',{name,exact:true});
+  await edit.click();
+  await save.waitFor();
+  for (const name of ['North House','Edit units','View finance','Schedule viewings','View proof files']) {
+    assert.equal(await box(name).isChecked(),true,name);
+  }
+  assert.equal(await box('Upload lease PDFs').isChecked(),false);
+  await save.click();
+  await save.waitFor({state:'hidden'});
+  assert.deepEqual(invite.metadata,original);
+  await page.setViewportSize({width:390,height:844});
+  await edit.click();
+  await box('View proof files').uncheck();
+  await box('Manage staff').check();
+  await save.click();
+  await save.waitFor({state:'hidden'});
+  const expected = {...original,can_view_payment_proofs:false,can_manage_staff:true};
+  assert.deepEqual(invite.metadata,expected);
+  await row.getByText('Staff',{exact:true}).waitFor();
+  await edit.click();
+  await save.waitFor();
+  assert.equal(await box('View proof files').isChecked(),false);
+  assert.equal(await box('Manage staff').isChecked(),true);
+  assert.equal(await box('View finance').isChecked(),true);
+  accepted = true;
+  await save.click();
+  await page.getByRole('alert').filter({hasText:/invitation is no longer pending/i}).first().waitFor();
+  assert.equal(await save.isEnabled(),true);
+  assert.equal(writes.length,3);
+  for (const {url,body} of writes) {
+    assert.deepEqual(Object.keys(body),['metadata']);
+    assert.equal(url.searchParams.get('expires_at'),'gt.now');
+    assert.equal(url.searchParams.get('select'),'id');
+    for (const [key,value] of Object.entries({id:invite.id,landlord_id:user.id,role:'staff',used:false})) {
+      assert.equal(url.searchParams.get(key),'eq.'+value);
+    }
+  }
+});
+
 test('landlord prepares a lease worksheet for the selected tenancy entirely in the browser', async t => {
   const lease = {
     id:'44444444-4444-4444-8444-444444444444',landlord_id:user.id,status:'active',monthly_rent:1400,deposit_amount:800,
