@@ -43,6 +43,8 @@ async function fixture({staff = false, create = true, terminate = true, vacant =
     }
   };
   const app = program.runInNewContext({window: {supabase: {createClient: () => api}}});
+  const reload = app.loadPropertyUnitData.bind(app);
+  const detail = app.loadUnitDetail.bind(app);
   const profile = staff ? {id: id(2), role: 'staff', staff_type: 'landlord', landlord_id: id(1)}
     : {id: id(1), role: 'landlord'};
   Object.assign(app, {
@@ -65,6 +67,16 @@ async function fixture({staff = false, create = true, terminate = true, vacant =
   Object.assign(state.assignForm, {tenantId: next.id, startDate: '2027-01-01', endDate: '2027-12-31',
     rent: 820.50, depositAmount: 400, depositPaid: true});
   return {state, calls, writes, questions, refreshes, behavior, next,
+    refresh: async () => {
+      const rows = {properties:[property], units:[unit], tenants:[current,next], leases:[lease]};
+      api.from = name => ({
+        select(){ return this; }, is(){ return this; }, eq(){ return this; },
+        order(){ return {data:rows[name] || []}; }
+      });
+      app.loadUnitDetail = detail;
+      app.loadPropertyUnitData = reload;
+      await app.refreshCurrentPagePreservingView();
+    },
     submit: () => app.assignTenantToSelectedUnit()};
 }
 
@@ -168,11 +180,11 @@ test('RPC failure preserves the existing lease and editable replacement form', a
   f.behavior.replace = () => ({data: null, error: {code: '23514', message: 'The active lease changed.'}});
   await f.submit();
   oneReplacement(f);
-  assert.ok(f.state.error);
+  assert.equal(f.state.assignForm.submitError, 'The active lease changed.');
   assert.equal(f.state.detailMode, 'assign');
   assert.equal(f.state.currentLease.id, id(41));
   assert.equal(f.state.currentLease.status, 'active');
-  assert.deepEqual({...f.state.assignForm}, draft);
+  assert.deepEqual({...f.state.assignForm}, {...draft, submitError: 'The active lease changed.'});
 });
 
 test('Create-only staff can still assign a tenant to a vacant unit', async () => {
@@ -241,7 +253,7 @@ test('An unconfirmed or lost reply never reports success or retries a separate w
     f.behavior.replace = reply;
     await f.submit();
     oneReplacement(f);
-    assert.match(f.state.error, /refresh/i);
+    assert.match(f.state.assignForm.submitError, /refresh/i);
     assert.equal(f.state.detailMode, 'assign');
     assert.equal(f.refreshes.length, 0);
   }
@@ -255,4 +267,23 @@ test('Negative and fractional-cent amounts are blocked before confirmation', asy
     noWrite(f);
     assert.equal(f.questions.length, 0);
   }
+});
+
+test('Rejected replacement stays visible through a property refresh until another attempt', async () => {
+  const f = await fixture({staff: true});
+  const message = 'The active lease changed.';
+  f.behavior.replace = () => ({data: null, error: {code:'23514', message}});
+  await f.submit();
+  const warning = () => f.state.assignForm.submitError || f.state.error;
+  assert.equal(warning(), message);
+  await f.refresh();
+  assert.equal(f.state.detailMode, 'assign');
+  assert.equal(f.state.currentLease.id, id(41));
+  assert.equal(f.state.assignForm.tenantId, id(32));
+  assert.equal(warning(), message);
+  f.behavior.replace = () => ({data: id(42), error:null});
+  await f.submit();
+  assert.equal(f.state.detailMode, '');
+  assert.equal(warning(), '');
+  assert.equal(f.calls.length, 2);
 });

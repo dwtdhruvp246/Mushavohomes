@@ -3699,6 +3699,9 @@
                           </template>
                         </section>
 
+                        <p x-show="propertyUnit.assignForm.submitError && propertyUnit.assignForm.unitId === propertyUnit.selectedUnit?.id && propertyUnit.assignForm.landlordId === currentLandlordId()"
+                           class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700"
+                           role="alert" x-text="propertyUnit.assignForm.submitError"></p>
                         <form class="grid gap-3 lg:grid-cols-[1.2fr_1fr_1fr_0.9fr_0.9fr_0.9fr_auto]" @submit.prevent="assignTenantToSelectedUnit">
                           <label class="block">
                             <span class="mb-2 block text-sm font-medium text-slate-700">Accepted tenant</span>
@@ -14219,7 +14222,7 @@
           }
           state.detailMode = 'assign';
           state.assignForm = {
-            unitId: unit.id, expectedLeaseId, landlordId,
+            unitId: unit.id, expectedLeaseId, landlordId, submitError: '',
             tenantId: '',
             tenantEmail: '',
             tenantLookup: null,
@@ -14323,6 +14326,7 @@
           const { selectedUnit: unit, currentLease: lease, assignForm: form } = state;
           if (!unit || state.saving || state.switchingLandlord) return;
           state.error = '';
+          form.submitError = '';
           if (!this.canAssignTenantToUnit(unit)) {
             state.error = 'Check your permission to create leases and to end an existing tenancy.';
             return;
@@ -14393,10 +14397,13 @@
             await this.loadPropertyUnitData();
             await this.loadDashboardData();
           } catch (error) {
-            state.error = saved ? 'Lease saved. Refresh the property list to see the change.'
+            const message = saved ? 'Lease saved. Refresh the property list to see the change.'
               : ['23514', '42501'].includes(error?.code) && !/permission denied|row-level security|check constraint/i.test(error.message)
                 ? error.message
                 : this.friendlyDatabaseError(error, 'Could not confirm the assignment. Refresh the unit before trying again.');
+            // Property reloads clear page errors. Keep a rejected change with its draft.
+            if (!saved && lease) form.submitError = message;
+            else state.error = message;
           } finally {
             state.saving = false;
           }
