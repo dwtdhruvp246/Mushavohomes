@@ -189,6 +189,8 @@ for (const [purpose,source] of [['privacy','privacy.html'],['deletion','privacy.
     await visit(source);
     if (source === 'privacy.html') assert.ok(await page.locator('article[lang="ms"]').isVisible());
     await page.locator('a[href*="request=' + purpose + '"]').first().click();
+    // The contact page sets the request type after the form enters the DOM.
+    await page.waitForURL(url => url.searchParams.get('request') === purpose,{waitUntil:'domcontentloaded'});
     const form = page.locator('#contactForm');
     assert.equal(await form.locator('[name=enquiryType]').inputValue(),purpose);
     await form.getByRole('textbox',{name:/^Email/}).fill(user.email);
@@ -927,7 +929,7 @@ test('editing a pending staff invitation keeps the other permissions and selecte
   const writes = [];
   let accepted = false;
   const {page,visit} = await journey(t,{session:session(),respond(call) {
-    if (call.path === '/rest/v1/landlord_subscriptions') return healthy([{status:'active',personal_staff_limit:2}]);
+    if (call.path === '/rest/v1/landlord_subscriptions') return healthy([{status:'active',subscription_plan:'starter',expires_at:'2099-01-01',personal_staff_limit:2}]);
     if (call.path === '/rest/v1/properties') return healthy([property]);
     if (call.path === '/rest/v1/invite_tokens') {
       if (call.method === 'GET') return healthy(accepted ? [] : [invite]);
@@ -1011,6 +1013,38 @@ test('landlord prepares a lease worksheet for the selected tenancy entirely in t
   assert.match(text,/Synthetic Residence/);
   assert.ok(!calls.some(c => c.path.includes('generate') || c.path.includes('draft')));
 });
+
+for (const role of ['landlord','staff']) {
+  test(role+' gets a retry after an unavailable subscription check, without an expiry or renewal prompt', async t => {
+    const owner = role === 'staff' ? randomUUID() : user.id;
+    let retry = false;
+    const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
+      if (role === 'staff' && call.path === '/rest/v1/profiles') return healthy([{id:user.id,role,staff_type:'landlord',
+        landlord_id:owner,email:user.email,full_name:'Staff Member',country_id:country.id}]);
+      if (call.path === '/rest/v1/staff_permissions') return healthy([{staff_profile_id:user.id,
+        landlord_id:owner,status:'approved',all_properties:true,can_view_properties:true}]);
+      if (call.path === '/rest/v1/landlord_subscriptions' && !retry) return healthy({message:'Internal fixture detail'},400);
+      return accountReads(call,role);
+    }});
+    await page.setViewportSize(role === 'staff' ? {width:1366,height:900} : {width:360,height:760});
+    await visit('client.html');
+    await page.getByRole('heading',{name:'Account check unavailable'}).waitFor();
+    const pageContent = page.locator('#landlord-staff-page-content');
+    assert.equal(await pageContent.count(),0);
+    assert.doesNotMatch(await page.locator('body').innerText(),/expired|renew|Monthly billing|Internal fixture detail/i);
+    assert.equal(await page.getByRole('button',{name:'Logout'}).isVisible(),true);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+    const checks = () => calls.filter(c=>c.path.endsWith('/my_account_access_state')).length;
+    const initial = checks();
+    retry = true;
+    await page.getByRole('button',{name:'Retry',exact:true}).click();
+    await pageContent.waitFor();
+    assert.ok(initial && checks() > initial);
+    assert.equal(calls.some(c=>c.path.startsWith('/auth/v1/')),false);
+    assert.equal(calls.filter(c=>c.path === '/rest/v1/landlord_subscriptions' &&
+      c.url.searchParams.get('landlord_id') === 'eq.'+owner).length,2);
+  });
+}
 
 for (const state of ['expired','suspended']) {
   test('landlord sees the ' + state + ' screen and can still reach policies and account requests', async t => {
@@ -2260,6 +2294,32 @@ test('a PMC leader edits a B employee from portfolio A with only the assigned B 
   assert.deepEqual(writes.map(row=>row.property_ids),[[properties[1].id]]);
 });
 
+test('a zero property limit is visible and blocks creation without hiding existing property edits', async t => {
+  const property = {id:randomUUID(),landlord_id:user.id,name:'Existing building',city:'City',address:'Street'};
+  const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
+    if (call.path === '/rest/v1/landlord_subscriptions') return healthy([{
+      landlord_id:user.id,status:'active',subscription_plan:'custom',expires_at:'2099-12-31',property_limit:0
+    }]);
+    if (call.path === '/rest/v1/properties' && call.method==='GET') return healthy([property]);
+    return accountReads(call,'landlord');
+  }});
+  const button = name => page.getByRole('button',{name,exact:true});
+  await page.setViewportSize({width:1366,height:900});
+  await visit('client.html');
+  await button('My Account').first().click();
+  await page.locator('dt:has-text("Property Limit") + dd').filter({hasText:/^0$/}).waitFor();
+  await button('Properties').first().click();
+  const building = page.getByRole('article').filter({hasText:property.name});
+  await building.waitFor();
+  await page.setViewportSize({width:360,height:760});
+  await button('Add Property').click();
+  await page.getByText(/Property limit reached.*0 properties/).waitFor();
+  assert.equal(await page.locator('[data-property-form]').isVisible(),false);
+  await building.getByRole('button',{name:'Edit',exact:true}).click();
+  assert.equal(await page.getByLabel('Property name',{exact:true}).inputValue(),property.name);
+  assert.equal(calls.filter(c=>c.method==='POST' && c.path==='/rest/v1/properties').length,0);
+});
+
 test('a PMC employee cannot see property actions withheld by the owner', async t => {
   const owner = randomUUID();
   const company = {id:randomUUID(),subscription_status:'active'};
@@ -2285,7 +2345,7 @@ test('a PMC employee cannot see property actions withheld by the owner', async t
 
 test('an expired personal invitation does not block creating a replacement at a one-person limit', async t => {
   const {page,visit} = await journey(t,{session:session(),respond(call) {
-    if (call.path === '/rest/v1/landlord_subscriptions') return healthy([{status:'active',personal_staff_limit:1}]);
+    if (call.path === '/rest/v1/landlord_subscriptions') return healthy([{status:'active',subscription_plan:'starter',expires_at:'2099-01-01',personal_staff_limit:1}]);
     if (call.path === '/rest/v1/invite_tokens') return healthy([{id:randomUUID(),role:'staff',email:'old@example.invalid',
       created_at:'2000-01-01T00:00:00Z',expires_at:'2000-01-03T00:00:00Z',metadata:{staff_type:'landlord'}}]);
     return accountReads(call,'landlord');
@@ -2653,7 +2713,7 @@ for (const kind of ['personal staff','IPM','PMC staff']) {
 
 test('landlord invitation explains the limits of staff and finance permissions', async t => {
   const {page,visit} = await journey(t,{session:session(),respond(call) {
-    if (call.path === '/rest/v1/landlord_subscriptions') return healthy([{status:'active',personal_staff_limit:2}]);
+    if (call.path === '/rest/v1/landlord_subscriptions') return healthy([{status:'active',subscription_plan:'starter',expires_at:'2099-01-01',personal_staff_limit:2}]);
     return accountReads(call,'landlord');
   }});
   await page.setViewportSize({width:1366,height:900});
@@ -2781,4 +2841,183 @@ test('ordinary sign-in and a later role change both discard stored super-admin P
   await checkStaff();
   assert.ok(calls.some(c => c.path === '/auth/v1/token'));
   assert.ok(!calls.some(c => c.path === '/rest/v1/pricing_plans' && c.method !== 'GET'));
+});
+
+test('tenant settings keep profile edits when a notification refreshes the landlord list', async t => {
+  let refresh = false;
+  const profile = {id:user.id,role:'tenant',full_name:'Fixture Member',phone:'100',email:user.email,country_id:country.id};
+  const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
+    if (call.path === '/rest/v1/profiles' && call.url.searchParams.has('id')) {
+      if (call.method === 'PATCH') return healthy({...profile,...call.body});
+      if (call.method === 'GET') return healthy([profile]);
+    }
+    if (call.path.endsWith('/tenant_landlord_relationships')) return healthy(refresh ?
+      [{tenant_id:'tenant',landlord_id:'owner',landlord_name:'Updated landlord',can_drop:false}] : []);
+    if (call.path.endsWith('/tenant_unit_contacts')) return healthy([]);
+    return accountReads(call,'tenant');
+  }});
+  await visit('client.html');
+  const button = name => page.getByRole('button',{name,exact:true});
+  await button('Open navigation').click();
+  await button('Settings').first().click();
+  const name = page.getByLabel('Full name',{exact:true});
+  const phone = page.getByLabel('Phone',{exact:true});
+  await name.fill('Draft name');
+  await phone.fill('200');
+  refresh = true;
+  await page.locator('[x-data="mushavoApp()"]').evaluate(el => Alpine.$data(el).handleRealtimeChange({table:'notifications'}));
+  await page.getByText('Updated landlord',{exact:true}).waitFor();
+  assert.equal(await name.inputValue(),'Draft name');
+  assert.equal(await phone.inputValue(),'200');
+  await button('Cancel').click();
+  assert.equal(await name.inputValue(),'Fixture Member');
+  assert.equal(await phone.inputValue(),'100');
+  await phone.fill('300');
+  await button('Save Profile').click();
+  await page.getByText('Profile updated.',{exact:true}).waitFor();
+  assert.equal(await phone.inputValue(),'300');
+  assert.ok(await button('Save Profile').isDisabled());
+  assert.deepEqual(calls.filter(c=>c.method==='PATCH').map(c=>c.body),[{phone:'300'}]);
+});
+
+test('inspection appointment keeps the local time when saved, reopened and cleared', async t => {
+  const property = {id:randomUUID(),landlord_id:user.id,name:'Test House'};
+  const unit = {id:randomUUID(),unit_number:'R33',property_id:property.id,properties:property,status:'occupied',monthly_rent:500};
+  const lease = {id:randomUUID(),tenant_id:randomUUID(),unit_id:unit.id,landlord_id:user.id,tenants:{full_name:'Test Tenant'},
+    status:'active',monthly_rent:500,start_date:'2025-01-01',end_date:'2099-12-31'};
+  const row = {id:randomUUID(),unit_id:unit.id,lease_id:lease.id,tenant_id:lease.tenant_id,landlord_id:user.id,
+    property_id:property.id,inspection_type:'routine',status:'draft',scheduled_for:'2027-07-12T00:00:00+00:00',updated_at:'v1'};
+  const writes = [];
+  const {page,visit} = await journey(t,{session:session(),respond(call) {
+    const name = call.path.split('/').pop();
+    if (name === 'properties') return healthy([property]);
+    if (name === 'units') return healthy([unit]);
+    if (name === 'leases') return healthy([lease]);
+    if (name === 'unit_assigned_staff') return healthy([]);
+    if (name === 'property_inspections') {
+      const fields = call.url.searchParams.get('select').split(',');
+      return healthy([Object.fromEntries(Object.entries(row).filter(([k]) => fields.includes(k)))]);
+    }
+    if (name === 'save_inspection_version') {
+      const args = call.body;
+      writes.push([args.p_scheduled_date,args.p_scheduled_for,args.p_expected_updated_at]);
+      Object.assign(row,{scheduled_at:args.p_scheduled_for,scheduled_for:args.p_scheduled_date,
+        inspected_at:args.p_inspected_at,updated_at:'v'+(writes.length+1)});
+      return healthy(row);
+    }
+    return accountReads(call,'landlord');
+  }});
+  await page.setViewportSize({width:1366,height:900});
+  await visit('client.html');
+  const button = name => page.getByRole('button',{name,exact:true}).first();
+  await button('Properties').click();
+  await button('Open Units').click();
+  await page.getByRole('row').filter({hasText:'R33'}).getByRole('button',{name:'View',exact:true}).click();
+  const card = page.locator('#manager-inspection-'+row.id);
+  const edit = card.getByRole('button',{name:'Edit',exact:true});
+  const time = page.getByLabel('Scheduled for (local time)',{exact:true});
+  await edit.click();
+  await page.getByText('Saved date without a time',{exact:true}).waitFor();
+  await page.getByText('2027-07-12',{exact:true}).waitFor();
+  assert.equal(await time.inputValue(),'');
+  await time.fill('2027-07-12T00:30'); // Europe/London in summer is one hour ahead of UTC.
+  await button('Save Inspection').click();
+  await card.getByText(/(?:00|12):30/).waitFor();
+  assert.deepEqual(writes,[['2027-07-12','2027-07-11T23:30:00.000Z','v1']]);
+  await edit.click();
+  assert.equal(await time.inputValue(),'2027-07-12T00:30');
+  await time.fill('');
+  await button('Save Inspection').click();
+  await time.waitFor({state:'hidden'});
+  assert.deepEqual(writes[1],[null,null,'v2']);
+});
+
+for (const role of ['landlord','super_admin']) {
+  test(role+' lead totals and rows follow the latest status even when an earlier response arrives last', async t => {
+    const leads = ['new','viewing_requested','viewing_requested','viewing_scheduled','follow_up','converted']
+      .map((status,i) => ({lead_id:randomUUID(),status,lead_name:'Visitor '+i}));
+    const {page,visit} = await journey(t,{session:session(),respond(call) {
+      if (call.path === '/rest/v1/landlord_subscriptions') return healthy([{status:'active',subscription_plan:'starter',expires_at:'2099-01-01'}]);
+      if (call.path.endsWith('/get_listing_leads')) {
+        const status = call.body.p_status;
+        if (status === 'lost') return unavailable();
+        return healthy(leads.filter(lead => !status || lead.status === status));
+      }
+      return accountReads(call,role);
+    }});
+    const pending = Promise.withResolvers();
+    const leadUrl = api.origin + '/rest/v1/rpc/get_listing_leads';
+    const isSlow = req => req.method() === 'POST' && req.url() === leadUrl && req.postDataJSON().p_status === 'new';
+    await page.route(leadUrl,async route => {
+      if (!isSlow(route.request())) return route.fallback();
+      await pending.promise;
+      await route.fulfill({status:200,headers:{'access-control-allow-origin':site},json:[leads[0]]});
+    });
+    await page.setViewportSize({width:1366,height:900});
+    await visit('client.html');
+    if (role === 'super_admin') await page.getByRole('button',{name:'Open navigation'}).click();
+    await page.getByRole('button',{name:'Leads',exact:true}).first().click();
+    if (role === 'landlord') await page.setViewportSize({width:390,height:844});
+    const status = page.locator('select[x-model="leads.filterStatus"]:visible');
+    const totals = page.locator('p[x-text^="leadStats()"]:visible');
+    await page.getByText('Visitor 5',{exact:true}).waitFor();
+    assert.deepEqual(await totals.allInnerTexts(),['1','2','1','1']);
+    const slow = page.waitForResponse(r => isSlow(r.request()));
+    try {
+      await Promise.all([page.waitForRequest(isSlow),status.selectOption('new')]);
+      await status.selectOption('follow_up');
+      await page.getByText('Visitor 4',{exact:true}).waitFor();
+    } finally {
+      pending.resolve();
+    }
+    await (await slow).finished();
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    assert.equal(await status.inputValue(),'follow_up');
+    assert.deepEqual(await totals.allInnerTexts(),['0','0','1','0']);
+    assert.deepEqual(await page.locator('p[x-text="lead.lead_name"]:visible').allInnerTexts(),['Visitor 4']);
+    await status.selectOption('lost');
+    await page.getByText('Listing leads could not be loaded.',{exact:true}).waitFor();
+    assert.equal(await page.locator('p[x-text="lead.lead_name"]:visible').count(),0);
+    await status.selectOption('');
+    await page.getByText('Visitor 5',{exact:true}).waitFor();
+    assert.deepEqual(await totals.allInnerTexts(),['1','2','1','1']);
+  });
+}
+
+test('a personal staff invitation on mobile keeps the draft until the landlord chooses property access',async t => {
+  const building = {id:randomUUID(),landlord_id:user.id,name:'Maple Court'};
+  const writes = [];
+  const {page,visit} = await journey(t,{session:session(),respond(call) {
+    if (call.path === '/rest/v1/landlord_subscriptions') return healthy([{status:'active',subscription_plan:'starter',
+      expires_at:'2099-12-31',personal_staff_limit:1}]);
+    if (call.path === '/rest/v1/properties') return healthy([building]);
+    if (call.path === '/rest/v1/invite_tokens' && call.method === 'POST') {
+      writes.push(call.body);
+      return healthy([],201);
+    }
+    return accountReads(call,'landlord');
+  }});
+  await page.setViewportSize({width:1366,height:900});
+  await visit('client.html');
+  const button = name => page.getByRole('button',{name,exact:true});
+  await button('Staff').first().click();
+  await button('Invite Staff').click();
+  await page.setViewportSize({width:360,height:760});
+  const form = page.locator('form').filter({has:button('Create Invite')});
+  const property = form.getByRole('checkbox',{name:building.name});
+  await property.waitFor();
+  const name = form.getByRole('textbox',{name:'Full name'});
+  await name.fill('Example Employee');
+  await form.getByRole('textbox',{name:'Email'}).fill('employee@example.invalid');
+  assert.equal(await form.getByRole('checkbox',{name:'All properties'}).isChecked(),false);
+  await button('Create Invite').click();
+  await form.getByRole('alert').filter({hasText:/Select at least one property/}).waitFor();
+  assert.equal(writes.length,0);
+  assert.equal(await name.inputValue(),'Example Employee');
+  await property.check();
+  await button('Create Invite').click();
+  await button('Create Invite').waitFor({state:'hidden'});
+  assert.equal(writes.length,1);
+  assert.equal(writes[0].metadata.all_properties,false);
+  assert.deepEqual(writes[0].metadata.property_ids,[building.id]);
 });

@@ -5,6 +5,8 @@ const read = f => fs.readFileSync(path.resolve(__dirname,'..',f),'utf8').replace
 const mig = read('supabase/migrations/20261208130001_signed_inspection_revisions.sql').trim();
 const comparison = read('supabase/migrations/20261215151000_inspection_comparison_scope.sql').trim();
 const schema = read('rentradar_loop1_schema.sql');
+const appointment = read('supabase/migrations/20261215191500_inspection_appointment.sql').trim();
+assert.ok(schema.includes(appointment) && read('existing_database_patch.sql').includes(appointment),'appointment migration mirrors');
 assert.ok(schema.includes(comparison) && read('existing_database_patch.sql').includes(comparison),'comparison migration mirrors');
 assert.ok(schema.includes(mig) && read('existing_database_patch.sql').includes(mig),'migration mirrors');
 const fn = n => schema.match(new RegExp('create or replace function public\\.'+n+'\\([\\s\\S]+?\\n\\$\\$;'))[0];
@@ -42,8 +44,7 @@ async function clientWorkflows() {
  await handler('signTenantInspection',client).call(ctx,viewed);
  assert.equal(calls[4].name,'sign_inspection_version');assert.equal(calls[4].args.p_expected_updated_at,'v4');
 }
-async function test() {
- await clientWorkflows();
+async function test(calendarType) {
  const db = new PGlite();
  const run = str => db.exec(str.replace(/#(\d+)/g,(_,n)=>"'"+id(n)+"'"));
  const get = async (sql,args=[]) => (await db.query(sql,args)).rows[0];
@@ -53,7 +54,8 @@ async function test() {
  const sign = (row,v) => get("select (sign_inspection_version($1,'Test tenant',$2)).id",[row,v]);
  const original=id(12), filepath = id(1)+'/'+original+'/original.jpg';
  try {
-   await run(`create role authenticated; create role anon; create schema auth; create schema storage;
+   await run(`create role authenticated; create role anon; create role service_role; create role unrelated_reader;
+    create schema auth; create schema storage; create schema mushavo_private;
     create table profiles(id uuid primary key);
     create table properties(id uuid primary key,landlord_id uuid, archived_at timestamptz);
     create table units(id uuid primary key,property_id uuid, archived_at timestamptz);
@@ -66,7 +68,8 @@ async function test() {
     insert into units values (#4,#5,null);
     insert into tenants values (#6,#2,#1,null),(#7,#3,#1,null);
     insert into leases values (#8,#6,#4,#1,'terminated',now()),(#9,#7,#4,#1,'active',now());`);
-   await db.exec(table('property_inspections')+'\n'+table('inspection_files'));
+   const inspectionTable = table('property_inspections').replace('scheduled_for date','scheduled_for '+calendarType);
+   await db.exec(inspectionTable+'\n'+table('inspection_files'));
    await run(`create function can_manage_inspection(uuid) returns boolean language sql as $$select auth.uid()=#1$$;
      create function can_access_inspection(uuid) returns boolean language sql as $$
        select p.landlord_id=auth.uid() or exists (select 1 from tenants t where t.id=p.tenant_id and t.profile_id=auth.uid())
@@ -76,7 +79,7 @@ async function test() {
        values (#12,#1,#5,#4,#6,#8,'completed','[{"room":"Kitchen"}]','Recorded condition');
      grant usage on schema auth to authenticated;
      grant select on all tables in schema public to authenticated;`);
-   for (const name of ['prevent_locked_inspection_changes','inspection_file_inspection_id','can_read_inspection_file','tenant_sign_inspection','save_property_inspection','register_inspection_file']) await db.exec(fn(name));
+   for (const name of ['prevent_locked_inspection_changes','inspection_file_inspection_id','can_read_inspection_file','tenant_sign_inspection','save_property_inspection','register_inspection_file','get_my_property_inspections']) await db.exec(fn(name));
    await db.exec(mig); await db.exec(mig);
    // A signed move-out created before the fix can carry a comparison across tenancies.
    await run(`insert into leases values (#10,#7,#4,#1,'terminated',now());
@@ -88,6 +91,25 @@ async function test() {
        tenant_signed_at,tenant_signature_name,compared_to_inspection_id)
        values (#24,#1,#5,#4,#6,#8,'completed','move_out',now(),'Original tenant',#21);`);
    await db.exec(comparison); await db.exec(comparison);
+   await run(`insert into property_inspections(id,landlord_id,property_id,unit_id,tenant_id,lease_id,status,
+     scheduled_for,tenant_signed_at,tenant_signature_name)
+     values (#31,#1,#5,#4,#7,#9,'completed','2027-01-12',now(),'Signed before appointments')`);
+   const history = () => get("select scheduled_for::text,tenant_signed_at::text,updated_at::text from property_inspections where id=$1",[id(31)]);
+   const signedBefore = await history();
+   await run('alter default privileges grant execute on functions to anon, authenticated, service_role');
+   await db.exec(appointment); await db.exec(appointment);
+   // PostgREST must find a unique set of required parameter names for each client.
+   const routes = (await db.query(`select pronargs,pronargdefaults,proargnames,
+     has_function_privilege('unrelated_reader',oid,'execute') inherited,
+     has_function_privilege('anon',oid,'execute') anon,has_function_privilege('authenticated',oid,'execute') signed,
+     has_function_privilege('service_role',oid,'execute') service
+     from pg_proc where pronamespace='public'::regnamespace and proname='save_inspection_version' order by pronargs`)).rows;
+   assert.deepEqual(routes.map(r=>[r.pronargs,r.pronargdefaults,r.inherited,r.anon,r.signed,r.service]),
+     [[13,0,false,false,true,false],[14,0,false,false,true,false]]);
+   assert.deepEqual(routes[1].proargnames,[...routes[0].proargnames,'p_scheduled_date']);
+   assert.equal((await get("select has_function_privilege('authenticated','mushavo_private.guard_inspection_appointment()','execute') allowed")).allowed,false);
+   assert.deepEqual(await history(),signedBefore);
+   assert.equal((await get('select scheduled_at from property_inspections where id=$1',[id(31)])).scheduled_at,null);
    await run('alter table storage.objects enable row level security; grant usage on schema storage to authenticated; grant select, insert, update, delete on storage.objects to authenticated');
    for (const action of ['read','insert','update','delete']) {
      const start = 'create policy "inspection files '+action+' scoped"\non storage.objects';
@@ -95,6 +117,57 @@ async function test() {
      await db.exec(schema.slice(from,schema.indexOf(';',from)+1));
    }
    await run('set role authenticated'); await ctx(1);
+   // The browser sends a UTC instant plus the user's local date, which can be a different day.
+   const calendar = calendarType==='date' ? 'scheduled_for::text' : "(scheduled_for at time zone 'UTC')::date::text";
+   const schedule = (at,day,row=null,v=null) => get(
+     "select id,scheduled_at,"+calendar+" as scheduled_for,updated_at::text from save_inspection_version($1,$2,'routine','completed',$3,now(),null,'{}','[{}]',null,0,null,$4,$5)",
+     [row,id(4),at,v,day]);
+   const when = '2027-01-11T22:30:00.000Z', day = '2027-01-12';
+   await run("set time zone 'America/Los_Angeles'; set role anon");
+   await assert.rejects(schedule(when,day),/permission denied/i);
+   await run('set role authenticated');
+   await ctx(3); await assert.rejects(schedule(when,day),/permission/i);
+   await ctx(1); await assert.rejects(schedule(when,'2027-01-14'),/invalid inspection appointment/i);
+   const timed = await schedule(when,day);
+   assert.equal(timed.scheduled_at.toISOString(),when);
+   assert.equal(timed.scheduled_for,day);
+   await assert.rejects(get('update property_inspections set scheduled_at=null where id=$1',[timed.id]),/permission denied/i);
+   await ctx(2);
+   assert.equal(await get('select scheduled_at from get_my_property_inspections() where id=$1',[timed.id]),undefined);
+   await ctx(3);
+   assert.equal((await get('select scheduled_at from get_my_property_inspections() where id=$1',[timed.id])).scheduled_at.toISOString(),when);
+   await ctx(1);
+   const legacySave = (date,v) => get(
+     "select scheduled_at,updated_at::text from save_inspection_version($1,$2,'routine','completed',$3,now(),null,'{}','[{}]',null,0,null,$4)",
+     [timed.id,id(4),date,v]);
+   const storedDay = async () => (await get("select "+calendar+" as day from property_inspections where id=$1",[timed.id])).day;
+   assert.equal(await storedDay(),day);
+   await run("set time zone 'Asia/Kuala_Lumpur'");
+   if (calendarType==='timestamptz') {
+     const read = await get('select scheduled_for from property_inspections where id=$1',[timed.id]);
+     assert.equal(read.scheduled_for.toISOString(),'2027-01-12T00:00:00.000Z');
+   }
+   const oldEdit = await legacySave(day,timed.updated_at);
+   assert.equal(await storedDay(),day);
+   assert.equal(oldEdit.scheduled_at.toISOString(),when);
+   await assert.rejects(legacySave(null,oldEdit.updated_at),/refresh/i);
+   await assert.rejects(legacySave('2027-01-13',oldEdit.updated_at),/refresh/i);
+   await assert.rejects(schedule(null,null,timed.id,timed.updated_at),/changed/i);
+   await ctx(3); await assert.rejects(schedule(null,null,timed.id,oldEdit.updated_at),/permission/i);
+   await sign(timed.id,oldEdit.updated_at);
+   await ctx(1); await assert.rejects(schedule(null,null,timed.id,await version(timed.id)),/signed/i);
+   const revision = await get('select * from create_inspection_revision($1)',[timed.id]);
+   const keep = await schedule(when,'2027-01-11',revision.id,await version(revision.id));
+   assert.equal(keep.scheduled_for,day,'retains the original day on another device');
+   assert.equal(revision.scheduled_at.toISOString(),when);
+   const changed = await schedule('2027-01-13T00:30:00Z','2027-01-13',revision.id,await version(revision.id));
+   assert.equal(changed.scheduled_for,'2027-01-13');
+   assert.equal(changed.scheduled_at.toISOString(),'2027-01-13T00:30:00.000Z');
+   const cleared = await schedule(null,null,revision.id,changed.updated_at);
+   assert.equal(cleared.scheduled_at,null);
+   assert.equal(cleared.scheduled_for,null);
+   assert.equal((await get('select scheduled_at from property_inspections where id=$1',[timed.id])).scheduled_at.toISOString(),when);
+   await run("set time zone 'UTC'");
    const compare = (other,row=null,v=null) => get(
      "select * from save_inspection_version($1,$2,'move_out','completed',null,now(),$3,'{}','[{}]',null,0,null,$4)",
      [row,id(4),other,v]);
@@ -172,4 +245,4 @@ async function test() {
    console.log('PASS: signed inspection immutability, evidence, stale clients, successor/re-sign, original lease and tenant scope, and migration parity.');
  } finally {await db.close();}
 }
-test().catch(e=>{console.error(e);process.exitCode=1;});
+clientWorkflows().then(()=>test('date')).then(()=>test('timestamptz')).catch(e=>{console.error(e);process.exitCode=1;});

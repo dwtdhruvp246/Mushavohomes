@@ -33,6 +33,55 @@ function client(db, role) {
   return app;
 }
 
+for (const role of ['landlord','staff']) {
+  test(role+' cannot add a property with zero allowance, even after opening a draft', async () => {
+    const writes = [];
+    const app = client({from:table => ({insert:row => {writes.push([table,row]);return {};}})},role);
+    if (role === 'staff') app.profile.staff_type = 'landlord';
+    app.subscription = {subscription_plan:'custom', property_limit:0};
+    app.startAddProperty();
+    assert.equal(app.propertyUnit.showPropertyForm,false);
+    assert.match(app.propertyUnit.error,/limit.*0 properties/);
+    app.subscription.property_limit = 1;
+    app.propertyUnit.properties = [{landlord_id:id(2)}, {landlord_id:app.currentLandlordId(),archived_at:'2025-01-01'}];
+    app.startAddProperty();
+    assert.equal(app.propertyUnit.showPropertyForm,true);
+    app.propertyUnit.propertyForm.name = 'Current building';
+    app.subscription.property_limit = 0;
+    await app.submitPropertyForm();
+    assert.deepEqual(writes,[]);
+    assert.equal(app.propertyUnit.propertyForm.name,'Current building');
+    assert.equal(app.propertyUnit.saving,false);
+    assert.match(app.propertyUnit.error,/limit.*0 properties/);
+    app.subscription.property_limit = 1;
+    await app.submitPropertyForm();
+    assert.equal(writes.length,1);
+    assert.equal(writes[0][0],'properties');
+    assert.equal(writes[0][1].landlord_id,app.currentLandlordId());
+  });
+}
+
+test('only a missing landlord limit falls back to one and a partner plan is separate', () => {
+  for (const limit of [null,undefined]) {
+    const app = client({},'landlord');
+    app.subscription = {subscription_plan:'free',property_limit:limit};
+    app.startAddProperty();
+    assert.equal(app.propertyUnit.showPropertyForm,true);
+    app.cancelPropertyEdit();
+    app.propertyUnit.properties = [{landlord_id:app.profile.id}];
+    app.startAddProperty();
+    assert.equal(app.propertyUnit.showPropertyForm,false);
+    assert.match(app.propertyUnit.error,/limit.*1 property/);
+  }
+  for (const role of ['staff','management_leader','management_staff']) {
+    const app = client({},role);
+    if (role === 'staff') app.profile.staff_type = 'freelancer';
+    app.subscription = {property_limit:0};
+    app.startAddProperty();
+    assert.equal(app.propertyUnit.showPropertyForm,true);
+  }
+});
+
 test('IPM keeps the draft and original selector on cancel or failure, and cannot save under a different landlord', async () => {
   let writes = [], attempts = 0;
   const app = client({
@@ -256,6 +305,7 @@ test('personal staff capacity is rechecked at submission and after a loaded invi
   assert.match(app.staff.error,/limit/);
   assert.equal(writes.length,0);
   live.expires_at = expired.expires_at;
+  app.staff.form.allProperties = true;
   await app.createStaffInvite();
   assert.equal(writes.length,1);
   app.staff.members.push({accepted:true,staff_type:'landlord',status:'approved'});
@@ -342,7 +392,78 @@ test('database enforces invitation scope, repeat acceptance and IPM property own
       [{landlord_id: id(6), name: 'Owner C building'}]);
     await ipm.switchStaffLandlord(id(7));
     assert.equal((await db.query('select * from properties')).rows.length, 0);
+    // The owner's limit applies to delegated additions as well as direct ones.
+    await db.exec('reset role');
+    await sql("update landlord_subscriptions set property_limit=0 where landlord_id=#7");
+    for (const actor of [7,5]) {
+      await as(actor);
+      await assert.rejects(sql("insert into properties(landlord_id,name,city,address) values (#7,'Denied','City','Road')"),{code:'42501'});
+    }
+    await db.exec('reset role');
+    await sql("update landlord_subscriptions set property_limit=1 where landlord_id=#7");
+    await as(5);
+    await sql("insert into properties(landlord_id,name,city,address) values (#7,'Allowed','City','Road')");
+    await as(7);
+    assert.deepEqual((await db.query('select name from properties where landlord_id=$1',[id(7)])).rows,[{name:'Allowed'}]);
   } finally {
     await db.close();
   }
+});
+
+test('personal invites require an explicit property choice and preserve the draft for a retry',async () => {
+  const writes = [];
+  const app = client({from() { return {insert(row) { writes.push(row); return {}; }}; }},'landlord');
+  app.subscription = {personal_staff_limit:2};
+  app.staff.properties = [{id:id(21)}, {id:id(22),archived_at:'2026-01-01'}];
+  app.openStaffInviteModal();
+  assert.equal(app.staff.form.allProperties,false);
+  app.staff.form.fullName = 'Sample Employee';
+  for (const selection of [[],[id(22)],[id(21),id(23)]]) {
+    app.staff.form.propertyIds = selection;
+    await app.createStaffInvite();
+    assert.match(app.staff.error,/Select .*propert/);
+    assert.equal(app.staff.saving,false);
+    assert.equal(app.staff.modal,'invite');
+    assert.equal(app.staff.form.fullName,'Sample Employee');
+    assert.equal(app.staff.generatedInviteLink,'');
+    assert.equal(writes.length,0);
+  }
+  app.staff.form.propertyIds = [id(21)];
+  await app.createStaffInvite();
+  assert.equal(writes.length,1);
+  assert.equal(writes[0].metadata.all_properties,false);
+  assert.deepEqual(writes[0].metadata.property_ids,[id(21)]);
+  app.openStaffInviteModal();
+  app.staff.form.allProperties = true;
+  await app.createStaffInvite();
+  assert.equal(writes[1].metadata.all_properties,true);
+  assert.equal(writes[1].metadata.property_ids.length,0);
+});
+
+test('a pending invitation can replace a hidden archived property without widening access',async () => {
+  const changes = [];
+  const db = {from(table) {
+    assert.equal(table,'invite_tokens');
+    return {
+      update(values) { changes.push(values.metadata); return this; },
+      eq() { return this; }, gt() { return this; }, select() { return {data:[{id:id(44)}]}; }
+    };
+  }};
+  const app = client(db,'landlord');
+  app.staff.properties = [{id:id(21)}];
+  const invite = {invite_id:id(44),accepted:false,all_properties:false,property_ids:[id(22)],
+    invite_metadata:{full_name:'Sample Employee'}};
+  app.openStaffPermissionsModal(invite);
+  assert.match(app.staff.error,/no longer available/);
+  assert.equal(app.staff.form.propertyIds.length,0);
+  assert.equal(app.staff.form.allProperties,false);
+  await app.saveStaffPermissions();
+  assert.equal(changes.length,0);
+  assert.match(app.staff.error,/at least one property/);
+  app.staff.form.propertyIds = [id(21)];
+  await app.saveStaffPermissions();
+  assert.equal(changes.length,1);
+  assert.deepEqual(changes[0].property_ids,[id(21)]);
+  assert.equal(changes[0].full_name,'Sample Employee');
+  assert.deepEqual(invite.property_ids,[id(22)]);
 });
