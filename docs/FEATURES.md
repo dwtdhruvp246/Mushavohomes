@@ -30,6 +30,7 @@ This file summarizes what Mushavo is expected to do. Use it before making change
 - A property draft stays with its original landlord. A portfolio manager must finish it or confirm discarding it before switching. A failed switch keeps the draft and original landlord.
 - A company staff invitation can cover only buildings granted by the selected landlord. Changing landlords clears the building selection.
 - Mark Vacant identifies any visible active lease and asks before ending it. The database checks access and applies the lease and occupancy changes in one transaction. A hidden or changed active lease blocks the action.
+- Change Tenant on an occupied unit requires permission to create and terminate leases. After confirmation, the database ends only the reviewed lease and creates the replacement together. If either step fails, the current tenancy remains intact. Vacant units only need lease creation rights.
 - End each active tenancy separately before archiving a unit or property. Archiving a building requires permission to archive its remaining units. If any step fails, the whole archive rolls back.
 
 ## Tenant workspace

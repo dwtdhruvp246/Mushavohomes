@@ -3424,7 +3424,7 @@
                         <button x-show="canManageInspections() && canCreateInspectionForSelectedUnit()" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="prepareInspection('move_in')">Move-in Inspection</button>
                         <button x-show="canManageInspections() && canCreateInspectionForSelectedUnit()" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="prepareInspection('routine')">Routine Inspection</button>
                         <button x-show="canManageInspections() && canCreateInspectionForSelectedUnit()" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="prepareInspection('move_out')">Move-out Inspection</button>
-                        <button x-show="canAssignTenantToUnit()" class="rounded-lg bg-emerald-500 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-600" type="button" @click="prepareAssignTenant(propertyUnit.selectedUnit)">Change Tenant</button>
+                        <button x-show="canAssignTenantToUnit(propertyUnit.selectedUnit)" :disabled="propertyUnit.saving || propertyUnit.switchingLandlord" class="rounded-lg bg-emerald-500 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-600" type="button" @click="prepareAssignTenant(propertyUnit.selectedUnit)">Change Tenant</button>
                         <button x-show="canMarkUnitsVacant() && propertyUnit.selectedUnit?.status === 'occupied'" class="rounded-lg border border-yellow-200 bg-yellow-50 px-3 py-2 text-sm font-semibold text-amber-700 hover:bg-yellow-100" type="button" @click="markUnitVacant(propertyUnit.selectedUnit)">Mark Vacant</button>
                         <button x-show="canArchiveUnits()" class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-100" type="button" @click="deleteUnit(propertyUnit.selectedUnit)">Archive Unit</button>
                       </div>
@@ -3730,7 +3730,7 @@
                             <input class="h-4 w-4 rounded border-slate-300 text-emerald-500 focus:ring-emerald-500" type="checkbox" x-model="propertyUnit.assignForm.depositPaid">
                             Full deposit already paid before recording receipts
                           </label>
-                          <button class="self-end rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600" type="submit">Assign</button>
+                          <button class="self-end rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600" type="submit" :disabled="propertyUnit.saving || propertyUnit.switchingLandlord || !canAssignTenantToUnit(propertyUnit.selectedUnit)">Assign</button>
                         </form>
                       </div>
                     </template>
@@ -13161,8 +13161,8 @@
           );
         },
 
-        canAssignTenantToUnit() {
-          return this.canCreateLeases();
+        canAssignTenantToUnit(unit = null) {
+          return this.canCreateLeases() && (!unit || unit.status === 'vacant' || this.canTerminateLeases());
         },
 
         canViewProperties() {
@@ -14199,15 +14199,27 @@
         },
 
         async prepareAssignTenant(unit) {
-          if (!unit) return;
-          if (!this.canAssignTenantToUnit()) {
-            this.propertyUnit.error = 'You do not have permission to assign tenants to units.';
+          const state = this.propertyUnit;
+          if (!unit || state.saving || state.switchingLandlord) return;
+          if (!this.canAssignTenantToUnit(unit)) {
+            state.error = 'Check your permission to create leases and to end an existing tenancy.';
             return;
           }
-          this.propertyUnit.selectedUnit = unit;
+          const landlordId = this.currentLandlordId();
+          const expectedLeaseId = state.leases.find(row => row.unit_id === unit.id && row.status === 'active')?.id || null;
+          state.selectedUnit = unit;
+          state.detailMode = '';
           await this.loadUnitDetail(unit);
-          this.propertyUnit.detailMode = 'assign';
-          this.propertyUnit.assignForm = {
+          if (state.selectedUnit?.id !== unit.id || landlordId !== this.currentLandlordId() ||
+              state.detailMode || state.saving || state.switchingLandlord) return;
+          if ((state.currentLease?.id || null) !== expectedLeaseId ||
+              (unit.status === 'occupied') !== Boolean(expectedLeaseId)) {
+            state.error = 'Refresh the unit and review its current lease before assigning a tenant.';
+            return;
+          }
+          state.detailMode = 'assign';
+          state.assignForm = {
+            unitId: unit.id, expectedLeaseId, landlordId,
             tenantId: '',
             tenantEmail: '',
             tenantLookup: null,
@@ -14301,49 +14313,95 @@
 
         unassignedTenants() {
           const activeTenantIds = new Set(this.propertyUnit.leases.filter(lease => lease.status === 'active').map(lease => lease.tenant_id));
-          return this.propertyUnit.tenants.filter(tenant => this.tenantLinkAccepted(tenant) && !activeTenantIds.has(tenant.id));
+          const ownerId = this.propertyUnit.currentLease?.landlord_id || this.currentLandlordId();
+          return this.propertyUnit.tenants.filter(tenant => tenant.landlord_id === ownerId &&
+            this.tenantLinkAccepted(tenant) && !activeTenantIds.has(tenant.id));
         },
 
         async assignTenantToSelectedUnit() {
-          const unit = this.propertyUnit.selectedUnit;
-          if (!unit) return;
-          if (!this.canAssignTenantToUnit()) {
-            this.propertyUnit.error = 'You do not have permission to assign tenants to units.';
+          const state = this.propertyUnit;
+          const { selectedUnit: unit, currentLease: lease, assignForm: form } = state;
+          if (!unit || state.saving || state.switchingLandlord) return;
+          state.error = '';
+          if (!this.canAssignTenantToUnit(unit)) {
+            state.error = 'Check your permission to create leases and to end an existing tenancy.';
             return;
           }
-          const selectedTenant = this.propertyUnit.tenants.find(tenant => tenant.id === this.propertyUnit.assignForm.tenantId);
-          if (!this.tenantLinkAccepted(selectedTenant)) {
-            this.propertyUnit.error = 'The tenant must accept your request before you can assign them to a unit.';
+          // Pin the form to the tenancy first shown, even across a realtime refresh.
+          const unchanged = () => state.selectedUnit?.id === unit.id && state.assignForm === form &&
+            (!form.unitId || (form.unitId === unit.id && form.landlordId === this.currentLandlordId())) &&
+            (lease ? form.unitId === unit.id && form.expectedLeaseId === state.currentLease?.id &&
+              state.selectedUnit.status === 'occupied' && state.currentLease?.status === 'active' &&
+              state.currentLease.unit_id === unit.id && state.currentLease.tenant_id === lease.tenant_id
+              : !form.expectedLeaseId && !state.currentLease && state.selectedUnit.status === 'vacant');
+          const stale = 'The tenancy changed. Refresh the unit and review its current lease.';
+          if (!unchanged()) {
+            state.error = stale;
+            return;
+          }
+          const tenant = this.unassignedTenants().find(row => row.id === form.tenantId);
+          if (!tenant || tenant.id === lease?.tenant_id) {
+            state.error = 'The tenant must accept your request before assignment. Select an available tenant for this landlord.';
+            return;
+          }
+          const { startDate, endDate } = form;
+          const monthlyRent = Number(form.rent);
+          const depositAmount = Number(form.depositAmount || 0);
+          const depositPaid = Boolean(form.depositPaid);
+          if (!startDate || !endDate || endDate < startDate) {
+            state.error = 'Choose both lease dates. The end date cannot precede the start date.';
+            return;
+          }
+          if (form.rent == null || form.rent === '' || ![monthlyRent, depositAmount].every(value =>
+              Number.isFinite(value) && value >= 0 && value <= 9999999999.99 && Number(value.toFixed(2)) === value)) {
+            state.error = 'Check rent and deposit. Enter non-negative amounts with at most two decimal places.';
             return;
           }
 
+          state.saving = true;
+          let saved = false;
           try {
-            if (this.propertyUnit.currentLease) {
-              const { error: updateError } = await supabaseClient
-                .from('leases')
-                .update({ status: 'terminated' })
-                .eq('id', this.propertyUnit.currentLease.id);
-
-              if (updateError) throw updateError;
+            if (lease) {
+              const expectedLeaseId = lease.id;
+              const confirmed = await this.requestConfirm({
+                title: 'Change tenant',
+                message: `End the current lease${lease.tenant?.full_name ? ' for ' + lease.tenant.full_name : ''} now and assign ${tenant.full_name} to unit ${unit.unit_number} for ${startDate} to ${endDate}? Rental history will stay saved.`,
+                confirmText: 'End lease and change tenant'
+              });
+              if (!confirmed) return;
+              if (!unchanged() || state.detailMode !== 'assign' || !this.canAssignTenantToUnit(state.selectedUnit) ||
+                  state.currentLease.id !== expectedLeaseId || form.tenantId !== tenant.id ||
+                  form.startDate !== startDate || form.endDate !== endDate || Number(form.rent) !== monthlyRent ||
+                  Number(form.depositAmount || 0) !== depositAmount || Boolean(form.depositPaid) !== depositPaid ||
+                  !this.unassignedTenants().some(row => row.id === tenant.id)) {
+                state.error = stale;
+                return;
+              }
+              const {data, error} = await supabaseClient.rpc('replace_unit_tenant', {
+                p_unit_id: unit.id, p_expected_lease_id: expectedLeaseId, p_tenant_id: tenant.id,
+                p_start_date: startDate, p_end_date: endDate, p_monthly_rent: monthlyRent,
+                p_deposit_amount: depositAmount, p_deposit_paid: depositPaid
+              });
+              if (error) throw error;
+              if (typeof data !== 'string' || !data || data === expectedLeaseId) throw new Error('Unconfirmed replacement');
+            } else {
+              await this.createLease({ unitId: unit.id, tenantId: tenant.id, startDate, endDate,
+                monthlyRent, depositAmount, depositPaid });
             }
-
-            await this.createLease({
-              unitId: unit.id,
-              tenantId: this.propertyUnit.assignForm.tenantId,
-              startDate: this.propertyUnit.assignForm.startDate,
-              endDate: this.propertyUnit.assignForm.endDate,
-              monthlyRent: this.propertyUnit.assignForm.rent,
-              depositAmount: this.propertyUnit.assignForm.depositAmount,
-              depositPaid: this.propertyUnit.assignForm.depositPaid
-            });
-
-            this.propertyUnit.detailMode = '';
+            saved = true;
+            if (state.selectedUnit?.id === unit.id && state.detailMode === 'assign') state.detailMode = '';
             await this.loadPropertyUnitData();
             await this.loadDashboardData();
           } catch (error) {
-            this.propertyUnit.error = error.message;
+            state.error = saved ? 'Lease saved. Refresh the property list to see the change.'
+              : ['23514', '42501'].includes(error?.code) && !/permission denied|row-level security|check constraint/i.test(error.message)
+                ? error.message
+                : this.friendlyDatabaseError(error, 'Could not confirm the assignment. Refresh the unit before trying again.');
+          } finally {
+            state.saving = false;
           }
         },
+
 
         async prepareUnitPayment() {
           if (!this.canVerifyPayments()) return;
