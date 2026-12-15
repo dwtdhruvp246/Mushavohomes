@@ -1672,3 +1672,67 @@ test('IPM can keep a lease draft or discard its PDF before switching landlords',
   assert.equal(row.lease_document_path ?? null,null);
   assert.deepEqual(uploads,[]);
 });
+
+test('landlord manual payment starts a clean draft when the selected lease changes', async t => {
+  const leases = [500,700].map((rent,i) => ({
+    id:randomUUID(),tenant_id:randomUUID(),landlord_id:user.id,unit_id:randomUUID(),status:'active',
+    units:{unit_number:String(i+1),properties:{name:'Synthetic Residence'}},tenants:{full_name:'Resident '+(i+1)},
+    monthly_rent:rent,start_date:'2025-01-01',end_date:'2099-12-31'
+  }));
+  const paymentId = randomUUID();
+  const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
+    if (call.path === '/rest/v1/leases') return healthy(leases);
+    if (call.path.endsWith('/get_payment_form_rent_periods')) {
+      if (call.url.searchParams.get('offset') !== '0') return healthy([]);
+      const lease = leases.find(l => l.id === call.body.p_lease_id);
+      return healthy([{lease_id:lease.id,period_start:'2025-01-01',due_date:'2025-01-01',
+        charged:lease.monthly_rent,verified_paid:0,submitted:0}]);
+    }
+    if (call.path === '/rest/v1/payments' && call.method === 'POST') return healthy([{id:paymentId,lease_id:call.body.lease_id}],201);
+    return accountReads(call,'landlord');
+  }});
+  const uploads = [];
+  await page.route(api.origin + '/storage/v1/**', route => {
+    uploads.push(route.request().method());
+    return route.abort();
+  });
+  const button = name => page.getByRole('button',{name,exact:true});
+  await page.setViewportSize({width:1366,height:900});
+  await visit('client.html');
+  await button('Payments').first().click();
+  await button('Log Payment Manually').click();
+  const form = page.locator('form').filter({has:button('Save Payment')});
+  const picker = form.getByRole('combobox',{name:'Lease',exact:true});
+  const date = form.getByLabel('Payment date'), method = form.getByLabel('Method');
+  const notes = form.getByLabel('Notes'), proof = form.locator('input[type="file"]');
+  const amount = form.getByRole('spinbutton');
+  const pick = async lease => {
+    await picker.selectOption(lease.id);
+    await page.waitForFunction(([input,value]) => input.value === value,[await amount.elementHandle(),String(lease.monthly_rent)]);
+  };
+  await pick(leases[0]);
+  const today = await date.inputValue();
+  await date.fill('2025-01-12');
+  await method.selectOption('bank_transfer');
+  await notes.fill('First lease only');
+  const {jsPDF} = require('jspdf');
+  const buffer = Buffer.from(new jsPDF().text('Synthetic transfer for resident one',10,10).output('arraybuffer'));
+  const input = await proof.elementHandle();
+  await proof.setInputFiles({name:'first.pdf',mimeType:'application/pdf',buffer});
+  assert.equal(await proof.evaluate(el => el.files[0]?.name),'first.pdf');
+  await pick(leases[1]);
+  assert.equal(await input.evaluate(el => el.isConnected),false);
+  assert.equal(await proof.evaluate(el => el.files.length),0);
+  assert.equal(await notes.inputValue(),'');
+  assert.equal(await date.inputValue(),today);
+  assert.equal(await method.inputValue(),'cash');
+  await button('Save Payment').click();
+  await form.waitFor({state:'hidden'});
+  const writes = calls.filter(c => c.path === '/rest/v1/payments' && c.method === 'POST');
+  assert.equal(writes.length,1);
+  const row = writes[0].body;
+  assert.deepEqual([row.lease_id,row.amount_paid,row.notes,row.payment_date,row.payment_method],
+    [leases[1].id,700,null,today,'cash']);
+  assert.deepEqual(uploads,[]);
+  assert.ok(!calls.some(c => c.path.endsWith('/attach_payment_record_proof')));
+});

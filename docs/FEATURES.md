@@ -64,7 +64,7 @@ New landlords created directly or invited by IPM/PMC should default to:
 - A pending deposit proof is not a verified receipt. Show verified amounts against the lease deposit; preserve historical paid declarations and flag contradictions for review. Refunds and deductions must reconcile to money actually held.
 - Payment receipts show the recorded amount and identify an unknown currency. A single receipt does not establish a rent balance.
 - Partner receipts use the fee record, paying landlord and receiving individual or company. Rental receipts identify the owner through the payment's lease. Export events identify the relevant payment table and record.
-- Manual rent logging should require a lease where rent is involved.
+- Log Payment Manually starts a new draft on a lease change. The date and method return to their defaults and the note, proof and payment purpose are cleared. Only the selected active lease can receive the saved payment and its proof.
 
 ## Finance
 

@@ -4698,20 +4698,23 @@
                           <h2 class="text-lg font-bold text-slate-900">Log Payment Manually</h2>
                           <p class="mt-1 text-sm text-slate-500">Record a verified rent payment or unpaid refundable deposit against an active lease.</p>
                         </div>
-                        <button class="rounded-lg p-2 text-slate-500 hover:bg-slate-100" type="button" @click="closePaymentModal" aria-label="Close modal">
+                        <button class="rounded-lg p-2 text-slate-500 hover:bg-slate-100" type="button" :disabled="payments.saving" @click="closePaymentModal" aria-label="Close modal">
                           <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg>
                         </button>
                       </div>
+                      <p class="mb-3 text-sm text-slate-600">Changing the lease clears the payment details and proof file.</p>
+                      <p x-show="payments.error" x-text="payments.error" role="alert" class="mb-3 text-sm font-medium text-red-700"></p>
                       <form class="grid gap-4 sm:grid-cols-2" @submit.prevent="logManualPayment">
                         <label class="block sm:col-span-2">
                           <span class="mb-2 block text-sm font-medium text-slate-700">Lease</span>
-                          <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="payments.manualForm.leaseId" @change="handleManualPaymentLeaseChange" required x-effect='$nextTick(() => { $el.value = payments.manualForm.leaseId ?? "" })'>
+                          <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="payments.manualForm.leaseId" :disabled="payments.saving" @change="handleManualPaymentLeaseChange()" required x-effect='$nextTick(() => { $el.value = payments.manualForm.leaseId ?? "" })'>
                             <option value="">Select active lease</option>
-                            <template x-for="lease in payments.leases" :key="lease.id">
+                            <template x-for="lease in manualPaymentLeases()" :key="lease.id">
                               <option :value="lease.id" x-text="manualLeaseLabel(lease)"></option>
                             </template>
                           </select>
                         </label>
+                        <fieldset class="contents" :disabled="payments.saving || !payments.manualForm.draftLeaseId">
                         <label class="block sm:col-span-2">
                           <span class="mb-2 block text-sm font-medium text-slate-700">Payment is for</span>
                           <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="payments.manualForm.rentPeriodKey" @change="syncPaymentPeriodAmount('manualPayment')" required x-effect='$nextTick(() => { $el.value = payments.manualForm.rentPeriodKey ?? "" })'>
@@ -4754,12 +4757,15 @@
                         </label>
                         <label class="block sm:col-span-2">
                           <span class="mb-2 block text-sm font-medium text-slate-700">Proof file</span>
-                          <input x-ref="manualPaymentProofInput" class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm outline-none file:mr-3 file:rounded-md file:border-0 file:bg-white file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-slate-700 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="file" accept="image/jpeg,image/png,image/webp,application/pdf,.pdf" @change="handleImageSelection($event, 'manualPayment', 'proofFile')">
+                          <template x-for="draftId in (payments.modal === 'manual' ? [payments.manualForm.draftId] : [])" :key="draftId">
+                            <input x-ref="manualPaymentProofInput" class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm outline-none file:mr-3 file:rounded-md file:border-0 file:bg-white file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-slate-700 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="file" accept="image/jpeg,image/png,image/webp,application/pdf,.pdf" @change="handleImageSelection($event, 'manualPayment', 'proofFile', draftId)">
+                          </template>
                           <span class="mt-1 block text-xs text-slate-500">JPEG, PNG, WebP, or PDF. Max 10 MB.</span>
                         </label>
+                        </fieldset>
                         <div class="flex justify-end gap-3 sm:col-span-2">
-                          <button class="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 hover:bg-slate-50" type="button" @click="closePaymentModal">Cancel</button>
-                          <button class="rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="payments.saving">Save Payment</button>
+                          <button class="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 hover:bg-slate-50" type="button" :disabled="payments.saving" @click="closePaymentModal">Cancel</button>
+                          <button class="rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="payments.saving || !payments.manualForm.draftLeaseId">Save Payment</button>
                         </div>
                       </form>
                     </section>
@@ -6930,6 +6936,14 @@
       return normalized;
     }
 
+    function newManualPaymentForm(profileId = '', landlordId = '', date = '') {
+      return {
+        profileId, landlordId, leaseId: '', draftLeaseId: '', draftId: 0,
+        amount: '', rentPeriodKey: '', historicalMonth: '', otherDescription: '',
+        date, method: 'cash', notes: '', proofFile: null, proofDraftId: null
+      };
+    }
+
     function newLeaseForm(profileId = '', landlordId = '') {
       return {
         profileId, landlordId,
@@ -7461,17 +7475,8 @@
           endedError: '',
           endedRequest: 0,
           leases: [],
-          manualForm: {
-            leaseId: '',
-            amount: 0,
-            rentPeriodKey: '',
-            historicalMonth: '',
-            otherDescription: '',
-            date: '',
-            method: 'cash',
-            notes: '',
-            proofFile: null
-          },
+          manualDraftSequence: 0,
+          manualForm: newManualPaymentForm(),
           rejectForm: {
             reason: ''
           }
@@ -7764,8 +7769,12 @@
           this.$watch('currentLandlordId()', () => {
             window.MushavoPrivateDownloads?.close();
             this.clearMismatchedLeaseDraft();
+            this.clearMismatchedManualPayment();
           });
-          this.$watch('profile?.id', () => this.clearMismatchedLeaseDraft());
+          this.$watch('profile?.id', () => {
+            this.clearMismatchedLeaseDraft();
+            this.clearMismatchedManualPayment();
+          });
           this.$watch('currentPage', (newPage, oldPage) => {
             if (!oldPage || newPage === oldPage) return;
             window.MushavoPrivateDownloads?.close();
@@ -12866,6 +12875,7 @@
             this.closeAiLeaseAssistant();
             this.cancelPropertyEdit();
             this.resetLeaseDraft();
+            if (this.payments.modal === 'manual') this.closePaymentModal();
             context.activeLandlordId = landlordId;
             this.permissions = this.permissionStateFromRow(active);
             await this.refreshCurrentPagePreservingView();
@@ -14648,6 +14658,7 @@
           this.payments.pendingSubmissions = (pendingResult.data || []).map(submission => this.normalizeSubmission(submission));
           this.payments.verifiedPayments = (verifiedResult.data || []).map(payment => this.normalizePayment(payment, recordedByMap));
           this.payments.leases = (leasesResult.data || []).map(lease => this.normalizeLease(lease));
+          if (!this.payments.saving) this.clearMismatchedManualPayment();
           const byId = new Map(this.payments.leases.map(l => [l.id,l]));
           if (rentResult.error) this.payments.activeReview = ['Balances unavailable; refresh to retry.'];
           for (const r of rentResult.data || []) {
@@ -15503,8 +15514,13 @@
           });
         },
 
+        manualPaymentLeases() {
+          const owner = this.currentLandlordId();
+          return this.payments.leases.filter(lease => owner && lease.landlord_id === owner && lease.status === 'active');
+        },
+
         manualPaymentPeriodOptions() {
-          const lease = this.payments.leases.find(row => row.id === this.payments.manualForm.leaseId);
+          const lease = this.manualPaymentLeases().find(row => row.id === this.payments.manualForm.leaseId);
           return this.buildRentPeriodOptions(lease, this.payments.verifiedPayments, this.payments.pendingSubmissions, {
             includeHistorical: true, schedule: this.payments.manualForm.rentSchedule
           });
@@ -15683,106 +15699,132 @@
         },
 
         async openManualPaymentForPending(row) {
-          if (!row?.leaseId || row.ended || !this.canVerifyPayments()) return;
-          this.openManualPaymentModal();
+          if (!row?.leaseId || row.ended || !this.manualPaymentLeases().some(l => l.id === row.leaseId)) return;
+          if (!this.openManualPaymentModal()) return;
           this.payments.manualForm.leaseId = row.leaseId;
-          const lease = this.payments.leases.find(l => l.id === row.leaseId);
-          await this.loadPaymentRentOptions('manualPayment', lease, row.periodStart);
+          await this.handleManualPaymentLeaseChange(row.periodStart);
         },
 
         openManualPaymentModal() {
+          if (this.payments.saving || !this.canVerifyPayments() || !this.currentLandlordId()) return false;
           this.payments.error = '';
+          this.payments.manualForm = newManualPaymentForm(this.profile.id, this.currentLandlordId(), this.toIsoDate(new Date()));
           this.payments.modal = 'manual';
-          this.payments.manualForm = {
-            leaseId: '',
-            amount: 0,
-            rentPeriodKey: '',
-            historicalMonth: '',
-            otherDescription: '',
-            date: this.toIsoDate(new Date()),
-            method: 'cash',
-            notes: '',
-            proofFile: null
-          };
-          if (this.$refs.manualPaymentProofInput) this.$refs.manualPaymentProofInput.value = '';
+          return true;
         },
 
         closePaymentModal() {
           this.payments.modal = '';
           this.payments.selectedSubmission = null;
           this.payments.rejectForm = { reason: '' };
-          this.payments.manualForm.proofFile = null;
-          if (this.$refs.manualPaymentProofInput) this.$refs.manualPaymentProofInput.value = '';
+          if (this.$refs?.manualPaymentProofInput) this.$refs.manualPaymentProofInput.value = '';
+          this.payments.manualForm = newManualPaymentForm();
           this.payments.saving = false;
         },
 
-        async handleManualPaymentLeaseChange() {
-          const lease = this.payments.leases.find(row => row.id === this.payments.manualForm.leaseId);
-          await this.loadPaymentRentOptions('manualPayment', lease);
+        manualPaymentIsCurrent() {
+          const form = this.payments.manualForm;
+          if (this.payments.modal !== 'manual' || !this.canVerifyPayments()
+              || !form.profileId || form.profileId !== this.profile?.id || (this.user?.id && this.user.id !== form.profileId)
+              || !form.landlordId || form.landlordId !== this.currentLandlordId()
+              || form.leaseId !== form.draftLeaseId) return false;
+          return !form.leaseId || this.manualPaymentLeases().some(lease => lease.id === form.leaseId
+            && lease.tenant_id === form.tenantId && lease.unit_id === form.unitId);
+        },
+
+        clearMismatchedManualPayment() {
+          if (this.payments.modal === 'manual' && !this.manualPaymentIsCurrent()) this.closePaymentModal();
+        },
+
+        async handleManualPaymentLeaseChange(preferredKey = '') {
+          const state = this.payments;
+          const form = state.manualForm;
+          if (state.modal !== 'manual' || state.saving) return;
+          const lease = this.manualPaymentLeases().find(row => row.id === form.leaseId);
+          const leaseId = lease?.id || '';
+          if (leaseId === form.draftLeaseId && leaseId === form.leaseId) return;
+
+          // Keep the request counter so a late schedule cannot win an A → B → A switch.
+          if (this.$refs?.manualPaymentProofInput) this.$refs.manualPaymentProofInput.value = '';
+          state.error = '';
+          Object.assign(form, newManualPaymentForm(form.profileId, form.landlordId, this.toIsoDate(new Date())), {
+            leaseId, draftLeaseId: leaseId, draftId: ++state.manualDraftSequence,
+            tenantId: lease?.tenant_id, unitId: lease?.unit_id
+          });
+          if (!this.manualPaymentIsCurrent()) return this.closePaymentModal();
+          await this.loadPaymentRentOptions('manualPayment', lease, preferredKey);
         },
 
         async logManualPayment() {
-          if (!this.canVerifyPayments()) return;
-
-          this.payments.error = '';
-          this.payments.saving = true;
-          const selectedPeriod = this.selectedPaymentPeriod('manualPayment');
-          if (!selectedPeriod) {
-            this.payments.error = 'Select what this payment is for.';
-            this.payments.saving = false;
+          const state = this.payments;
+          if (state.saving || state.modal !== 'manual' || this.propertyUnit.switchingLandlord) return;
+          const form = state.manualForm;
+          const { leaseId, draftId, profileId, landlordId, proofFile } = form;
+          if (!leaseId || !this.manualPaymentIsCurrent() || (proofFile && form.proofDraftId !== draftId)) {
+            state.error = 'Check the selected lease and choose its proof file again.';
             return;
           }
           const periodPayload = this.paymentPeriodPayload('manualPayment');
           if (periodPayload.error) {
-            this.payments.error = periodPayload.error;
-            this.payments.saving = false;
+            state.error = periodPayload.error;
             return;
           }
 
-          const { data: paymentRows, error } = await supabaseClient
-            .from('payments')
-            .insert({
-              lease_id: this.payments.manualForm.leaseId,
+          const sameDraft = () => state.modal === 'manual' && state.manualForm === form && form.draftId === draftId;
+          state.error = '';
+          state.saving = true;
+          let warning = '';
+          try {
+            if (proofFile) this.validatePaymentProofFile(proofFile);
+            const { data, error } = await supabaseClient.from('payments').insert({
+              lease_id: leaseId,
               submission_id: null,
-              amount_paid: Number(this.payments.manualForm.amount || 0),
-              payment_date: this.payments.manualForm.date,
-              payment_method: this.payments.manualForm.method,
+              amount_paid: Number(form.amount || 0),
+              payment_date: form.date,
+              payment_method: form.method,
               rent_period_start: periodPayload.start,
               rent_period_end: periodPayload.end,
               rent_period_label: periodPayload.label,
-              notes: this.payments.manualForm.notes || null,
+              notes: form.notes || null,
               payment_purpose: periodPayload.purpose,
               purpose_description: periodPayload.purposeDescription,
               is_historical: periodPayload.isHistorical,
-              recorded_by: this.profile.id
-            })
-            .select('id')
-            .limit(1);
-
-          if (error) {
-            this.payments.error = error.message;
-            this.payments.saving = false;
-            return;
-          }
-
-          const paymentRow = paymentRows?.[0] || null;
-          if (this.payments.manualForm.proofFile && paymentRow?.id) {
-            try {
-              await this.attachPaymentRecordProof(paymentRow, this.payments.manualForm.proofFile, this.currentLandlordId());
-            } catch (proofError) {
-              this.payments.activeTab = 'verified';
+              recorded_by: profileId
+            }).select('id, lease_id').limit(1);
+            if (error) throw error;
+            if (!sameDraft()) return;
+            const payment = data?.[0];
+            if (!this.manualPaymentIsCurrent() || form.leaseId !== leaseId) {
               this.closePaymentModal();
-              await this.loadPaymentsData();
-              await this.loadDashboardData();
-              this.payments.error = `Payment saved, but proof upload failed: ${proofError.message}`;
+              if (this.profile?.id === profileId && this.currentLandlordId() === landlordId) {
+                state.error = 'Check verified payments before trying again. No proof was attached.';
+              }
               return;
             }
+            if (!payment?.id || payment.lease_id !== leaseId) {
+              warning = 'Check verified payments before trying again. No proof was attached.';
+            } else if (proofFile) {
+              try {
+                await this.attachPaymentRecordProof(payment, proofFile, landlordId);
+              } catch (proofError) {
+                warning = `Payment saved, but proof upload failed: ${proofError.message}`;
+              }
+            }
+          } catch (error) {
+            if (sameDraft()) state.error = error.message;
+            return;
+          } finally {
+            if (sameDraft()) state.saving = false;
           }
 
+          if (!sameDraft()) return;
           this.closePaymentModal();
-          this.payments.activeTab = 'verified';
+          state.activeTab = 'verified';
           await this.loadPaymentsData();
           await this.loadDashboardData();
+          if (warning && !state.modal && this.profile?.id === profileId && this.currentLandlordId() === landlordId) {
+            state.error = warning;
+          }
         },
 
         async approvePaymentSubmission(submission) {
@@ -18778,9 +18820,18 @@
           if (file.size > MAX_PAYMENT_PROOF_UPLOAD_SIZE) throw new Error('Payment proof must be 10 MB or smaller.');
         },
 
-        handleImageSelection(event, target, fieldName) {
+        handleImageSelection(event, target, fieldName, draftId) {
           const targetConfig = this.imageFormTarget(target);
           if (!targetConfig) return;
+          if (target === 'manualPayment') {
+            const form = targetConfig.form;
+            if (this.payments.saving || !form.draftLeaseId || !this.manualPaymentIsCurrent()
+                || event.target.isConnected === false || (draftId != null && draftId !== form.draftId)) {
+              event.target.value = '';
+              return;
+            }
+            form.proofDraftId = null;
+          }
 
           const file = event.target.files?.[0] || null;
           this.setImageUploadError(targetConfig.errorScope, '');
@@ -18794,6 +18845,7 @@
               }
             }
             targetConfig.form[fieldName] = file;
+            if (target === 'manualPayment' && file) targetConfig.form.proofDraftId = targetConfig.form.draftId;
           } catch (error) {
             event.target.value = '';
             targetConfig.form[fieldName] = null;
@@ -21638,6 +21690,7 @@
           this.stopRealtimeSync();
           this.cancelPropertyEdit();
           this.resetLeaseDraft();
+          this.closePaymentModal();
           this.clearStoredPage();
           if (this.profile?.role === 'tenant') {
             try { window.sessionStorage.removeItem(this.scopedStateKey('selected_lease')); } catch {}
