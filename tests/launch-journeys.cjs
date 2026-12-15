@@ -1578,3 +1578,97 @@ test('staff can edit bedrooms without reading or overwriting the unit rent', asy
     assert.doesNotMatch(read.url.searchParams.get('select') || '*',/monthly_rent|\*/);
   }
 });
+
+test('IPM can keep a lease draft or discard its PDF before switching landlords', async t => {
+  const portfolio = name => {
+    const owner = randomUUID();
+    const property = {id:randomUUID(),landlord_id:owner,name:'House '+name};
+    const unit = {id:randomUUID(),property_id:property.id,properties:property,unit_number:name+'2',status:'vacant',monthly_rent:850};
+    const tenant = {id:randomUUID(),landlord_id:owner,profile_id:randomUUID(),invite_accepted:true,full_name:'Resident '+name};
+    const grant = {id:randomUUID(),landlord_id:owner,landlord:{id:owner,full_name:'Owner '+name},
+      staff_profile_id:user.id,status:'approved',all_properties:true,can_view_properties:true,can_view_units:true,
+      can_view_tenants:true,can_view_leases:true,can_create_leases:true,can_view_lease_documents:true,can_upload_lease_documents:true};
+    return {owner,property,unit,tenant,grant};
+  };
+  const a = portfolio('A'), b = portfolio('B');
+  const change = '/rest/v1/rpc/switch_staff_landlord';
+  let active = a;
+  const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
+    if (call.path === change) {
+      active = call.body.p_landlord_id === b.owner ? b : a;
+      return healthy(null,204);
+    }
+    if (call.method === 'GET') {
+      if (call.path === '/rest/v1/profiles') return healthy([{id:user.id,role:'staff',staff_type:'freelancer',
+        landlord_id:active.owner,email:user.email,full_name:'Portfolio Manager',country_id:country.id}]);
+      if (call.path === '/rest/v1/staff_permissions') return healthy([a.grant,b.grant]);
+      if (call.path === '/rest/v1/properties') return healthy([active.property]);
+      if (call.path === '/rest/v1/units') return healthy([active.unit]);
+      if (call.path === '/rest/v1/tenants') return healthy([active.tenant]);
+    }
+    if (call.path === '/rest/v1/leases' && call.method === 'POST') return healthy({id:randomUUID(),...call.body},201);
+    return accountReads(call,'staff');
+  }});
+  const uploads = [];
+  await page.route(api.origin + '/storage/v1/**', route => {
+    uploads.push(route.request().method());
+    return route.abort();
+  });
+  const button = name => page.getByRole('button',{name,exact:true});
+  await page.setViewportSize({width:1366,height:900});
+  await visit('client.html');
+  await button('Leases').first().click();
+  const owner = page.locator('select:visible').filter({has:page.locator('option',{hasText:'Owner B'})});
+  const form = page.locator('form').filter({has:page.locator('button[type="submit"]',{hasText:/^Add Lease$/})});
+  const pdf = form.getByLabel('Lease agreement PDF');
+  const paid = page.getByRole('checkbox',{name:/Full deposit already paid/});
+  const draft = () => page.locator('[x-data="mushavoApp()"]').evaluate(el => Alpine.$data(el).tenantLease.leaseForm.documentFile?.name || '');
+  const fill = async records => {
+    await button('Add Lease').and(page.locator('button[type="button"]')).click();
+    if (records === b) {
+      assert.equal(await form.getByLabel('Start date').inputValue(),'');
+      assert.equal(await paid.isChecked(),false);
+    }
+    await form.getByRole('combobox',{name:'Tenant',exact:true}).selectOption(records.tenant.id);
+    await form.getByRole('combobox',{name:'Property',exact:true}).selectOption(records.property.id);
+    await form.getByRole('combobox',{name:'Vacant unit',exact:true}).selectOption(records.unit.id);
+    await form.getByLabel('Start date').fill('2027-01-01');
+    await form.getByLabel('End date').fill('2027-12-31');
+  };
+  await fill(a);
+  await form.getByLabel('Deposit',{exact:true}).fill('250');
+  await paid.check();
+  const {jsPDF} = require('jspdf');
+  const buffer = Buffer.from(new jsPDF().text('Synthetic lease for Owner A',10,10).output('arraybuffer'));
+  const firstInput = await pdf.elementHandle();
+  await pdf.setInputFiles({name:'owner-a.pdf',mimeType:'application/pdf',buffer});
+  assert.equal(await draft(),'owner-a.pdf');
+  await owner.selectOption(b.owner);
+  await button('Keep draft').click();
+  assert.equal(calls.filter(c => c.path === change).length,0);
+  assert.equal(await owner.inputValue(),a.owner);
+  assert.equal(await form.getByRole('combobox',{name:'Tenant',exact:true}).inputValue(),a.tenant.id);
+  assert.equal(await form.getByLabel('Deposit',{exact:true}).inputValue(),'250');
+  assert.equal(await paid.isChecked(),true);
+  assert.equal(await pdf.evaluate(el => el.files[0]?.name),'owner-a.pdf');
+  assert.equal(await draft(),'owner-a.pdf');
+
+  await owner.selectOption(b.owner);
+  await button('Discard and switch').click();
+  await form.waitFor({state:'hidden'});
+  await fill(b);
+  assert.equal(await firstInput.evaluate(input => input.isConnected),false);
+  assert.deepEqual(calls.filter(c => c.path === change).map(c => c.body.p_landlord_id),[b.owner]);
+  assert.equal(await owner.inputValue(),b.owner);
+  assert.equal(await pdf.evaluate(el => el.files.length),0);
+  assert.equal(await draft(),'');
+  await form.getByRole('button',{name:'Add Lease',exact:true}).click();
+  await form.waitFor({state:'hidden'});
+  const leases = calls.filter(c => c.path === '/rest/v1/leases' && c.method === 'POST');
+  assert.equal(leases.length,1);
+  const row = leases[0].body;
+  assert.deepEqual([row.landlord_id,row.tenant_id,row.unit_id,row.deposit_amount],[b.owner,b.tenant.id,b.unit.id,0]);
+  assert.equal(row.deposit_paid,false);
+  assert.equal(row.lease_document_path ?? null,null);
+  assert.deepEqual(uploads,[]);
+});
