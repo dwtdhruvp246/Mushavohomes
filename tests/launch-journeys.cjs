@@ -1796,3 +1796,62 @@ test('landlord unit payment records a partial rent payment once while the respon
   assert.deepEqual([writes[0].lease_id,writes[0].amount_paid,writes[0].payment_purpose],[lease.id,100,'rent']);
   assert.match(writes[0].id,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
 });
+
+test('a slower unit response cannot replace the selected unit’s records or evidence', async t => {
+  const property = {id:randomUUID(),landlord_id:user.id,name:'Test House'};
+  const units = ['A1','B2'].map(unit_number => ({id:randomUUID(),unit_number,property_id:property.id,
+    properties:property,status:'occupied',monthly_rent:500,bedrooms:2,bathrooms:1}));
+  const leases = units.map(u => ({id:randomUUID(),tenant_id:randomUUID(),unit_id:u.id,landlord_id:user.id,
+    tenants:{full_name:'Tenant '+u.unit_number},status:'active',monthly_rent:500,start_date:'2025-01-01',end_date:'2099-12-31'}));
+  const inspections = leases.map((l,i) => ({id:randomUUID(),unit_id:l.unit_id,lease_id:l.id,tenant_id:l.tenant_id,
+    property_id:property.id,landlord_id:user.id,status:'locked',inspection_type:'routine',summary_notes:'Inspection '+units[i].unit_number}));
+  const {page,visit} = await journey(t,{session:session(),respond(call) {
+    const p = call.url.searchParams, table = call.path.split('/').pop();
+    if (table === 'properties') return healthy([property]);
+    if (table === 'units') return healthy(units);
+    if (table === 'leases') return healthy(leases);
+    const i = units.findIndex((u,n) => p.get('unit_id') === 'eq.'+u.id || call.body?.p_unit_id === u.id
+      || p.get('lease_id') === 'eq.'+leases[n].id || p.get('inspection_id')?.includes(inspections[n].id));
+    if (i >= 0) {
+      const u = units[i], n = u.unit_number;
+      const row = {id:randomUUID(),unit_id:u.id,lease_id:leases[i].id};
+      if (table === 'payments') return healthy([{...row,receipt_number:'Receipt '+n,amount_paid:100,payment_date:'2025-01-03',payment_method:'cash'}]);
+      if (table === 'maintenance_requests') return healthy([{...row,description:'Repair '+n,status:'open',priority:'normal',created_at:'2025-01-05'}]);
+      if (table === 'unit_assigned_staff') return healthy([{profile_id:randomUUID(),full_name:'Manager '+n,assignment_type:'staff'}]);
+      if (table === 'property_inspections') return healthy([inspections[i]]);
+      if (table === 'inspection_files') return healthy([{...row,inspection_id:inspections[i].id,landlord_id:user.id,
+        property_id:property.id,tenant_id:leases[i].tenant_id,file_kind:'photo',caption:'Evidence '+n}]);
+    }
+    return accountReads(call,'landlord');
+  }});
+  const release = Promise.withResolvers();
+  await page.route(api.origin+'/rest/v1/property_inspections**',async route => {
+    if (route.request().url().includes(units[0].id)) await release.promise;
+    return route.fallback();
+  });
+  const button = name => page.getByRole('button',{name,exact:true});
+  await page.setViewportSize({width:1366,height:900});
+  await visit('client.html');
+  await button('Properties').first().click();
+  await button('Open Units').click();
+  const view = n => page.getByRole('row').filter({hasText:n}).getByRole('button',{name:'View',exact:true});
+  await view('A1').waitFor();
+  // Await the actual first load after releasing it, with no timing assumptions.
+  const blocked = page.waitForRequest(r => r.url().startsWith(api.origin+'/rest/v1/property_inspections?') && r.url().includes(units[0].id));
+  const first = page.locator('[x-data="mushavoApp()"]').evaluate((el,unit) => Alpine.$data(el).viewUnit(unit),units[0]);
+  try {
+    await blocked;
+    await view('B2').click();
+    await button('Evidence B2').waitFor();
+  } finally {
+    release.resolve();
+    await first;
+  }
+  const panel = page.locator('section[x-show="propertyUnit.selectedUnit"]');
+  const details = await panel.innerText();
+  assert.match(details,/Unit B2/);
+  for (const label of ['Tenant','Manager','Receipt','Repair','Inspection','Evidence']) {
+    assert.ok(details.includes(label+' B2'),label+' for B2 missing');
+    assert.ok(!details.includes(label+' A1'),label+' from A1 leaked');
+  }
+});
