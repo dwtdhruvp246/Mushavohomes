@@ -3494,11 +3494,14 @@
                           <span class="mb-2 block text-sm font-medium text-slate-700">Bathrooms</span>
                           <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="number" min="0" step="0.5" x-model.number="propertyUnit.editUnitForm.bathrooms" required>
                         </label>
-                        <label class="block">
-                          <span class="mb-2 block text-sm font-medium text-slate-700">Monthly rent</span>
-                          <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="number" min="0" step="0.01" x-model.number="propertyUnit.editUnitForm.monthlyRent" required>
-                        </label>
-                        <button class="self-end rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600" type="submit">Save Unit</button>
+                        <template x-if="propertyUnit.editUnitForm.originalRent !== null && canEditUnitRent(propertyUnit.selectedUnit)">
+                          <label class="block">
+                            <span class="mb-2 block text-sm font-medium text-slate-700">Monthly rent</span>
+                            <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="number" min="0" step="0.01" x-model.number="propertyUnit.editUnitForm.monthlyRent" required>
+                          </label>
+                        </template>
+                        <button class="self-end rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600" type="submit" :disabled="propertyUnit.saving || propertyUnit.switchingLandlord">Save Unit</button>
+                        <p role="alert" x-show="propertyUnit.editUnitForm.error" x-text="propertyUnit.editUnitForm.error" class="text-sm font-medium text-red-700 col-span-full"></p>
                         </form>
                       </template>
 
@@ -7340,7 +7343,9 @@
             unitNumber: '',
             bedrooms: 1,
             bathrooms: 1,
-            monthlyRent: 0
+            monthlyRent: null,
+            originalRent: null,
+            error: ''
           },
           assignForm: {
             tenantId: '',
@@ -14157,48 +14162,101 @@
           this.propertyUnit.inspectionFiles = filesResult.data || [];
         },
 
+        canEditUnitRent(unit) {
+          if (!this.canEditUnits() || !this.canViewFinancials() || unit?.monthly_rent == null
+              || String(unit.monthly_rent).trim() === '' || !Number.isFinite(Number(unit.monthly_rent))) return false;
+          if (!['management_leader', 'management_staff'].includes(this.profile?.role)) return true;
+
+          const owner = this.propertyUnit.properties.find(row => row.id === unit.property_id)?.landlord_id;
+          const grant = this.managementContext.relationships.find(row => row.landlord_id === owner);
+          return Boolean(grant?.can_edit_units && ['can_view_finance', 'can_view_payments', 'can_verify_payments']
+            .some(flag => grant[flag] && (this.profile.role === 'management_leader' || this.permissions[flag])));
+        },
+
         startEditSelectedUnit() {
-          const unit = this.propertyUnit.selectedUnit;
-          if (!unit) return;
+          const state = this.propertyUnit;
+          const unit = state.selectedUnit;
+          if (!unit || state.saving || state.switchingLandlord) return;
           if (!this.canEditUnits()) {
-            this.propertyUnit.error = 'You do not have permission to edit units.';
+            state.error = 'You do not have permission to edit units.';
             return;
           }
 
-          this.propertyUnit.detailMode = 'edit';
-          this.propertyUnit.editUnitForm = {
+          const originalRent = this.canEditUnitRent(unit) ? Number(unit.monthly_rent) : null;
+          state.error = '';
+          state.editUnitForm = {
+            unitId: unit.id,
+            propertyId: unit.property_id,
+            landlordId: this.currentLandlordId(),
+            profileId: this.profile.id,
             unitNumber: unit.unit_number,
             bedrooms: Number(unit.bedrooms || 0),
             bathrooms: Number(unit.bathrooms || 0),
-            monthlyRent: Number(unit.monthly_rent || 0)
+            monthlyRent: originalRent,
+            originalRent,
+            error: ''
           };
+          state.detailMode = 'edit';
         },
 
         async saveSelectedUnitEdit() {
-          const unit = this.propertyUnit.selectedUnit;
-          if (!unit) return;
-          if (!this.canEditUnits()) {
-            this.propertyUnit.error = 'You do not have permission to edit units.';
+          const state = this.propertyUnit;
+          const unit = state.selectedUnit;
+          const form = state.editUnitForm;
+          if (!unit || state.detailMode !== 'edit' || state.saving || state.switchingLandlord) return;
+          if (!this.canEditUnits() || form.unitId !== unit.id || form.propertyId !== unit.property_id
+              || form.profileId !== this.profile?.id || !form.landlordId || form.landlordId !== this.currentLandlordId()) {
+            state.error = 'The selected unit or your access changed. Reopen the unit before saving.';
             return;
           }
 
-          const { error } = await supabaseClient
-            .from('units')
-            .update({
-              unit_number: this.propertyUnit.editUnitForm.unitNumber,
-              bedrooms: Number(this.propertyUnit.editUnitForm.bedrooms || 0),
-              bathrooms: Number(this.propertyUnit.editUnitForm.bathrooms || 0),
-              monthly_rent: Number(this.propertyUnit.editUnitForm.monthlyRent || 0)
-            })
-            .eq('id', unit.id);
-
-          if (error) {
-            this.propertyUnit.error = error.message;
-            return;
+          const changes = {
+            unit_number: form.unitNumber,
+            bedrooms: Number(form.bedrooms || 0),
+            bathrooms: Number(form.bathrooms || 0)
+          };
+          // Compare with the opening value. A refresh can bring in another editor's rent.
+          if (form.originalRent !== null) {
+            const rent = Number(form.monthlyRent);
+            if (String(form.monthlyRent ?? '').trim() === '' || !Number.isFinite(rent)
+                || rent < 0 || rent > 9999999999.99 || Number(rent.toFixed(2)) !== rent) {
+              form.error = 'Enter a monthly rent of zero or more with up to two decimal places.';
+              return;
+            }
+            if (rent !== form.originalRent) {
+              if (!this.canEditUnitRent(unit)) {
+                form.error = 'Your access to rent changed. Reopen the unit before saving.';
+                return;
+              }
+              changes.monthly_rent = rent;
+            }
           }
 
-          this.propertyUnit.detailMode = '';
-          await this.loadPropertyUnitData();
+          state.saving = true;
+          state.error = '';
+          form.error = '';
+          try {
+            let update = supabaseClient.from('units').update(changes)
+              .eq('id', unit.id).eq('property_id', unit.property_id).is('archived_at', null);
+            if ('monthly_rent' in changes) update = update.eq('monthly_rent', form.originalRent);
+            const { data, error } = await update.select('id').maybeSingle();
+            if (state.editUnitForm !== form || state.detailMode !== 'edit' || state.selectedUnit?.id !== unit.id) return;
+            if (error) throw error;
+            if (data?.id !== unit.id) {
+              form.error = 'No changes saved. The unit, rent or your access changed. Refresh and review the unit.';
+              return;
+            }
+            state.detailMode = '';
+            await this.loadPropertyUnitData();
+          } catch (error) {
+            if (state.editUnitForm === form && state.selectedUnit?.id === unit.id) {
+              const message = this.friendlyDatabaseError(error, 'Could not confirm the unit update. Refresh and try again.');
+              if (state.detailMode === 'edit') form.error = message;
+              else state.error = message;
+            }
+          } finally {
+            state.saving = false;
+          }
         },
 
         async prepareAssignTenant(unit) {
@@ -20595,7 +20653,7 @@
 
           const { data: landlordPermission, error: landlordError } = await supabaseClient
             .from('management_landlord_permissions')
-            .select('id, management_company_id, leader_profile_id, landlord_id, all_properties, property_ids, can_view_payments, can_view_payment_proofs, can_view_lease_documents, can_upload_lease_documents, can_manage_leases, can_manage_maintenance, can_verify_payments, can_reject_payments, status, landlord:profiles!management_landlord_permissions_landlord_id_fkey(id, full_name, email, landlord_code)')
+            .select('id, management_company_id, leader_profile_id, landlord_id, all_properties, property_ids, can_edit_units, can_view_finance, can_view_payments, can_view_payment_proofs, can_view_lease_documents, can_upload_lease_documents, can_manage_leases, can_manage_maintenance, can_verify_payments, can_reject_payments, status, landlord:profiles!management_landlord_permissions_landlord_id_fkey(id, full_name, email, landlord_code)')
             .eq('management_company_id', staffPermission.management_company_id)
             .eq('landlord_id', this.profile.landlord_id)
             .eq('status', 'approved')
