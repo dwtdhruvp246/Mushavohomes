@@ -81,8 +81,13 @@ test('Changing a tenant replaces only the reviewed lease and rolls back a failed
       begin return null; end; $$;
     create trigger skip_replacement before insert on leases for each row execute function skip_replacement();`);
   await actor(5);
-  await assert.rejects(replace());
+  await assert.rejects(replace(), /Could not verify the replacement/);
   assert.deepEqual(await state(),initial,'a suppressed insert must preserve the current lease and occupancy');
+  await db.exec(`create or replace function skip_replacement() returns trigger language plpgsql as $$
+    begin raise exception 'Simulated insert rejection'; end; $$;`);
+  await actor(1);
+  await assert.rejects(replace(), /Simulated insert rejection/);
+  assert.deepEqual(await state(),initial,'an insert error must undo the termination and vacancy');
   await db.exec('drop trigger skip_replacement on leases');
 
   const success = async (who,unit,oldLease,tenant) => {

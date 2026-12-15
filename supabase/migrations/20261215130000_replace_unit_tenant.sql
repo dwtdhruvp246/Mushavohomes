@@ -61,15 +61,18 @@ begin
     raise exception 'The lease changed or the tenant is unchanged. Refresh and review the unit.' using errcode = '23514';
   end if;
 
+  -- The scoped read policy looks up the lease by ID. It cannot see the
+  -- new row during INSERT ... RETURNING. Verify it in the next statement.
+  replacement_id := gen_random_uuid();
   insert into public.leases (
-    unit_id, landlord_id, tenant_id, start_date, end_date,
+    id, unit_id, landlord_id, tenant_id, start_date, end_date,
     monthly_rent, deposit_amount, deposit_paid, status
   ) values (
-    p_unit_id, owner_id, p_tenant_id, p_start_date, p_end_date,
+    replacement_id, p_unit_id, owner_id, p_tenant_id, p_start_date, p_end_date,
     p_monthly_rent, p_deposit_amount, p_deposit_paid, 'active'
-  ) returning id into replacement_id;
+  );
 
-  if replacement_id is null or not exists (
+  if not found or not exists (
     select 1 from public.leases l join public.units u on u.id = l.unit_id
       join public.properties p on p.id = u.property_id
     where l.id = replacement_id and l.unit_id = p_unit_id and l.tenant_id = p_tenant_id
