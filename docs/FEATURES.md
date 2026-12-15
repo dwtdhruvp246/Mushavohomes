@@ -28,6 +28,7 @@ This file summarizes what Mushavo is expected to do. Use it before making change
 ## Occupancy and property access
 
 - A property draft stays with its original landlord. A portfolio manager must finish it or confirm discarding it before switching. A failed switch keeps the draft and original landlord.
+- Add Lease keeps the draft and PDF with the current user and landlord. Cancelling a landlord switch or a failed switch keeps the draft. Confirming a successful switch clears it. If the lease was created but the upload failed, open that lease and use Save PDF to retry.
 - A company staff invitation can cover only buildings granted by the selected landlord. Changing landlords clears the building selection.
 - Edit Unit preserves the current rent when changing the unit number or room counts. Changing rent requires unit editing and financial access for that landlord. If someone else changes the rent first, refresh and review their change before retrying.
 - Mark Vacant identifies any visible active lease and asks before ending it. The database checks access and applies the lease and occupancy changes in one transaction. A hidden or changed active lease blocks the action.

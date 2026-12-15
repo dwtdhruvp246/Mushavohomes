@@ -2984,7 +2984,7 @@
                   <span x-show="profile?.role === 'landlord' || profile?.role === 'management_leader'" class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold" :class="subscriptionDashboardBadgeClass()" x-text="subscriptionDashboardLabel()"></span>
                   <span x-show="profile?.role === 'staff' && profile?.staff_type === 'freelancer'" class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold" :class="staffProfileSubscriptionBadgeClass()" x-text="staffProfileSubscriptionLabel()"></span>
                   <div x-show="profile?.role === 'staff' && profile?.staff_type === 'freelancer'" class="hidden items-center gap-2 lg:flex">
-                    <select x-show="staffContext.relationships.length > 0" class="max-w-52 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none focus:border-emerald-500" :value="staffContext.activeLandlordId" :disabled="propertyUnit.switchingLandlord || propertyUnit.saving" @change="switchStaffLandlord($event.target.value, $event.target)" x-effect='$nextTick(() => { $el.value = staffContext.activeLandlordId ?? "" })'>
+                    <select x-show="staffContext.relationships.length > 0" class="max-w-52 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none focus:border-emerald-500" :value="staffContext.activeLandlordId" :disabled="propertyUnit.switchingLandlord || propertyUnit.saving || tenantLease.saving" @change="switchStaffLandlord($event.target.value, $event.target)" x-effect='$nextTick(() => { $el.value = staffContext.activeLandlordId ?? "" })'>
                       <template x-for="relationship in staffContext.relationships" :key="relationship.id">
                         <option :value="relationship.landlord_id" x-text="relationship.landlord?.full_name || relationship.landlord?.email || 'Landlord'"></option>
                       </template>
@@ -4105,13 +4105,13 @@
                       </div>
                       <div class="flex flex-wrap gap-2">
                         <button x-show="canCreateLeases() || canEditLeases()" class="w-full rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-100 sm:w-auto" type="button" @click="openAiLeaseAssistant()">Prepare lease details</button>
-                        <button x-show="canAssignTenantToUnit() && !tenantLease.showLeaseForm" class="rounded-lg bg-emerald-500 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-600" type="button" @click="tenantLease.showLeaseForm = true">Add Lease</button>
+                        <button x-show="canAssignTenantToUnit() && !tenantLease.showLeaseForm" class="rounded-lg bg-emerald-500 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-600" type="button" @click="startLeaseDraft()" :disabled="propertyUnit.switchingLandlord || tenantLease.saving">Add Lease</button>
                         <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="refreshCurrentPage">Refresh</button>
                       </div>
                     </div>
 
-                    <template x-if="tenantLease.error">
-                      <div class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" x-text="tenantLease.error"></div>
+                    <template x-if="tenantLease.error || tenantLease.formError">
+                      <div role="alert" class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" x-text="tenantLease.error || tenantLease.formError"></div>
                     </template>
 
                     <form x-show="canAssignTenantToUnit() && tenantLease.showLeaseForm" x-transition class="grid gap-3 xl:grid-cols-4" @submit.prevent="addLeaseFromPage">
@@ -4124,9 +4124,9 @@
                       </label>
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Property</span>
-                        <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="tenantLease.leaseForm.propertyId" required x-effect='$nextTick(() => { $el.value = tenantLease.leaseForm.propertyId ?? "" })'>
+                        <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="tenantLease.leaseForm.propertyId" @change="tenantLease.leaseForm.unitId = ''; tenantLease.leaseForm.rent = 0" required x-effect='$nextTick(() => { $el.value = tenantLease.leaseForm.propertyId ?? "" })'>
                           <option value="">Select property</option>
-                          <template x-for="property in tenantLease.properties" :key="property.id"><option :value="property.id" x-text="property.name"></option></template>
+                          <template x-for="property in propertiesForLeaseForm()" :key="property.id"><option :value="property.id" x-text="property.name"></option></template>
                         </select>
                       </label>
                       <label class="block">
@@ -4152,14 +4152,21 @@
                         <span class="mb-2 block text-sm font-medium text-slate-700">Deposit</span>
                         <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="number" min="0" step="0.01" x-model.number="tenantLease.leaseForm.depositAmount">
                       </label>
-                      <label x-show="canUploadLeaseDocuments()" class="block xl:col-span-2">
+                      <template x-if="tenantLease.showLeaseForm">
+                        <label x-show="canUploadLeaseDocuments() && !tenantLease.leaseForm.documentFile" class="block xl:col-span-2">
+                          <span class="mb-2 block text-sm font-medium text-slate-700">Lease agreement PDF</span>
+                          <input x-ref="leaseDocumentInput" class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm outline-none file:mr-3 file:rounded-md file:border-0 file:bg-white file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-slate-700 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="file" accept="application/pdf,.pdf" @change="handleLeaseDocumentSelection($event, 'new')" :disabled="propertyUnit.switchingLandlord || tenantLease.saving">
+                          <span class="mt-1 block text-xs text-slate-500">PDF only, max 20 MB.</span>
+                        </label>
+                      </template>
+                      <div x-show="tenantLease.leaseForm.documentFile" class="block xl:col-span-2">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Lease agreement PDF</span>
-                        <input x-ref="leaseDocumentInput" class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm outline-none file:mr-3 file:rounded-md file:border-0 file:bg-white file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-slate-700 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="file" accept="application/pdf,.pdf" @change="handleLeaseDocumentSelection($event, 'new')">
-                        <span class="mt-1 block text-xs text-slate-500">PDF only, max 20 MB.</span>
-                      </label>
+                        <span class="block break-all text-sm text-slate-700" x-text="tenantLease.leaseForm.documentFile?.name"></span>
+                        <button type="button" class="mt-1 text-sm font-semibold text-emerald-700" @click="removeLeaseDraftPdf()" :disabled="propertyUnit.switchingLandlord || tenantLease.saving">Remove PDF</button>
+                      </div>
                       <div class="flex flex-col gap-2 self-end sm:flex-row xl:flex-col 2xl:flex-row">
-                        <button class="rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="tenantLease.saving">Add Lease</button>
-                        <button class="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60" type="button" @click="tenantLease.showLeaseForm = false" :disabled="tenantLease.saving">Cancel</button>
+                        <button class="rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="propertyUnit.switchingLandlord || tenantLease.saving">Add Lease</button>
+                        <button class="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60" type="button" @click="cancelLeaseDraft()" :disabled="propertyUnit.switchingLandlord || tenantLease.saving">Cancel</button>
                       </div>
                     </form>
                     <label x-show="canAssignTenantToUnit() && tenantLease.showLeaseForm" class="mt-3 inline-flex items-center gap-2 text-sm font-medium text-slate-700">
@@ -6923,6 +6930,15 @@
       return normalized;
     }
 
+    function newLeaseForm(profileId = '', landlordId = '') {
+      return {
+        profileId, landlordId,
+        tenantId: '', propertyId: '', unitId: '',
+        startDate: '', endDate: '', rent: 0, depositAmount: 0, depositPaid: false,
+        documentFile: null
+      };
+    }
+
     function mushavoApp() {
       return {
         booting: true,
@@ -7705,6 +7721,7 @@
           showTenantInvitePanel: false,
           showNewTenantForm: false,
           showLeaseForm: false,
+          formError: '',
           filters: {
             search: ''
           },
@@ -7713,17 +7730,7 @@
             phone: '',
             email: ''
           },
-          leaseForm: {
-            tenantId: '',
-            propertyId: '',
-            unitId: '',
-            startDate: '',
-            endDate: '',
-            rent: 0,
-            depositAmount: 0,
-            depositPaid: false,
-            documentFile: null
-          }
+          leaseForm: newLeaseForm()
         },
         aiLease: { open: false, draft: '', draftLeaseId: '', copied: false, error: '', form: { leaseId: '' } },
 
@@ -7754,7 +7761,11 @@
           if (this.pageFeedbackResetRegistered || typeof this.$watch !== 'function') return;
           this.pageFeedbackResetRegistered = true;
           this.$watch('currentShell', () => window.MushavoPrivateDownloads?.close());
-          this.$watch('currentLandlordId()', () => window.MushavoPrivateDownloads?.close());
+          this.$watch('currentLandlordId()', () => {
+            window.MushavoPrivateDownloads?.close();
+            this.clearMismatchedLeaseDraft();
+          });
+          this.$watch('profile?.id', () => this.clearMismatchedLeaseDraft());
           this.$watch('currentPage', (newPage, oldPage) => {
             if (!oldPage || newPage === oldPage) return;
             window.MushavoPrivateDownloads?.close();
@@ -12820,7 +12831,7 @@
         },
 
         async switchPortfolioLandlord(landlordId, context) {
-          if (!landlordId || this.propertyUnit.switchingLandlord || this.propertyUnit.saving) return false;
+          if (!landlordId || this.propertyUnit.switchingLandlord || this.propertyUnit.saving || this.tenantLease.saving) return false;
           if (landlordId === this.currentLandlordId()) return true;
           const active = context.relationships.find(row => row.landlord_id === landlordId);
           if (!active) return false;
@@ -12828,13 +12839,17 @@
           context.error = '';
           this.propertyUnit.switchingLandlord = true;
           try {
-            if (this.propertyUnit.showPropertyForm && !await this.requestConfirm({
-              title: 'Discard property draft?',
-              message: 'Finish the property under the current landlord, or discard this draft to switch landlords.',
+            const property = this.propertyUnit.showPropertyForm;
+            const lease = this.tenantLease.showLeaseForm;
+            if ((property || lease) && !await this.requestConfirm({
+              title: lease ? (property ? 'Discard property and lease drafts?' : 'Discard lease draft?') : 'Discard property draft?',
+              message: lease
+                ? 'Switching landlords will discard the unfinished lease and any selected PDF. Keep the draft to finish it here.'
+                : 'Finish the property under the current landlord, or discard this draft to switch landlords.',
               cancelText: 'Keep draft',
               confirmText: 'Discard and switch'
             })) return false;
-            if (this.profile?.id !== actor) return false;
+            if (this.profile?.id !== actor || this.tenantLease.saving) return false;
             if (this.profile.role === 'staff') {
               try {
                 const { error } = await supabaseClient.rpc('switch_staff_landlord', { p_landlord_id: landlordId });
@@ -12850,6 +12865,7 @@
             }
             this.closeAiLeaseAssistant();
             this.cancelPropertyEdit();
+            this.resetLeaseDraft();
             context.activeLandlordId = landlordId;
             this.permissions = this.permissionStateFromRow(active);
             await this.refreshCurrentPagePreservingView();
@@ -18233,6 +18249,13 @@
         },
 
         handleLeaseDocumentSelection(event, target) {
+          const input = this.$refs?.leaseDocumentInput;
+          if (target === 'new' && (!this.leaseDraftIsCurrent() || this.propertyUnit.switchingLandlord
+              || this.tenantLease.saving || !this.canUploadLeaseDocuments()
+              || event.target.isConnected === false || (input && input !== event.target))) {
+            event.target.value = '';
+            return;
+          }
           const file = event.target.files?.[0] || null;
           this.tenantLease.error = '';
 
@@ -18311,6 +18334,7 @@
 
           try {
             await this.uploadLeaseDocument(this.tenantLease.selectedLease, this.tenantLease.selectedLeaseDocumentFile);
+            this.tenantLease.formError = '';
             this.tenantLease.selectedLeaseDocumentFile = null;
             if (this.$refs.selectedLeaseDocumentInput) this.$refs.selectedLeaseDocumentInput.value = '';
             await this.loadTenantLeaseData();
@@ -18920,16 +18944,61 @@
           this.tenantLease.selectedTenantPayments = data || [];
         },
 
+        startLeaseDraft() {
+          const state = this.tenantLease;
+          const landlordId = this.currentLandlordId();
+          if (!this.profile?.id || !landlordId || !this.canAssignTenantToUnit()
+              || state.showLeaseForm || state.saving || this.propertyUnit.switchingLandlord) return;
+          state.error = '';
+          state.formError = '';
+          state.leaseForm = newLeaseForm(this.profile.id, landlordId);
+          state.showLeaseForm = true;
+        },
+
+        leaseDraftIsCurrent(form = this.tenantLease.leaseForm) {
+          return this.tenantLease.showLeaseForm && form === this.tenantLease.leaseForm
+            && Boolean(form.profileId && form.landlordId)
+            && form.profileId === this.profile?.id && (!this.user?.id || this.user.id === form.profileId)
+            && form.landlordId === this.currentLandlordId();
+        },
+
+        clearMismatchedLeaseDraft() {
+          if (!this.leaseDraftIsCurrent()) this.resetLeaseDraft();
+        },
+
+        removeLeaseDraftPdf() {
+          this.tenantLease.leaseForm.documentFile = null;
+          if (this.$refs?.leaseDocumentInput) this.$refs.leaseDocumentInput.value = '';
+        },
+
+        resetLeaseDraft() {
+          this.removeLeaseDraftPdf();
+          this.tenantLease.showLeaseForm = false;
+          this.tenantLease.formError = '';
+          this.tenantLease.leaseForm = newLeaseForm();
+        },
+
+        cancelLeaseDraft() {
+          if (this.tenantLease.saving || this.propertyUnit.switchingLandlord) return;
+          this.resetLeaseDraft();
+          this.tenantLease.error = '';
+        },
+
         tenantsAvailableForLease() {
           const activeTenantIds = new Set(this.tenantLease.leases.filter(lease => lease.status === 'active').map(lease => lease.tenant_id));
-          return this.tenantLease.tenants.filter(tenant => this.tenantLinkAccepted(tenant) && !activeTenantIds.has(tenant.id));
+          return this.tenantLease.tenants.filter(tenant => tenant.landlord_id === this.currentLandlordId()
+            && this.tenantLinkAccepted(tenant) && !activeTenantIds.has(tenant.id));
+        },
+
+        propertiesForLeaseForm() {
+          return this.tenantLease.properties.filter(property => property.landlord_id === this.currentLandlordId());
         },
 
         vacantUnitsForLeaseForm() {
-          return this.tenantLease.units.filter(unit => {
-            const propertyMatches = !this.tenantLease.leaseForm.propertyId || unit.property_id === this.tenantLease.leaseForm.propertyId;
-            return propertyMatches && unit.status === 'vacant';
-          });
+          const propertyId = this.tenantLease.leaseForm.propertyId;
+          const allowed = new Set(this.propertiesForLeaseForm().map(property => property.id));
+          return this.tenantLease.units.filter(unit => unit.status === 'vacant' && allowed.has(unit.property_id)
+            && (!propertyId || unit.property_id === propertyId));
         },
 
         prefillLeaseRent() {
@@ -19100,56 +19169,64 @@
         },
 
         async addLeaseFromPage() {
-          this.tenantLease.error = '';
+          const state = this.tenantLease;
+          const form = state.leaseForm;
+          if (state.saving || this.propertyUnit.switchingLandlord || !state.showLeaseForm) return;
+          state.error = '';
           if (!this.canAssignTenantToUnit()) {
-            this.tenantLease.error = 'You need lease, unit, and tenant permissions to create a lease.';
+            state.error = 'You need lease, unit, and tenant permissions to create a lease.';
             return;
           }
-          this.tenantLease.saving = true;
+          if (!this.leaseDraftIsCurrent(form) || !form.propertyId
+              || !this.tenantsAvailableForLease().some(tenant => tenant.id === form.tenantId)
+              || !this.vacantUnitsForLeaseForm().some(unit => unit.id === form.unitId)) {
+            state.error = 'Check the landlord, tenant, property and vacant unit before saving.';
+            return;
+          }
+          const file = form.documentFile;
+          if (file && !this.canUploadLeaseDocuments()) {
+            state.error = 'Remove the PDF or ask the landlord for upload access.';
+            return;
+          }
 
+          state.saving = true;
           try {
-            const documentFile = this.tenantLease.leaseForm.documentFile;
-            let uploadWarning = '';
+            if (file) this.validateLeaseDocumentFile(file);
             const lease = await this.createLease({
-              unitId: this.tenantLease.leaseForm.unitId,
-              tenantId: this.tenantLease.leaseForm.tenantId,
-              startDate: this.tenantLease.leaseForm.startDate,
-              endDate: this.tenantLease.leaseForm.endDate,
-              monthlyRent: this.tenantLease.leaseForm.rent,
-              depositAmount: this.tenantLease.leaseForm.depositAmount,
-              depositPaid: this.tenantLease.leaseForm.depositPaid
+              unitId: form.unitId, tenantId: form.tenantId,
+              startDate: form.startDate, endDate: form.endDate, monthlyRent: form.rent,
+              depositAmount: form.depositAmount, depositPaid: form.depositPaid
             });
 
-            if (documentFile) {
+            // Never attach a document to an unconfirmed target or retry a completed insert.
+            if (!this.leaseDraftIsCurrent(form)) return;
+            let warning = '';
+            if (!lease?.id || lease.landlord_id !== form.landlordId) {
+              warning = 'Lease details could not be confirmed. Review the lease list before trying again.';
+            } else if (file) {
               try {
-                await this.uploadLeaseDocument(lease, documentFile);
-              } catch (error) {
-                uploadWarning = `Lease was created, but the PDF upload failed: ${error.message}`;
+                if (!this.canUploadLeaseDocuments()) throw new Error('You do not have permission to upload lease PDFs.');
+                await this.uploadLeaseDocument(lease, file);
+              } catch {
+                warning = 'Lease created. The PDF was not attached. Open the lease and use Save PDF to retry.';
               }
             }
 
-            this.tenantLease.leaseForm = {
-              tenantId: '',
-              propertyId: '',
-              unitId: '',
-              startDate: '',
-              endDate: '',
-              rent: 0,
-              depositAmount: 0,
-              depositPaid: false,
-              documentFile: null
-            };
-            if (this.$refs.leaseDocumentInput) this.$refs.leaseDocumentInput.value = '';
-            this.tenantLease.showLeaseForm = false;
+            if (!this.leaseDraftIsCurrent(form)) return;
+            this.resetLeaseDraft();
+            // A refresh clears general errors. Keep the outcome of the completed insert visible.
+            state.formError = warning;
             await this.loadTenantLeaseData();
             await this.loadPropertyUnitData();
             await this.loadDashboardData();
-            if (uploadWarning) this.tenantLease.error = uploadWarning;
           } catch (error) {
-            this.tenantLease.error = error.message;
+            if (this.leaseDraftIsCurrent(form)) state.error = error.message;
+            else if (this.profile?.id === form.profileId && this.currentLandlordId() === form.landlordId && !state.formError) {
+              state.formError = 'Lease created. Refresh the lease list before continuing.';
+            }
+          } finally {
+            state.saving = false;
           }
-
-          this.tenantLease.saving = false;
         },
 
         async viewLease(lease) {
@@ -21560,6 +21637,7 @@
           this.stopUnreadRefresh();
           this.stopRealtimeSync();
           this.cancelPropertyEdit();
+          this.resetLeaseDraft();
           this.clearStoredPage();
           if (this.profile?.role === 'tenant') {
             try { window.sessionStorage.removeItem(this.scopedStateKey('selected_lease')); } catch {}
