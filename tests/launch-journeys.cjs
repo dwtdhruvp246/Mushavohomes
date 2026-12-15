@@ -1527,3 +1527,54 @@ test('Change tenant keeps the current lease and draft after cancellation or a re
   assert.equal(await form.getByLabel('Monthly rent').inputValue(),'820.5');
   assert.equal(await button('Assign').isEnabled(),true);
 });
+
+test('staff can edit bedrooms without reading or overwriting the unit rent', async t => {
+  const owner = randomUUID();
+  const property = {id:randomUUID(),landlord_id:owner,name:'North House'};
+  const unit = {id:randomUUID(),property_id:property.id,properties:property,unit_number:'A2',
+    status:'vacant',bedrooms:2,bathrooms:1,monthly_rent:850};
+  const units = '/rest/v1/units';
+  const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
+    if (call.method === 'GET') {
+      if (call.path === '/rest/v1/profiles') return healthy([{id:user.id,role:'staff',staff_type:'landlord',
+        landlord_id:owner,email:user.email,full_name:'Unit Editor',country_id:country.id}]);
+      if (call.path === '/rest/v1/staff_permissions') return healthy([{id:randomUUID(),staff_profile_id:user.id,
+        landlord_id:owner,status:'approved',all_properties:true,can_view_properties:true,can_view_units:true,
+        can_edit_units:true,can_view_finance:false,can_view_payments:false,can_verify_payments:false}]);
+      if (call.path === '/rest/v1/landlord_subscriptions') return healthy([{status:'active',subscription_plan:'starter',expires_at:'2099-01-01'}]);
+      if (call.path === '/rest/v1/properties') return healthy([property]);
+      if (call.path === units) {
+        const {monthly_rent,...visible} = unit;
+        return healthy([visible]);
+      }
+    }
+    if (call.path === units && call.method === 'PATCH') {
+      Object.assign(unit,call.body);
+      return call.url.searchParams.has('select') ? healthy([{id:unit.id}]) : healthy(null,204);
+    }
+    return accountReads(call,'staff');
+  }});
+  const button = name => page.getByRole('button',{name,exact:true});
+  await page.setViewportSize({width:1366,height:900});
+  await visit('client.html');
+  await button('Properties').first().click();
+  await button('Open Units').click();
+  const row = page.getByRole('row').filter({hasText:'A2'});
+  await row.getByRole('button',{name:'View',exact:true}).click();
+  await button('Edit Unit').click();
+  const form = page.locator('form').filter({has:button('Save Unit')});
+  const bedrooms = form.getByLabel('Bedrooms',{exact:true});
+  assert.equal(await bedrooms.inputValue(),'2');
+  assert.equal(await form.getByRole('spinbutton',{name:'Monthly rent',exact:true}).count(),0);
+  await bedrooms.fill('3');
+  await button('Save Unit').click();
+  await row.getByRole('cell',{name:'3',exact:true}).waitFor();
+  const updates = calls.filter(c => c.path === units && c.method === 'PATCH');
+  assert.equal(updates.length,1);
+  assert.equal(updates[0].url.searchParams.get('id'),'eq.'+unit.id);
+  assert.equal(Object.hasOwn(updates[0].body,'monthly_rent'),false);
+  assert.deepEqual([unit.bedrooms,unit.bathrooms,unit.unit_number,unit.monthly_rent],[3,1,'A2',850]);
+  for (const read of calls.filter(c => c.path === units && c.method === 'GET')) {
+    assert.doesNotMatch(read.url.searchParams.get('select') || '*',/monthly_rent|\*/);
+  }
+});
