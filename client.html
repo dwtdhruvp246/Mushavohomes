@@ -3420,7 +3420,7 @@
                       </div>
                       <div class="flex flex-wrap gap-2">
                         <button x-show="canEditUnits()" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="startEditSelectedUnit">Edit Unit</button>
-                        <button x-show="canViewFinancials()" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="prepareUnitPayment">Log Payment</button>
+                        <button x-show="canViewFinancials()" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" :disabled="propertyUnit.paymentForm.saving || propertyUnit.saving || propertyUnit.switchingLandlord" @click="prepareUnitPayment">Log Payment</button>
                         <button x-show="canManageInspections() && canCreateInspectionForSelectedUnit()" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="prepareInspection('move_in')">Move-in Inspection</button>
                         <button x-show="canManageInspections() && canCreateInspectionForSelectedUnit()" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="prepareInspection('routine')">Routine Inspection</button>
                         <button x-show="canManageInspections() && canCreateInspectionForSelectedUnit()" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="prepareInspection('move_out')">Move-out Inspection</button>
@@ -3741,8 +3741,10 @@
                       </div>
                     </template>
 
-                    <template x-if="propertyUnit.detailMode === 'payment' && canViewFinancials()">
-                      <form class="mt-5 grid gap-3 lg:grid-cols-[1fr_1fr_1fr_1.2fr_auto]" @submit.prevent="logPaymentForSelectedUnit">
+                    <p x-show="propertyUnit.paymentForm.notice && unitPaymentIsCurrent(propertyUnit.paymentForm)" x-text="propertyUnit.paymentForm.notice" role="status" class="mt-4 rounded-lg bg-amber-50 p-3 text-sm font-medium text-amber-900"></p>
+                    <template x-if="propertyUnit.detailMode === 'payment' && canViewFinancials() && !propertyUnit.paymentForm.saved && unitPaymentIsCurrent(propertyUnit.paymentForm)">
+                      <form class="mt-5 grid gap-3 lg:grid-cols-[1fr_1fr_1fr_1.2fr_auto]" @submit.prevent="logPaymentForSelectedUnit" :aria-busy="propertyUnit.paymentForm.saving">
+                        <fieldset class="contents" :disabled="propertyUnit.paymentForm.saving || !!propertyUnit.paymentForm.attempt">
                         <label class="block lg:col-span-2">
                           <span class="mb-2 block text-sm font-medium text-slate-700">Payment is for</span>
                           <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="propertyUnit.paymentForm.rentPeriodKey" @change="syncPaymentPeriodAmount('unitPayment')" required x-effect='$nextTick(() => { $el.value = propertyUnit.paymentForm.rentPeriodKey ?? "" })'>
@@ -3788,7 +3790,8 @@
                           <input x-ref="unitPaymentProofInput" class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm outline-none file:mr-3 file:rounded-md file:border-0 file:bg-white file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-slate-700 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="file" accept="image/jpeg,image/png,image/webp,application/pdf,.pdf" @change="handleImageSelection($event, 'unitPayment', 'proofFile')">
                           <span class="mt-1 block text-xs text-slate-500">JPEG, PNG, WebP, or PDF. Max 10 MB.</span>
                         </label>
-                        <button class="self-end rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600" type="submit">Log Payment</button>
+                        </fieldset>
+                        <button class="self-end rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600" type="submit" :disabled="propertyUnit.paymentForm.saving || propertyUnit.saving || propertyUnit.switchingLandlord" x-text="propertyUnit.paymentForm.saving ? 'Saving payment…' : propertyUnit.paymentForm.attempt ? 'Retry payment' : 'Log Payment'"></button>
                       </form>
                     </template>
 
@@ -12840,7 +12843,7 @@
         },
 
         async switchPortfolioLandlord(landlordId, context) {
-          if (!landlordId || this.propertyUnit.switchingLandlord || this.propertyUnit.saving || this.tenantLease.saving) return false;
+          if (!landlordId || this.propertyUnit.switchingLandlord || this.propertyUnit.saving || this.propertyUnit.paymentForm.saving || this.tenantLease.saving) return false;
           if (landlordId === this.currentLandlordId()) return true;
           const active = context.relationships.find(row => row.landlord_id === landlordId);
           if (!active) return false;
@@ -14494,85 +14497,193 @@
         },
 
 
-        async prepareUnitPayment() {
-          if (!this.canVerifyPayments()) return;
+        unitPaymentIsCurrent(form) {
+          const { paymentForm, currentLease: lease, selectedUnit: unit } = this.propertyUnit;
+          return form === paymentForm && this.canVerifyPayments()
+            && form.profileId && form.profileId === this.profile?.id && (!this.user?.id || this.user.id === form.profileId)
+            && form.landlordId && form.landlordId === this.currentLandlordId()
+            && lease?.status === 'active' && lease.id === form.leaseId && lease.landlord_id === form.landlordId
+            && lease.tenant_id === form.tenantId && lease.unit_id === form.unitId && unit?.id === form.unitId;
+        },
 
-          if (!this.propertyUnit.currentLease) {
-            this.propertyUnit.error = 'A unit needs an active lease before a payment can be logged.';
+        // A tab can recover a lost acknowledgement after reload. Never persist payment details or evidence.
+        rememberUnitPayment(form, id) {
+          try {
+            if (id) window.sessionStorage.setItem(form.storageKey, id);
+            else if (window.sessionStorage.getItem(form.storageKey) === form.paymentId) {
+              window.sessionStorage.removeItem(form.storageKey);
+            }
+          } catch { /* The open form still holds the original request if storage is unavailable. */ }
+        },
+
+        async findUnitPayment(form) {
+          const { data, error } = await supabaseClient.from('payments')
+            .select('id, lease_id, recorded_by, submission_id, amount_paid, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, notes, payment_purpose, purpose_description, is_historical, proof_file_path')
+            .eq('id', form.paymentId).eq('lease_id', form.leaseId).eq('recorded_by', form.profileId).limit(1);
+          if (error || !Array.isArray(data)) throw error || new Error('Payment lookup failed.');
+          const row = data[0];
+          if (row && (row.id !== form.paymentId || row.lease_id !== form.leaseId || row.recorded_by !== form.profileId || row.submission_id)) {
+            throw new Error('Unexpected payment.');
+          }
+          if (row && form.attempt && Object.keys(form.attempt.row).some(key => !(key in row))) {
+            throw new Error('Incomplete payment.');
+          }
+          return row;
+        },
+
+        async prepareUnitPayment() {
+          const state = this.propertyUnit;
+          if (!this.canVerifyPayments() || state.saving || state.switchingLandlord || state.paymentForm.saving) return;
+          const lease = state.currentLease;
+          if (lease?.status !== 'active' || !lease.id || !lease.unit_id || lease.unit_id !== state.selectedUnit?.id
+              || !this.currentLandlordId() || lease.landlord_id !== this.currentLandlordId()) {
+            state.error = 'A unit needs an active lease before a payment can be logged.';
+            return;
+          }
+          if (state.paymentForm.attempt && this.unitPaymentIsCurrent(state.paymentForm)) {
+            state.detailMode = 'payment';
             return;
           }
 
-          this.propertyUnit.detailMode = 'payment';
-          this.propertyUnit.paymentForm = {
-            amount: '',
-            rentPeriodKey: '',
-            historicalMonth: '',
-            otherDescription: '',
-            date: this.toIsoDate(new Date()),
-            method: 'cash',
-            notes: '',
-            proofFile: null
+          state.error = '';
+          const storageKey = this.scopedStateKey('unit_payment_' + lease.id);
+          let paymentId = '';
+          try { paymentId = window.sessionStorage.getItem(storageKey) || ''; } catch {}
+          state.paymentForm = {
+            storageKey, paymentId, profileId: this.profile.id, landlordId: lease.landlord_id,
+            leaseId: lease.id, unitId: lease.unit_id, tenantId: lease.tenant_id,
+            saving: false, saved: false, attempt: null, notice: '',
+            amount: '', rentPeriodKey: '', historicalMonth: '', otherDescription: '',
+            date: this.toIsoDate(new Date()), method: 'cash', notes: '', proofFile: null
           };
-          if (this.$refs.unitPaymentProofInput) this.$refs.unitPaymentProofInput.value = '';
-          await this.loadPaymentRentOptions('unitPayment', this.propertyUnit.currentLease);
+          const form = state.paymentForm;
+          if (this.$refs?.unitPaymentProofInput) this.$refs.unitPaymentProofInput.value = '';
+          if (paymentId) {
+            state.detailMode = '';
+            form.saving = true;
+            try {
+              const previous = await this.findUnitPayment(form);
+              if (!this.unitPaymentIsCurrent(form)) return;
+              if (previous) {
+                await this.finishUnitPayment(form, 'This payment was already saved. Check Payment History before logging another.');
+                return;
+              }
+              form.notice = 'An earlier payment was interrupted. Check Payment History before re-entering it.';
+            } catch {
+              form.notice = 'Could not check the previous payment. Reconnect and select Log Payment again.';
+              return;
+            } finally {
+              form.saving = false;
+            }
+          }
+          state.detailMode = 'payment';
+          await this.loadPaymentRentOptions('unitPayment', lease);
+        },
+
+        async finishUnitPayment(form, notice) {
+          form.saved = true;
+          form.attempt = null;
+          form.proofFile = null;
+          this.rememberUnitPayment(form, '');
+          if (!this.unitPaymentIsCurrent(form)) return;
+          const state = this.propertyUnit;
+          if (state.detailMode === 'payment') state.detailMode = '';
+          form.notice = notice;
+          try {
+            await this.loadPropertyUnitData();
+            await this.loadDashboardData();
+            if (this.currentPage === 'payments') await this.loadPaymentsData();
+          } catch {
+            form.notice ||= 'Payment saved. Refresh Payment History to see it.';
+          }
         },
 
         async logPaymentForSelectedUnit() {
-          if (!this.canVerifyPayments()) return;
-          if (!this.propertyUnit.currentLease) return;
-          const selectedPeriod = this.selectedPaymentPeriod('unitPayment');
-          if (!selectedPeriod) {
-            this.propertyUnit.error = 'Select what this payment is for.';
+          const state = this.propertyUnit;
+          const form = state.paymentForm;
+          if (state.detailMode !== 'payment' || state.saving || state.switchingLandlord || form.saving || form.saved) return;
+          if (!this.unitPaymentIsCurrent(form)) {
+            state.error = 'Check the selected unit, active lease and payment access before continuing.';
             return;
           }
-          const periodPayload = this.paymentPeriodPayload('unitPayment');
-          if (periodPayload.error) {
-            this.propertyUnit.error = periodPayload.error;
-            return;
-          }
+          const retry = Boolean(form.attempt);
+          const recovering = Boolean(form.paymentId);
+          form.saving = true;
+          form.notice = '';
+          state.error = '';
+          try {
+            if (!retry) {
+              const period = this.paymentPeriodPayload('unitPayment');
+              if (period.error) {
+                state.error = period.error;
+                return;
+              }
+              if (form.proofFile) this.validatePaymentProofFile(form.proofFile);
+              form.paymentId ||= window.crypto.randomUUID();
+              form.attempt = { file: form.proofFile, row: {
+                id: form.paymentId, lease_id: form.leaseId, submission_id: null,
+                amount_paid: Number(form.amount || 0), payment_date: form.date, payment_method: form.method,
+                rent_period_start: period.start, rent_period_end: period.end, rent_period_label: period.label,
+                notes: form.notes || null, payment_purpose: period.purpose,
+                purpose_description: period.purposeDescription, is_historical: period.isHistorical,
+                recorded_by: form.profileId
+              }};
+              this.rememberUnitPayment(form, form.paymentId);
+            }
 
-          const { data: paymentRows, error } = await supabaseClient
-            .from('payments')
-            .insert({
-              lease_id: this.propertyUnit.currentLease.id,
-              submission_id: null,
-              amount_paid: Number(this.propertyUnit.paymentForm.amount || 0),
-              payment_date: this.propertyUnit.paymentForm.date,
-              payment_method: this.propertyUnit.paymentForm.method,
-              rent_period_start: periodPayload.start,
-              rent_period_end: periodPayload.end,
-              rent_period_label: periodPayload.label,
-              notes: this.propertyUnit.paymentForm.notes || null,
-              payment_purpose: periodPayload.purpose,
-              purpose_description: periodPayload.purposeDescription,
-              is_historical: periodPayload.isHistorical,
-              recorded_by: this.profile.id
-            })
-            .select('id')
-            .limit(1);
-
-          if (error) {
-            this.propertyUnit.error = error.message;
-            return;
-          }
-
-          const paymentRow = paymentRows?.[0] || null;
-          if (this.propertyUnit.paymentForm.proofFile && paymentRow?.id) {
-            try {
-              await this.attachPaymentRecordProof(paymentRow, this.propertyUnit.paymentForm.proofFile, this.currentLandlordId());
-            } catch (proofError) {
-              this.propertyUnit.detailMode = '';
-              await this.loadPropertyUnitData();
-              await this.loadDashboardData();
-              this.propertyUnit.error = `Payment saved, but proof upload failed: ${proofError.message}`;
+            // A timeout can mean the insert committed. Check by primary key, never by amount or date.
+            const { row, file } = form.attempt;
+            let payment = retry ? await this.findUnitPayment(form) : null;
+            if (!payment && this.unitPaymentIsCurrent(form)) {
+              let response;
+              try {
+                response = await supabaseClient.from('payments').insert(row)
+                  .select('id, lease_id, recorded_by, proof_file_path').limit(1);
+              } catch { /* Reconcile an interrupted request below. */ }
+              if (!this.unitPaymentIsCurrent(form)) return;
+              const error = response?.error;
+              // Only a confirmed database rejection allows edits. Keep the ID after any earlier uncertainty.
+              if (error && error.code !== '23505' && /^(22...|23...|42501|P0001)$/.test(error.code)) {
+                if (!recovering) {
+                  this.rememberUnitPayment(form, '');
+                  form.paymentId = '';
+                }
+                form.attempt = null;
+                form.notice = this.friendlyDatabaseError(error, 'Payment rejected. Check the details and try again.');
+                return;
+              }
+              const inserted = !error && response?.data?.[0];
+              if (inserted && inserted.id === row.id && inserted.lease_id === row.lease_id && inserted.recorded_by === row.recorded_by) {
+                payment = inserted;
+              } else {
+                payment = await this.findUnitPayment(form);
+              }
+            }
+            if (!payment) throw new Error('Unconfirmed payment.');
+            if (!this.unitPaymentIsCurrent(form)) return;
+            if (Object.keys(row).some(key => key in payment && (key === 'amount_paid'
+                ? Number(payment[key]) !== row[key] : payment[key] !== row[key]))) {
+              await this.finishUnitPayment(form, 'This payment was already saved. Check Payment History before logging another.');
               return;
             }
-          }
 
-          this.propertyUnit.detailMode = '';
-          await this.loadPropertyUnitData();
-          await this.loadDashboardData();
-          if (this.currentPage === 'payments') await this.loadPaymentsData();
+            form.saved = true;
+            let notice = '';
+            if (file && !payment.proof_file_path) {
+              try {
+                await this.attachPaymentRecordProof(payment, file, form.landlordId);
+              } catch {
+                notice = 'Payment saved. Check the proof in Payment History. Do not enter the payment again.';
+              }
+            }
+            await this.finishUnitPayment(form, notice);
+          } catch (error) {
+            form.notice = form.attempt
+              ? 'Payment status unknown. Retry here to check the same payment. Do not enter it again.'
+              : error.message;
+          } finally {
+            form.saving = false;
+          }
         },
 
         normalizeLease(lease) {
@@ -18823,6 +18934,8 @@
         handleImageSelection(event, target, fieldName, draftId) {
           const targetConfig = this.imageFormTarget(target);
           if (!targetConfig) return;
+          if (target === 'unitPayment' && (event.target.isConnected === false || targetConfig.form.saving
+              || targetConfig.form.attempt || targetConfig.form.saved || !this.unitPaymentIsCurrent(targetConfig.form))) return;
           if (target === 'manualPayment') {
             const form = targetConfig.form;
             if (this.payments.saving || !form.draftLeaseId || !this.manualPaymentIsCurrent()
@@ -21691,6 +21804,8 @@
           this.cancelPropertyEdit();
           this.resetLeaseDraft();
           this.closePaymentModal();
+          this.propertyUnit.paymentForm = {};
+          if (this.propertyUnit.detailMode === 'payment') this.propertyUnit.detailMode = '';
           this.clearStoredPage();
           if (this.profile?.role === 'tenant') {
             try { window.sessionStorage.removeItem(this.scopedStateKey('selected_lease')); } catch {}

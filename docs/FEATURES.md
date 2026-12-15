@@ -58,6 +58,7 @@ New landlords created directly or invited by IPM/PMC should default to:
 ## Payments
 
 - Rent payments affect tenant current rent balance.
+- In Unit Detail, Log Payment locks the form while saving. Retry payment checks the same payment ID before resending an unconfirmed request. The tab remembers only the pending ID for that account and lease. A new payment after confirmation gets its own ID, even for the same amount.
 - Other payments do not affect rent balance.
 - Maintenance payments do not affect rent balance.
 - Deposits are refundable/non-revenue and should not count as rent revenue.

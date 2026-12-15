@@ -1736,3 +1736,63 @@ test('landlord manual payment starts a clean draft when the selected lease chang
   assert.deepEqual(uploads,[]);
   assert.ok(!calls.some(c => c.path.endsWith('/attach_payment_record_proof')));
 });
+
+test('landlord unit payment records a partial rent payment once while the response is pending', async t => {
+  const property = {id:randomUUID(),landlord_id:user.id,name:'North House'};
+  const unit = {id:randomUUID(),property_id:property.id,properties:property,unit_number:'A2',
+    status:'occupied',bedrooms:2,bathrooms:1,monthly_rent:500};
+  const tenant = {id:randomUUID(),profile_id:randomUUID(),landlord_id:user.id,invite_accepted:true,full_name:'Current Resident'};
+  const lease = {id:randomUUID(),landlord_id:user.id,unit_id:unit.id,tenant_id:tenant.id,
+    status:'active',start_date:'2025-01-01',end_date:'2099-12-31',monthly_rent:500,deposit_amount:0,tenants:tenant,units:unit};
+  const payments = '/rest/v1/payments', writes = [];
+  const {page,visit} = await journey(t,{session:session(),respond(call) {
+    if (call.path.endsWith('/unit_assigned_staff')) return healthy([]);
+    if (call.path.endsWith('/get_payment_form_rent_periods')) {
+      if (call.url.searchParams.get('offset') !== '0') return healthy([]);
+      return healthy([{lease_id:lease.id,period_start:'2025-01-01',due_date:'2025-01-01',
+        charged:500,verified_paid:0,submitted:0}]);
+    }
+    if (call.method === 'GET') {
+      if (call.path === '/rest/v1/properties') return healthy([property]);
+      if (call.path === '/rest/v1/units') return healthy([unit]);
+      if (call.path === '/rest/v1/tenants') return healthy([tenant]);
+      if (call.path === '/rest/v1/leases') return healthy([lease]);
+      if (call.path === payments) return healthy(writes);
+    }
+    return accountReads(call,'landlord');
+  }});
+  const release = Promise.withResolvers();
+  await page.route(api.origin + payments + '**',async route => {
+    const request = route.request();
+    if (request.method() !== 'POST') return route.fallback();
+    const row = request.postDataJSON();
+    writes.push(row);
+    await release.promise;
+    await route.fulfill({status:201,headers:{'access-control-allow-origin':site},json:[row]});
+  });
+  const button = name => page.getByRole('button',{name,exact:true});
+  await page.setViewportSize({width:1366,height:900});
+  await visit('client.html');
+  await button('Properties').first().click();
+  await button('Open Units').click();
+  await page.getByRole('row').filter({hasText:'A2'}).getByRole('button',{name:'View',exact:true}).click();
+  await button('Log Payment').click();
+  const form = page.locator('form').filter({has:page.locator('input[x-ref="unitPaymentProofInput"]')});
+  const amount = form.getByRole('spinbutton');
+  await page.waitForFunction(el => el.value === '500',await amount.elementHandle());
+  await amount.fill('100');
+  const submit = form.locator('button[type="submit"]');
+  const sent = page.waitForRequest(r => r.method() === 'POST' && new URL(r.url()).pathname === payments);
+  try {
+    await submit.dblclick();
+    await sent;
+    assert.ok(await submit.isDisabled());
+    await form.evaluate(f => f.requestSubmit());
+  } finally {
+    release.resolve();
+  }
+  await form.waitFor({state:'detached'});
+  assert.equal(writes.length,1);
+  assert.deepEqual([writes[0].lease_id,writes[0].amount_paid,writes[0].payment_purpose],[lease.id,100,'rent']);
+  assert.match(writes[0].id,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+});
