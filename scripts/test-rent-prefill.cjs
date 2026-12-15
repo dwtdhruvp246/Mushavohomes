@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const html = fs.readFileSync(path.join(__dirname, '..', 'client.html'), 'utf8');
 const source = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
   .map(m => m[1]).find(s => s.includes('function mushavoApp()'));
-const lease = {id:'A', landlord_id:'fixture', status:'active', monthly_rent:950, deposit_amount:85, deposit_paid:false,
+const lease = {id:'A', landlord_id:'fixture', unit_id:'unit-A', tenant_id:'tenant-A', status:'active', monthly_rent:950, deposit_amount:85, deposit_paid:false,
   verified_deposit_total:20, pending_deposit_total:15};
 const row = {lease_id:'A', period_start:'2020-01-01', due_date:'2020-01-02', charged:'700.70', verified_paid:'300.25', submitted:'0'};
 function fixture(rows = [row]) {
@@ -15,6 +15,7 @@ function fixture(rows = [row]) {
     window:{supabase:{createClient:() => ({})}}, sessionStorage:{setItem(){}}
   });
   Object.assign(app, {$refs:{}, profile:{id:'fixture',role:'landlord'}, currentPage:'tenant-payments', canVerifyPayments:() => true});
+  app.propertyUnit.selectedUnit = {id:lease.unit_id};
   app.propertyUnit.currentLease = lease;
   app.tenant.activeLease = lease;
   app.payments.leases = [lease];
