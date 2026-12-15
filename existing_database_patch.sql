@@ -9562,3 +9562,193 @@ $$;
 revoke execute on function public.enforce_unit_update_permissions() from public, anon, authenticated;
 
 commit;
+
+-- 20261215150000_atomic_admin_countries.sql
+begin;
+
+-- A profile's primary country and its assignment rows both grant access.
+-- Save the two together with the caller's existing row policies.
+create or replace function public.save_admin_staff_countries(
+  p_staff_id uuid, p_full_name text, p_email text, p_phone text,
+  p_country_ids uuid[], p_expected_country_ids uuid[]
+)
+returns uuid language plpgsql security invoker set search_path = '' as $$
+declare
+  prior_primary uuid;
+  prior_ids uuid[];
+  requested_ids uuid[];
+begin
+  if public.is_super_admin() is not true or public.my_account_access_state() is distinct from 'active' then
+    raise insufficient_privilege using message = 'An active super administrator is required.';
+  end if;
+  if public.has_recent_sign_in() is not true then
+    raise sqlstate 'PT403' using message = 'Please sign in with your password again to continue.';
+  end if;
+
+  if nullif(btrim(p_full_name), '') is null or nullif(btrim(p_email), '') is null
+     or cardinality(p_country_ids) is null or cardinality(p_country_ids) = 0
+     or array_ndims(p_country_ids) <> 1 or p_country_ids[1] is null
+     or p_expected_country_ids is null then
+    raise invalid_parameter_value using message = 'Check the staff details and selected countries.';
+  end if;
+
+  -- Serialize edits to this member and reject an out-of-date selection.
+  select country_id into prior_primary from public.profiles
+    where id = p_staff_id and role = 'admin_staff' and archived_at is null for update;
+  if not found then
+    raise insufficient_privilege using message = 'Admin staff account unavailable.';
+  end if;
+  prior_ids := array(
+    select country_id from public.admin_staff_country_assignments where staff_profile_id = p_staff_id
+    union select prior_primary where prior_primary is not null
+    order by 1
+  );
+  if prior_ids is distinct from array(select unnest(p_expected_country_ids) order by 1) then
+    raise exception 'Country assignments changed. Refresh and review them before saving.' using errcode = '40001';
+  end if;
+
+  requested_ids := array(
+    select id from public.countries where id = any(p_country_ids) and archived_at is null
+    order by id for share
+  );
+  if cardinality(requested_ids) <> cardinality(p_country_ids) then
+    raise invalid_parameter_value using message = 'Check the staff details and selected countries.';
+  end if;
+
+  update public.profiles
+    set full_name = btrim(p_full_name), email = btrim(p_email), phone = coalesce(btrim(p_phone), ''),
+        country_id = p_country_ids[1]
+    where id = p_staff_id and role = 'admin_staff' and archived_at is null;
+  if not found then
+    raise insufficient_privilege using message = 'Admin staff account unavailable.';
+  end if;
+
+  -- Keep attribution and timestamps for countries that were not changed.
+  delete from public.admin_staff_country_assignments
+    where staff_profile_id = p_staff_id and country_id <> all(requested_ids);
+  insert into public.admin_staff_country_assignments (staff_profile_id, country_id, assigned_by)
+    select p_staff_id, id, auth.uid() from unnest(requested_ids) as requested(id)
+    on conflict (staff_profile_id, country_id) do nothing;
+  if requested_ids is distinct from array(
+    select country_id from public.admin_staff_country_assignments
+    where staff_profile_id = p_staff_id order by country_id
+  ) then
+    raise exception 'Could not verify country assignments. No changes were saved.' using errcode = '23514';
+  end if;
+  return p_staff_id;
+end;
+$$;
+
+revoke all on function public.save_admin_staff_countries(uuid,text,text,text,uuid[],uuid[]) from public, anon, authenticated, service_role;
+grant execute on function public.save_admin_staff_countries(uuid,text,text,text,uuid[],uuid[]) to authenticated;
+
+notify pgrst, 'reload schema';
+commit;
+
+-- A unit may have multiple tenancies. Enforce comparison scope after the
+-- inspection RPC has resolved the lease and tenant, including on revisions.
+begin;
+
+create or replace function public.guard_inspection_comparison()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if tg_op = 'UPDATE' and (old.unit_id, old.lease_id, old.tenant_id)
+      is distinct from (new.unit_id, new.lease_id, new.tenant_id) then
+    -- Preserve ON DELETE SET NULL for unsigned records when a tenancy is removed.
+    if pg_trigger_depth() > 1 and (new.lease_id is null or new.tenant_id is null)
+        and new.compared_to_inspection_id is not distinct from old.compared_to_inspection_id then
+      new.compared_to_inspection_id := null;
+      return new;
+    end if;
+    -- A move-in cannot change tenancy underneath another report that cites it.
+    if exists (
+      select 1 from public.property_inspections citing
+      where citing.compared_to_inspection_id = old.id
+        and (citing.unit_id, citing.lease_id, citing.tenant_id)
+          is distinct from (new.unit_id, new.lease_id, new.tenant_id)
+    ) then
+      raise exception 'The comparison inspection must belong to the same unit, lease and tenant.';
+    end if;
+  end if;
+  if new.compared_to_inspection_id is null then
+    return new;
+  end if;
+  if exists (
+    select 1 from public.property_inspections compared
+    where compared.id = new.compared_to_inspection_id
+      and compared.id <> new.id
+      and compared.unit_id = new.unit_id
+      and compared.lease_id = new.lease_id
+      and compared.tenant_id = new.tenant_id
+  ) then
+    return new;
+  end if;
+
+  -- A revision can inherit a legacy comparison from a signed report.
+  -- Keep the original immutable and start that revision with no comparison.
+  if tg_op = 'INSERT' and new.revises_inspection_id is not null and exists (
+    select 1 from public.property_inspections original
+    where original.id = new.revises_inspection_id
+      and original.tenant_signed_at is not null
+      and original.compared_to_inspection_id = new.compared_to_inspection_id
+  ) then
+    new.compared_to_inspection_id := null;
+    return new;
+  end if;
+
+  raise exception 'The comparison inspection must belong to the same unit, lease and tenant.';
+end;
+$$;
+
+revoke execute on function public.guard_inspection_comparison() from public, anon, authenticated;
+drop trigger if exists property_inspections_comparison_guard on public.property_inspections;
+create trigger property_inspections_comparison_guard
+  before insert or update of compared_to_inspection_id, unit_id, lease_id, tenant_id
+  on public.property_inspections
+  for each row execute function public.guard_inspection_comparison();
+
+commit;
+
+-- A manager can have permission for multiple landlords at once. Validate the
+-- stored association independently of those permissions. Existing repairs are
+-- untouched, including historical requests without a linked lease.
+begin;
+
+create or replace function mushavo_private.check_repair_owner()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_op = 'UPDATE' then
+    -- A second tab can finish uploading after the first has registered its photo.
+    -- Check the locked row and keep the winner, even if both clients saw an empty path.
+    if coalesce(nullif(old.photo_path, ''), nullif(old.photo_url, '')) is not null
+       and (new.photo_path is distinct from old.photo_path or new.photo_url is distinct from old.photo_url) then
+      raise exception 'Refresh the saved request before attaching another photo.' using errcode = '23514';
+    end if;
+    -- An existing repair can still be serviced after the tenancy ends.
+    if new.unit_id is not distinct from old.unit_id and new.landlord_id is not distinct from old.landlord_id
+       and new.lease_id is not distinct from old.lease_id then
+      return new;
+    end if;
+  end if;
+
+  if new.landlord_id is distinct from mushavo_private.unit_owner(new.unit_id)
+     or (new.lease_id is not null and not exists (
+       select 1 from public.leases l
+       where l.id = new.lease_id and l.unit_id = new.unit_id
+         and l.landlord_id = new.landlord_id and l.status = 'active'
+     )) then
+    raise exception 'The repair must match the unit and landlord, with a current lease if one is supplied.' using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function mushavo_private.check_repair_owner() from public, anon, authenticated;
+drop trigger if exists maintenance_owner_scope_check on public.maintenance_requests;
+create trigger maintenance_owner_scope_check after insert or update of unit_id, landlord_id, lease_id, photo_path, photo_url
+  on public.maintenance_requests for each row execute function mushavo_private.check_repair_owner();
+
+commit;

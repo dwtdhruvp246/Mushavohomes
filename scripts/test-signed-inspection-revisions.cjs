@@ -3,7 +3,9 @@ const fs = require('node:fs'), path = require('node:path'), assert = require('no
 const {PGlite} = require('@electric-sql/pglite');
 const read = f => fs.readFileSync(path.resolve(__dirname,'..',f),'utf8').replaceAll('\r','');
 const mig = read('supabase/migrations/20261208130001_signed_inspection_revisions.sql').trim();
+const comparison = read('supabase/migrations/20261215151000_inspection_comparison_scope.sql').trim();
 const schema = read('rentradar_loop1_schema.sql');
+assert.ok(schema.includes(comparison) && read('existing_database_patch.sql').includes(comparison),'comparison migration mirrors');
 assert.ok(schema.includes(mig) && read('existing_database_patch.sql').includes(mig),'migration mirrors');
 const fn = n => schema.match(new RegExp('create or replace function public\\.'+n+'\\([\\s\\S]+?\\n\\$\\$;'))[0];
 const table = n => schema.match(new RegExp('create table if not exists public\\.'+n+' \\([\\s\\S]+?\\n\\);'))[0];
@@ -35,7 +37,9 @@ async function clientWorkflows() {
  assert.deepEqual(calls.slice(1).map(v=>v.name),['save_inspection_version','upload','save_inspection_version']);
  assert.equal(calls[1].args.p_status,'draft'); assert.equal(calls[1].args.p_expected_updated_at,'v1');
  assert.equal(calls[3].args.p_status,'completed');assert.equal(calls[3].args.p_expected_updated_at,'v3');
- await handler('signTenantInspection',client).call(ctx,{id:'rev',status:'completed',updated_at:'v4'});
+ const viewed = {id:'rev',status:'completed',updated_at:'v4'};
+ Object.assign(ctx.tenant,{expandedInspectionId:viewed.id,inspections:[viewed]});
+ await handler('signTenantInspection',client).call(ctx,viewed);
  assert.equal(calls[4].name,'sign_inspection_version');assert.equal(calls[4].args.p_expected_updated_at,'v4');
 }
 async function test() {
@@ -74,6 +78,16 @@ async function test() {
      grant select on all tables in schema public to authenticated;`);
    for (const name of ['prevent_locked_inspection_changes','inspection_file_inspection_id','can_read_inspection_file','tenant_sign_inspection','save_property_inspection','register_inspection_file']) await db.exec(fn(name));
    await db.exec(mig); await db.exec(mig);
+   // A signed move-out created before the fix can carry a comparison across tenancies.
+   await run(`insert into leases values (#10,#7,#4,#1,'terminated',now());
+     insert into property_inspections(id,landlord_id,property_id,unit_id,tenant_id,lease_id,status,inspection_type)
+       values (#21,#1,#5,#4,#7,#9,'completed','move_in'),
+              (#22,#1,#5,#4,#6,#8,'completed','move_in'),
+              (#23,#1,#5,#4,#7,#10,'completed','move_in');
+     insert into property_inspections(id,landlord_id,property_id,unit_id,tenant_id,lease_id,status,inspection_type,
+       tenant_signed_at,tenant_signature_name,compared_to_inspection_id)
+       values (#24,#1,#5,#4,#6,#8,'completed','move_out',now(),'Original tenant',#21);`);
+   await db.exec(comparison); await db.exec(comparison);
    await run('alter table storage.objects enable row level security; grant usage on schema storage to authenticated; grant select, insert, update, delete on storage.objects to authenticated');
    for (const action of ['read','insert','update','delete']) {
      const start = 'create policy "inspection files '+action+' scoped"\non storage.objects';
@@ -81,6 +95,35 @@ async function test() {
      await db.exec(schema.slice(from,schema.indexOf(';',from)+1));
    }
    await run('set role authenticated'); await ctx(1);
+   const compare = (other,row=null,v=null) => get(
+     "select * from save_inspection_version($1,$2,'move_out','completed',null,now(),$3,'{}','[{}]',null,0,null,$4)",
+     [row,id(4),other,v]);
+   await assert.rejects(compare(id(22)),/same unit, lease and tenant/i);
+   await assert.rejects(compare(id(23)),/same unit, lease and tenant/i);
+   assert.equal((await compare(null)).compared_to_inspection_id,null);
+   const moved = await compare(id(21));
+   assert.equal(moved.compared_to_inspection_id,id(21));
+   assert.equal(moved.lease_id,id(9));
+   const moveVersion = await version(moved.id);
+   await assert.rejects(compare(id(22),moved.id,moveVersion),/same unit, lease and tenant/i);
+   assert.equal(await version(moved.id),moveVersion,'failed comparison must not change the record');
+   const legacy = await get('select * from create_inspection_revision($1)',[id(24)]);
+   assert.equal(legacy.compared_to_inspection_id,null);
+   assert.equal((await get('select compared_to_inspection_id from property_inspections where id=$1',[id(24)])).compared_to_inspection_id,id(21));
+   await assert.rejects(compare(id(21),legacy.id,await version(legacy.id)),/same unit, lease and tenant/i);
+   assert.equal((await compare(id(22),legacy.id,await version(legacy.id))).compared_to_inspection_id,id(22));
+   await run('reset role; insert into units values (#29,#5,null)');
+   for (const record of [moved.id,id(21)]) {
+     for (const [column,value] of [['lease_id',id(10)],['tenant_id',id(6)],['unit_id',id(29)]]) {
+       await assert.rejects(db.query('update property_inspections set '+column+'=$1 where id=$2',[value,record]),/same unit, lease and tenant/i);
+     }
+   }
+   await run(`insert into property_inspections(id,landlord_id,property_id,unit_id,tenant_id,lease_id,compared_to_inspection_id)
+     values (#26,#1,#5,#4,#7,#10,#23);
+     delete from leases where id=#10;`);
+   assert.deepEqual(await get('select lease_id,compared_to_inspection_id from property_inspections where id=$1',[id(26)]),
+     {lease_id:null,compared_to_inspection_id:null});
+   await run('set role authenticated');
    const v0 = await version(original);
    assert.equal((await get("select can_manage_inspection_file($1) b",[filepath])).b,true);
    await db.query("insert into storage.objects values ('inspection-files',$1)",[filepath]);

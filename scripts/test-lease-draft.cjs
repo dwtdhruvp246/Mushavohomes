@@ -57,6 +57,14 @@ function fixture(role = 'staff', withFile = true) {
     state.units.push({id:'u'+owner,property_id:'p'+owner,status:'vacant',monthly_rent:750});
     state.tenants.push({id:'t'+owner,landlord_id:owner,profile_id:'r'+owner,invite_accepted:true});
   }
+  // A successful switch clears all selections and reloads only the destination portfolio.
+  const {properties, units, tenants} = state;
+  app.refreshCurrentPagePreservingView = () => {
+    const owner = app.currentLandlordId();
+    state.properties = properties.filter(row => row.landlord_id === owner);
+    state.units = units.filter(row => row.property_id === 'p'+owner);
+    state.tenants = tenants.filter(row => row.landlord_id === owner);
+  };
   const fill = owner => Object.assign(state.leaseForm, {
     propertyId:'p'+owner, unitId:'u'+owner, tenantId:'t'+owner,
     startDate:'2027-01-01', endDate:'2027-12-31', rent:750, depositAmount:300, depositPaid:true
