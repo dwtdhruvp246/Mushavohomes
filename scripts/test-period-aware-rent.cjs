@@ -93,6 +93,12 @@ async function main(){
     assert.equal(subset(await sent('overdue_rent_alert'),14).length,0,'grace day');
     await run('overdue_rent_alert','2024-12-19',0,1);
     assert.equal(subset(await sent('overdue_rent_alert'),14).length,2,'split allocation / charge due / grace');
+    // A pending claim must not revive a void charge or reduce the verified balance.
+    await charge(11,118,'2024-10-01','2024-10-16',850.10,0,'void');
+    await proof(11,203,750.06,'2024-10-01');
+    await charge(11,119,'2024-11-01','2024-11-01',850.10,0);
+    await pay(11,106,100.04,'2024-11-01');
+    await proof(11,204,750.06,'2024-11-01');
     // Intake/report share verified accounting and restricted access. Test via owner-supplied ACL metadata and synthetic scope.
     const options = async n => q("select * from public.get_payment_form_rent_periods($1) where period_start='2024-12-01'",[id(n)]);
     await exec(`set t.actor='${actor}';set role authenticated`);
@@ -101,6 +107,10 @@ async function main(){
     assert.equal((await q("select * from mushavo_private.rent_period_balances($1,'2024-12-01')",[id(13)])).length,0,'direct private invoker remains gated');
     assert.equal((await q("select has_function_privilege(current_user,'mushavo_private.notify_rent_periods(text,date,int,int)','execute') ok"))[0].ok,false);
     assert.equal((await q("select * from get_active_rent_periods($1) where period_start='2024-12-01'",[id(11)])).length,1);
+    const outstanding = await q("select * from get_active_rent_periods($1) where period_start < '2024-12-01'",[id(11)]);
+    assert.equal(outstanding.length,1,'void October stays excluded despite proof');
+    const [rent] = outstanding;
+    assert.deepEqual([+rent.charged,+rent.verified_paid,+rent.submitted],[850.10,100.04,750.06]);
     const next = await q("select * from get_payment_form_rent_periods($1) where period_start=(date_trunc('month',current_date)+interval '1 month')::date",[id(11)]);
     assert.equal(next.length,1,'advance month returned to scoped form');
     await exec('reset role');

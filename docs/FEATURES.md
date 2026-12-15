@@ -46,6 +46,8 @@ This file summarizes what Mushavo is expected to do. Use it before making change
 
 ## Admin account changes
 
+- Expired account invitations cannot be copied or shared by QR. Use the replacement form to review the account and country before issuing a new invitation.
+- Pricing management is for the super admin. Admin staff can still use plan options in authorised workflows.
 - Save country assignments and the admin staff profile together. Refresh and review the countries if another administrator changed them first.
 - Changing a partner’s status within a custom plan preserves its negotiated limits. A reduction requires confirmation. Check the trial end date before saving a new trial.
 
@@ -81,6 +83,8 @@ New landlords created directly or invited by IPM/PMC should default to:
 - IPM/PMC should not view a landlord's private rental finance page.
 - IPM/PMC personal finance tracks payments they receive from landlords.
 - Admin finance tracks platform payments from landlords, IPMs, and PMCs.
+- Use the short reference beside matching building or landlord names to filter a financial report. CSV exports follow the selected record.
+- Dashboard cash and recent receipts cover all markets assigned to the signed-in administrator. Changing the Finance country selection leaves the dashboard scope unchanged.
 - Admin Finance reports gross platform receipts, completed refunds and net cash by original currency, for all time and the current UTC month. Each cash movement uses its receipt or return date. Legacy receipts with an unrecorded currency are shown as counts. Admin staff see only their assigned markets.
 - Admin staff can view/record according to scope but must not edit/delete payment history.
 

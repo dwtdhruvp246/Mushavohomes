@@ -2374,3 +2374,411 @@ test('move-out comparison offers only the current tenancy',async t => {
   assert.deepEqual(await comparison.locator('option').evaluateAll(list=>list.map(o=>o.value)),['',current.id]);
   assert.equal(await comparison.inputValue(),current.id);
 });
+
+test('admin invitations expire separately from plans and only fresh links can be shared', async t => {
+  const zw = {id:randomUUID(),name:'Zimbabwe',code:'ZW',currency_code:'USD'};
+  const routes = [
+    ['landlord','Landlords','landlord-management'], ['staff','IPM','staff'],
+    ['management_leader','PMC','management'], ['admin_staff','Staff','team']
+  ];
+  const invites = routes.map(([role])=>({
+    id:randomUUID(),role,email:role+'@example.invalid',country_id:country.id,token:randomUUID(),
+    created_at:'2001-01-01T04:00:00Z',expires_at:'2001-01-03T04:00:00Z',used:false,
+    metadata:{full_name:'Invitee',company_name:'Supplier',staff_type:'freelancer',country_ids:[country.id,zw.id]}
+  }));
+  const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
+    if (call.path === '/rest/v1/countries') return healthy([country,zw]);
+    if (call.path === '/rest/v1/invite_tokens') {
+      if (call.method === 'POST') {
+        const fresh = {...call.body,id:randomUUID(),created_at:new Date().toISOString(),used:false};
+        invites.push(fresh);
+        return healthy(fresh,201);
+      }
+      const query = call.url.searchParams;
+      return healthy(invites.filter(i=>'eq.'+i.role===query.get('role') &&
+        (!query.has('id') || ('eq.'+i.id===query.get('id') && !i.used))));
+    }
+    return accountReads(call,'super_admin');
+  }});
+  await visit('client.html');
+  const button = name => page.getByRole('button',{name,exact:true}).first();
+  for (const [role,nav,id] of routes) {
+    await button('Open navigation').click();
+    await button(nav).click();
+    const row = page.locator('#super-admin-'+id).getByRole('row').filter({hasText:role+'@example.invalid'});
+    await row.getByText('Invite expired',{exact:true}).first().waitFor();
+    assert.equal(await row.getByRole('button',{name:/^Copy|^QR$/}).count(),0);
+    await row.getByRole('button',{name:'Replace invite'}).click();
+    await page.locator('input[type=email]:visible').first().waitFor();
+    assert.equal(await page.locator('input[type=email]:visible').first().inputValue(),role+'@example.invalid');
+    if (role !== 'admin_staff') await button(role === 'landlord' ? 'Close' : 'Cancel').click();
+  }
+  for (const name of [country.name,zw.name]) assert.ok(await page.getByRole('checkbox',{name,exact:true}).isChecked());
+  await button('Create Invite').click();
+  await page.getByText('Invite link created',{exact:true}).waitFor();
+  const fresh = invites.at(-1);
+  assert.equal(fresh.role,'admin_staff');
+  assert.deepEqual(fresh.metadata.country_ids,[country.id,zw.id]);
+  assert.notEqual(fresh.token,invites[3].token);
+  await button('View QR').click();
+  const qr = page.getByRole('dialog');
+  await qr.getByText('#invite='+fresh.token).waitFor();
+  fresh.used = true;
+  await qr.getByRole('button',{name:'Copy Link'}).click();
+  await qr.waitFor({state:'hidden'});
+  await page.getByText('Refresh to check this invitation before continuing.').first().waitFor();
+  assert.equal(await page.getByText('#invite='+fresh.token).count(),0);
+  assert.deepEqual(calls.filter(c=>c.path.endsWith('/invite_tokens') && c.method!=='GET').map(c=>c.method),['POST']);
+});
+
+for (const partner of [false,true]) {
+  test((partner ? 'IPM fees' : 'landlord rent')+' filter and export by ID when names match',async t => {
+    const world = [500,700].map((amount,i) => {
+      const id = randomUUID();
+      const grant = {id:randomUUID(),landlord_id:id,landlord:{id,full_name:'Same name'},staff_profile_id:user.id,
+        status:'approved',all_properties:true,can_view_properties:true,can_view_units:true,can_view_payments:true};
+      const payment = {id:randomUUID(),payment_date:'2026-01-12',amount_paid:amount,receipt_number:'Receipt '+i,
+        payment_method:'cash',payment_purpose:'rent',notes:'Entry '+i,
+        leases:{id:randomUUID(),landlord_id:user.id,tenants:{full_name:'Resident '+i},
+          units:{id:randomUUID(),property_id:id,unit_number:'12',properties:{id,name:'Terrace'}}}};
+      const fee = {id:randomUUID(),landlord_id:id,partner_type:'ipm',partner_staff_id:user.id,amount_paid:amount,
+        paid_at:'2026-01-12',period_start:'2026-01-01',period_end:'2026-01-31',notes:'Entry '+i};
+      return {id,grant,payment,fee,amount};
+    });
+    const {page,visit} = await journey(t,{session:session(),respond(call) {
+      if (call.path.endsWith('/record_audit_event')) return healthy(true);
+      if (partner) {
+        if (call.path === '/rest/v1/profiles') {
+          if (call.url.searchParams.get('id')?.startsWith('in.')) return healthy(world.map(row=>row.grant.landlord));
+          return healthy([{id:user.id,role:'staff',staff_type:'freelancer',landlord_id:world[0].id,
+            email:user.email,full_name:'Portfolio Manager',country_id:country.id}]);
+        }
+        if (call.path === '/rest/v1/staff_permissions') return healthy(world.map(row=>row.grant));
+        if (call.path === '/rest/v1/partner_payments') return healthy(world.map(row=>row.fee));
+      } else if (call.path === '/rest/v1/payments') return healthy(world.map(row=>row.payment));
+      return accountReads(call,partner?'staff':'landlord');
+    }});
+    await page.setViewportSize({width:1366,height:900});
+    await visit('client.html');
+    const button = name => page.getByRole('button',{name,exact:true});
+    await button(partner?'Personal Finance':'Finance').first().click();
+    const filter = page.locator('select[x-model="finance.filters.property"]');
+    const options = filter.locator('option:not([value=""])');
+    await options.nth(1).waitFor({state:'attached'});
+    const labels = await options.allTextContents();
+    assert.equal(new Set(labels).size,2);
+    assert.ok(labels.every(label=>label.startsWith(partner?'Same name':'Terrace')));
+    const total = page.getByRole('article').filter({hasText:partner?'Total Received':'Total Revenue'});
+    for (const [i,group] of world.entries()) {
+      if (i) await page.setViewportSize({width:390,height:844});
+      await filter.selectOption(group.id);
+      await page.getByText('Entry '+i,{exact:true}).waitFor();
+      assert.equal(await page.getByText('Entry '+(1-i),{exact:true}).count(),0);
+      assert.match(await total.innerText(),new RegExp(String(group.amount)));
+      const caption = await filter.locator('option:checked').innerText();
+      const [download] = await Promise.all([page.waitForEvent('download'),button('Download CSV').click()]);
+      const csv = fs.readFileSync(await download.path(),'utf8');
+      assert.equal(csv.split('\n').length,2);
+      assert.ok(csv.includes(caption));
+      assert.ok(csv.includes('Entry '+i));
+      assert.ok(!csv.includes('Entry '+(1-i)));
+    }
+    // A refresh that loses the selected group must not broaden a report to everyone.
+    const removed = world.pop();
+    await button('Refresh').click();
+    const unavailable = filter.locator('option[disabled]');
+    await unavailable.waitFor({state:'attached'});
+    assert.equal(await filter.inputValue(),removed.id);
+    assert.equal(await button('Download CSV').isDisabled(),true);
+    world.push(removed);
+    await button('Refresh').click();
+    await page.getByText('Entry 1',{exact:true}).waitFor();
+    assert.equal(await filter.inputValue(),removed.id);
+    assert.equal(await page.getByText('Entry 0',{exact:true}).count(),0);
+  });
+}
+
+test('pending rent distinguishes exact proof from one cent short and keeps both balances due', async t => {
+  const leases = ['Exact proof','Partial proof'].map((full_name,i) => ({
+    id:randomUUID(),tenant_id:randomUUID(),landlord_id:user.id,unit_id:randomUUID(),status:'active',
+    units:{unit_number:String(i+1),properties:{name:'Sample house'}},tenants:{full_name},
+    monthly_rent:850.10,start_date:'2025-01-01',end_date:'2099-12-31'
+  }));
+  const {page,visit} = await journey(t,{session:session(),respond(call) {
+    if (call.path === '/rest/v1/leases') return healthy(leases);
+    if (call.path.endsWith('/get_active_rent_periods') && call.url.searchParams.get('offset') === '0') {
+      return healthy(leases.map((lease,i) => ({lease_id:lease.id,period_start:'2025-01-01',
+        charged:850.10,verified_paid:100.04,submitted:i ? 750.05 : 750.06})));
+    }
+    return accountReads(call,'landlord');
+  }});
+  await page.setViewportSize({width:1366,height:900});
+  await visit('client.html');
+  await page.getByRole('button',{name:'Payments',exact:true}).first().click();
+  await page.getByRole('button',{name:/^Pending Rent/}).click();
+  for (const [name,submission,status] of [
+    ['Exact proof',/750[.,]06/,'Awaiting review'], ['Partial proof',/750[.,]05/,'Partially submitted']
+  ]) {
+    const row = page.getByRole('row').filter({hasText:name});
+    await row.getByRole('button',{name:'Review submission'}).waitFor();
+    const cells = row.getByRole('cell');
+    assert.match(await cells.nth(5).innerText(),submission);
+    assert.match(await cells.nth(6).innerText(),/750[.,]06/);
+    assert.equal(await cells.nth(7).innerText(),status);
+  }
+});
+
+for (const role of ['super_admin','admin_staff']) {
+  test(role + ' keeps dashboard totals and legacy payers independent of other page filters', async t => {
+    const zw = {id:randomUUID(),name:'Zimbabwe',code:'ZW',currency_code:'USD'};
+    const markets = [zw,country];
+    const ipm = {id:randomUUID(),role:'staff',staff_type:'freelancer',full_name:'City Manager',email:'ipm@example.invalid',country_id:zw.id};
+    const pmc = {id:randomUUID(),company_name:'River Homes',country_id:zw.id};
+    const tenant = {id:randomUUID(),landlord_id:randomUUID(),full_name:'Resident'};
+    const properties = markets.map(() => ({id:randomUUID(),landlord_id:tenant.landlord_id}));
+    const receipts = markets.map((market,i) => ({
+      id:randomUUID(),country_id:market.id,amount_paid:i ? 60 : 40,currency_code:'USD',paid_at:'2026-01-15'
+    }));
+    const tables = {
+      countries:markets, platform_payments:receipts, properties, tenants:[tenant],
+      leases:properties.map(p => ({id:randomUUID(),status:'active',tenant_id:tenant.id,landlord_id:p.landlord_id,units:{property_id:p.id}})),
+      management_landlord_permissions:[{management_company_id:pmc.id,landlord_id:tenant.landlord_id,status:'approved',all_properties:false,property_ids:[properties[0].id]}],
+      management_companies:[pmc,{...pmc,id:randomUUID(),country_id:country.id,company_name:'Another company'}],
+      admin_staff_country_assignments:markets.map(market => ({country_id:market.id,staff_profile_id:user.id})),
+      admin_platform_cash_report:[
+        {country:zw.id,gross:'40.00',refunded:'0.00',net:'40.00',receipt_count:1,refund_count:0},
+        {country:country.id,gross:'60.00',refunded:'9.00',net:'51.00',receipt_count:1,refund_count:1},
+        {country:'all',gross:'100.00',refunded:'9.00',net:'91.00',receipt_count:2,refund_count:1}
+      ].map(row => ({...row,currency:'USD',period:'all'}))
+    };
+    const {page,visit} = await journey(t,{session:session(),respond(call) {
+      const table = call.path.split('/').pop();
+      if (table === 'profiles' && call.url.searchParams.has('id')) return accountReads(call,role);
+      if (table === 'profiles' && call.url.searchParams.get('role') === 'eq.staff') {
+        return healthy([ipm,{...ipm,id:randomUUID(),country_id:country.id,full_name:'Another manager'}]);
+      }
+      if (tables[table]) return healthy(tables[table]);
+      return accountReads(call,'super_admin');
+    }});
+    const mobile = role === 'admin_staff';
+    if (!mobile) await page.setViewportSize({width:1366,height:900});
+    await visit('client.html');
+    const go = async name => {
+      await page.getByRole('button',{name:'Open navigation'}).click();
+      await page.getByRole('button',{name,exact:true}).first().click();
+    };
+    await go('Finance');
+    const finance = page.locator('#super-admin-finance');
+    await finance.getByRole('button',{name:/Zimbabwe/}).click();
+    const net = finance.getByRole('row',{name:/Net cash receipts/});
+    await net.getByText('USD 40.00',{exact:true}).waitFor();
+    await go('Dashboard');
+    const dashboard = page.locator('#super-admin-dashboard');
+    await dashboard.getByText(mobile ? /all your assigned countries/ : /all countries/).waitFor();
+    await dashboard.getByText('USD 91.00',{exact:true}).waitFor();
+    for (const amount of ['USD 40.00','USD 60.00']) await dashboard.getByRole('cell',{name:amount}).waitFor();
+    await go('IPM');
+    await page.locator('#super-admin-staff').getByRole('searchbox').fill('Other name');
+    await page.getByText('No IPM accounts yet.').waitFor();
+    await go('PMC');
+    const companies = page.locator('#super-admin-management');
+    const river = companies.getByRole('row').filter({hasText:'River Homes'});
+    assert.equal(await river.getByRole('cell').nth(5).innerText(),'1');
+    await companies.getByRole('combobox',{name:'Status'}).selectOption('pending');
+    await companies.getByText('No PMCs yet.').waitFor();
+    await go('Finance');
+    await net.getByText('USD 40.00',{exact:true}).waitFor();
+    const form = finance.locator('#admin-finance-form');
+    const payer = form.locator('select[x-model="admin.financeForm.accountId"]');
+    for (const [type,id] of [['staff',ipm.id],['management',pmc.id]]) {
+      await form.getByRole('combobox',{name:'Payment for',exact:true}).selectOption(type);
+      await payer.selectOption(id);
+      assert.equal(await payer.inputValue(),id);
+      assert.deepEqual(await payer.locator('option').evaluateAll(options => options.map(o => o.value)),['',id]);
+    }
+  });
+}
+
+for (const kind of ['personal staff','IPM','PMC staff']) {
+  test(kind+' see who manages staff without a directory or private rental totals', async t => {
+    const owner = randomUUID(), company = {id:randomUUID(),subscription_status:'active'};
+    const pmc = kind === 'PMC staff', personal = kind === 'personal staff';
+    const profile = {id:user.id,role:pmc?'management_staff':'staff',staff_type:kind==='IPM'?'freelancer':'landlord',
+      email:user.email,full_name:'Delegate',country_id:country.id,landlord_id:owner};
+    const grant = {id:randomUUID(),landlord_id:owner,landlord:{id:owner,full_name:'Owner'},staff_profile_id:user.id,
+      status:'approved',all_properties:true,can_view_properties:true,can_view_payments:true,can_manage_staff:true,can_view_finance:true};
+    const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
+      if (call.path === '/rest/v1/profiles' && call.url.searchParams.has('id')) return healthy([profile]);
+      if (call.path === '/rest/v1/staff_permissions') return healthy([grant]);
+      if (call.path === '/rest/v1/management_staff_permissions') return healthy([{...grant,company,management_company_id:company.id}]);
+      if (call.path === '/rest/v1/management_landlord_permissions') return healthy([{...grant,management_company_id:company.id}]);
+      return accountReads(call,profile.role);
+    }});
+    const button = name => page.getByRole('button',{name,exact:true}).first();
+    await page.setViewportSize({width:1366,height:900});
+    await visit('client.html');
+    await button('Staff').waitFor();
+    const start = calls.length;
+    await button('Staff').click();
+    const message = page.getByRole('status').filter({hasText:pmc?/Only the PMC leader/:/Only the landlord/});
+    await message.waitFor();
+    assert.match(await message.innerText(),/staff list/);
+    for (const name of ['Invite Staff','Regenerate','Edit','Delete']) assert.equal(await button(name).count(),0,name);
+    assert.equal(await page.getByText(/No staff|Approve staff and PMC requests/).count(),0);
+    assert.equal(calls.slice(start).some(call=>/\/(invite_tokens|staff_permissions|management_staff_permissions)$/.test(call.path)),false);
+    if (personal) {
+      await button('Finance').click();
+      await page.setViewportSize({width:360,height:760});
+      await page.getByText('Only the landlord can view rental income reports.',{exact:true}).waitFor();
+      await page.locator('[x-data="mushavoApp()"]').evaluate(el => Alpine.$data(el).refreshCurrentPage());
+      await button('View payments').waitFor();
+      assert.equal(await button('Download CSV').count(),0);
+      assert.equal(await page.getByText(/Total Revenue|Monthly Revenue|Revenue by Property|No revenue/).count(),0);
+      assert.equal(calls.slice(start).some(call=>/\/(payments|partner_reconciliations|partner_payments)$/.test(call.path)),false);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+      await button('View payments').click();
+      await page.getByRole('heading',{name:'Payments',exact:true}).first().waitFor();
+    } else {
+      await Promise.all([
+        page.waitForResponse(response => response.url().startsWith(api.origin+'/rest/v1/partner_payments?')),
+        button('Personal Finance').click()
+      ]);
+      await page.getByText('Total Received',{exact:true}).first().waitFor();
+      const fees = calls.slice(start).find(call=>call.path === '/rest/v1/partner_payments');
+      assert.equal(fees.url.searchParams.get(pmc?'management_company_id':'partner_staff_id'),'eq.'+(pmc?company.id:user.id));
+      assert.equal(calls.slice(start).some(call=>call.path === '/rest/v1/payments'),false);
+    }
+  });
+}
+
+test('landlord invitation explains the limits of staff and finance permissions', async t => {
+  const {page,visit} = await journey(t,{session:session(),respond(call) {
+    if (call.path === '/rest/v1/landlord_subscriptions') return healthy([{status:'active',personal_staff_limit:2}]);
+    return accountReads(call,'landlord');
+  }});
+  await page.setViewportSize({width:1366,height:900});
+  await visit('client.html');
+  const button = name => page.getByRole('button',{name,exact:true}).first();
+  await button('Staff').click();
+  await button('Invite Staff').click();
+  await page.setViewportSize({width:360,height:760});
+  for (const [name,scope] of [['Manage staff',/Opens the Staff page only.*Only the landlord/],
+    ['View finance',/assigned properties.*Only the landlord can view rental income reports/]]) {
+    const input = page.getByRole('checkbox',{name,exact:true});
+    const description = page.locator('#'+await input.getAttribute('aria-describedby'));
+    await description.scrollIntoViewIfNeeded();
+    assert.match((await description.innerText()).replace(/\s+/g,' '),scope);
+  }
+});
+
+for (const access of ['view only','log only','verify','verify without unit visibility']) {
+  test('staff direct payment controls respect '+access+' permission on both pages', async t => {
+    const hidden = access === 'verify without unit visibility';
+    const owner = randomUUID();
+    const property = {id:randomUUID(),landlord_id:owner,name:'Test House'};
+    const unit = {id:randomUUID(),property_id:property.id,properties:property,unit_number:'P29',status:'occupied',monthly_rent:500};
+    const tenant = {id:randomUUID(),profile_id:randomUUID(),landlord_id:owner,invite_accepted:true,full_name:'Test Resident'};
+    const lease = {id:randomUUID(),landlord_id:owner,unit_id:unit.id,tenant_id:tenant.id,status:'active',units:unit,
+      tenants:tenant,start_date:'2025-01-01',end_date:'2099-12-31',monthly_rent:500,deposit_amount:0};
+    const permission = {id:randomUUID(),staff_profile_id:user.id,landlord_id:owner,status:'approved',
+      all_properties:false,property_ids:[property.id],can_view_properties:true,can_view_units:true,
+      can_view_leases:true,can_view_tenants:true,can_view_payments:true,
+      can_log_payments:access==='log only',can_verify_payments:access==='verify' || hidden};
+    if (hidden) {
+      Object.assign(permission,{can_view_properties:false,can_view_units:false,can_view_leases:false,can_view_tenants:false});
+      Object.assign(lease,{units:null,tenants:null});
+    }
+    const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
+      if (call.path.endsWith('/unit_assigned_staff')) return healthy([]);
+      if (/\/(get_payment_form_rent_periods|get_active_rent_periods)$/.test(call.path)) {
+        if (call.url.searchParams.get('offset') !== '0') return healthy([]);
+        return healthy([{lease_id:lease.id,period_start:'2025-01-01',due_date:'2025-01-01',charged:500,verified_paid:0,submitted:0}]);
+      }
+      if (call.method === 'GET') {
+        if (call.path === '/rest/v1/profiles') return healthy([{id:user.id,role:'staff',staff_type:'landlord',
+          landlord_id:owner,email:user.email,full_name:'Payments Staff',country_id:country.id}]);
+        if (call.path === '/rest/v1/staff_permissions') return healthy([permission]);
+        if (call.path === '/rest/v1/landlord_subscriptions') return healthy([{status:'active',subscription_plan:'starter',expires_at:'2099-01-01'}]);
+        if (call.path === '/rest/v1/properties') return healthy(hidden ? [] : [property]);
+        if (call.path === '/rest/v1/units') return healthy(hidden ? [] : [unit]);
+        if (call.path === '/rest/v1/tenants') return healthy(hidden ? [] : [tenant]);
+        if (call.path === '/rest/v1/leases') return healthy([lease]);
+      }
+      return accountReads(call,'staff');
+    }});
+    const button = name => page.getByRole('button',{name,exact:true});
+    const explanation = page.getByText(/You need the Verify payments permission/);
+    await page.setViewportSize({width:1366,height:900});
+    await visit('client.html');
+    if (hidden) {
+      await button('Payments').first().click();
+      const label = 'Lease #'+lease.id.slice(0,8);
+      const row = page.getByRole('row').filter({hasText:label});
+      await row.getByRole('button',{name:'Log payment',exact:true}).click();
+      const picker = page.getByRole('combobox',{name:'Lease',exact:true});
+      assert.equal(await picker.inputValue(),lease.id);
+      assert.ok((await picker.innerText()).includes(label));
+      assert.doesNotMatch(await picker.innerText(),/Test House|Test Resident|P29/);
+      return;
+    }
+    await button('Properties').first().click();
+    await button('Open Units').click();
+    await page.getByRole('row').filter({hasText:'P29'}).getByRole('button',{name:'View',exact:true}).click();
+    await page.locator('[x-text*="propertyUnit.currentLease.tenant"]').filter({hasText:'Test Resident'}).waitFor();
+    assert.equal(await button('Log Payment').count(),Number(access==='verify'));
+    assert.equal(await explanation.isVisible(),access==='log only');
+    if (access==='verify') {
+      await button('Log Payment').click();
+      await page.locator('input[x-ref="unitPaymentProofInput"]').waitFor();
+    }
+    await button('Payments').first().click();
+    await page.getByRole('row').filter({hasText:'P29'}).first().waitFor();
+    assert.equal(await button('Log Payment Manually').count(),Number(access==='verify'));
+    assert.equal(await button('Log payment').count(),Number(access==='verify'));
+    assert.equal(await explanation.isVisible(),access==='log only');
+    if (access==='verify') {
+      await button('Log payment').click();
+      await button('Save Payment').waitFor();
+      assert.equal(await page.getByRole('combobox',{name:'Lease',exact:true}).inputValue(),lease.id);
+    }
+    assert.equal(calls.filter(c=>c.method==='POST' && /\/(payments|payment_submissions|accept_payment_submission)$/.test(c.path)).length,0);
+  });
+}
+
+test('ordinary sign-in and a later role change both discard stored super-admin Pricing for staff', async t => {
+  let role = 'admin_staff';
+  const active = session();
+  const {page,visit,calls} = await journey(t,{respond(call) {
+    if (call.path === '/auth/v1/token') return healthy(active);
+    if (call.path === '/rest/v1/admin_staff_country_assignments') return healthy([{country_id:country.id,staff_profile_id:user.id}]);
+    if (call.path === '/rest/v1/profiles' && call.url.searchParams.has('id')) return accountReads(call,role);
+    return accountReads(call,'super_admin');
+  }});
+  const route = 'mushavo_current_page_' + user.id;
+  await visit('client.html');
+  await page.evaluate(k => sessionStorage.setItem(k,'admin-pricing'),route);
+  await signIn(page,'fixture-sign-in');
+  const dashboard = page.locator('#super-admin-dashboard');
+  const pricing = page.locator('#super-admin-pricing');
+  async function checkStaff() {
+    await dashboard.waitFor();
+    assert.equal(await pricing.count(),0);
+    assert.deepEqual(await page.evaluate(k => [localStorage.getItem(k),sessionStorage.getItem(k)],route),
+      ['admin-dashboard','admin-dashboard']);
+    await page.getByRole('button',{name:'Open navigation'}).click();
+    assert.equal(await page.getByRole('button',{name:'Pricing',exact:true}).count(),0);
+  }
+  await checkStaff();
+  role = 'super_admin';
+  await page.reload();
+  await page.getByRole('button',{name:'Open navigation'}).click();
+  await page.getByRole('button',{name:'Pricing',exact:true}).first().click();
+  await pricing.waitFor();
+  assert.equal(await page.evaluate(k => localStorage.getItem(k),route),'admin-pricing');
+  role = 'admin_staff';
+  await page.setViewportSize({width:1366,height:900});
+  await page.reload();
+  await checkStaff();
+  assert.ok(calls.some(c => c.path === '/auth/v1/token'));
+  assert.ok(!calls.some(c => c.path === '/rest/v1/pricing_plans' && c.method !== 'GET'));
+});

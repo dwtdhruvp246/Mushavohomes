@@ -30,7 +30,7 @@ function fixture(staff = false) {
     : {id:'owner', role:'landlord'};
   app.user = {id:app.profile.id};
   app.$refs = {};
-  Object.assign(app.permissions,{can_view_payments:true, can_verify_payments:true});
+  Object.assign(app.permissions,{all_properties:true,can_view_payments:true, can_verify_payments:true});
   app.payments.leases = ['A','B'].map(id => ({
     id, landlord_id:'owner', status:'active', tenant_id:'tenant-'+id, unit_id:'unit-'+id
   }));
@@ -270,3 +270,71 @@ test('a refresh keeps proof for the same tenant but discards it if the lease dis
     assert.equal(app.payments.manualForm.proofFile,null);
   }
 });
+
+for (const role of ['staff','management_leader','management_staff']) {
+  test(role+' direct entry needs the active owner, property, View and Verify grants',async () => {
+    const {app,writes} = fixture(true);
+    app.closePaymentModal();
+    app.profile.role = role;
+    const contract = {landlord_id:'owner',status:'approved',can_view_payments:true,can_verify_payments:true,
+      property_ids:['property-A']};
+    app.managementContext.activeLandlordId = 'owner';
+    app.managementContext.relationships = [contract];
+    Object.assign(app.permissions,{all_properties:false,property_ids:['property-A'],can_log_payments:true});
+    for (const l of app.payments.leases) l.unit = {id:l.unit_id,property_id:'property-'+l.id};
+    const [lease,other] = app.payments.leases;
+    Object.assign(app.propertyUnit,{selectedUnit:lease.unit,currentLease:lease});
+    const denied = async () => {
+      await app.prepareUnitPayment();
+      assert.notEqual(app.propertyUnit.detailMode,'payment');
+      assert.equal(app.openManualPaymentModal(),false);
+      await app.openManualPaymentForPending({leaseId:'A'});
+      assert.equal(app.payments.modal,'');
+      assert.equal(app.manualPaymentLeases().length,0);
+      assert.deepEqual(writes,[]);
+    };
+    app.permissions.can_verify_payments = false;
+    await denied();
+    assert.equal(app.canReviewSubmission({lease},false),false);
+    assert.equal(app.canReviewSubmission({lease},true),false);
+    assert.equal(app.canRecordPartnerPayment(),true,'the partner fee permission is unchanged');
+    app.permissions.can_verify_payments = true;
+    app.permissions.can_view_payments = false;
+    await denied();
+    app.permissions.can_view_payments = true;
+    if (role !== 'staff') {
+      contract.can_verify_payments = false;
+      await denied();
+      contract.can_verify_payments = true;
+      contract.landlord_id = 'another';
+      await denied();
+      contract.landlord_id = 'owner';
+      contract.property_ids = [];
+      await denied();
+      contract.property_ids = ['property-B'];
+      await denied();
+      contract.property_ids = ['property-A','property-B'];
+    }
+    const privateUnit = {...lease,unit:null,paymentScope:app.paymentLeaseScope()};
+    assert.equal(app.canCreditPaymentLease(privateUnit),true);
+    assert.equal(app.canCreditPaymentLease({...privateUnit,paymentScope:null}),false);
+    assert.equal(app.canCreditPaymentLease({...privateUnit,unit:other.unit}),false);
+    assert.equal(app.canCreditPaymentLease({...privateUnit,landlord_id:'another'}),false);
+    app.permissions.property_ids = ['property-B'];
+    assert.equal(app.canCreditPaymentLease(privateUnit),false,'grant change requires a new scoped read');
+    app.permissions.property_ids = ['property-A'];
+    assert.equal(app.canVerifyPayments(other.unit),false);
+    assert.deepEqual(Array.from(app.manualPaymentLeases(),l => l.id),['A']);
+    await app.openManualPaymentForPending({leaseId:'B'});
+    assert.equal(app.payments.modal,'');
+    await app.openManualPaymentForPending({leaseId:'A'});
+    assert.equal(app.payments.modal,'manual');
+    await app.prepareUnitPayment();
+    assert.equal(app.propertyUnit.detailMode,'payment');
+    if (role === 'management_staff') contract.can_verify_payments = false;
+    else app.permissions.property_ids = [];
+    await app.logPaymentForSelectedUnit();
+    await app.logManualPayment();
+    assert.deepEqual(writes,[],'removing permission blocks both open forms');
+  });
+}

@@ -703,7 +703,7 @@
           <div class="mb-4 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
             <div>
               <h1 class="text-xl font-bold text-slate-900 sm:text-2xl">Dashboard</h1>
-              <p class="mt-1 text-[13px] leading-snug text-slate-600 sm:text-sm">A quick view of landlords, finance, enquiries, IPM, PMC, and admin notes.</p>
+              <p class="mt-1 text-[13px] leading-snug text-slate-600 sm:text-sm" x-text="profile?.role === 'admin_staff' ? 'This dashboard covers all your assigned countries.' : 'This dashboard covers all countries.'"></p>
             </div>
             <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="loadSuperAdminData" :disabled="admin.loading">Refresh</button>
           </div>
@@ -727,7 +727,7 @@
               <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-3 py-3 sm:px-5 sm:py-4">
                 <div>
                   <h2 class="text-base font-bold text-slate-900">Finance Snapshot</h2>
-                  <p class="mt-1 text-xs text-slate-500">Latest platform payments recorded.</p>
+                  <p class="mt-1 text-xs text-slate-500">Latest payments before refunds.</p>
                 </div>
                 <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click.prevent.stop="navigate('admin-finance', $event)">View Finance</button>
               </div>
@@ -990,6 +990,7 @@
                   <option value="expired">Expired</option>
                   <option value="suspended">Suspended</option>
                   <option value="pending">Pending invite</option>
+                  <option value="invite-expired">Invite expired</option>
                   <option value="archived">Archived</option>
                 </select>
               </label>
@@ -1023,7 +1024,7 @@
                     <tr class="odd:bg-white even:bg-slate-50/60">
                       <td class="px-4 py-3">
                         <div class="font-semibold text-slate-900" x-text="row.full_name"></div>
-                        <div class="mt-1 text-xs text-slate-500" x-text="row.archived_at ? 'Archived' : (row.accepted ? 'Accepted' : 'Pending invite')"></div>
+                        <div class="mt-1 text-xs text-slate-500" x-text="row.archived_at ? 'Archived' : (row.accepted ? 'Accepted' : adminInviteLabel(row))"></div>
                       </td>
                       <td class="px-4 py-3 text-slate-700" x-text="row.country_name || adminCountryName(row.country_id)"></td>
                       <td class="px-4 py-3 text-slate-700" x-text="row.email"></td>
@@ -1047,8 +1048,9 @@
                           <button x-show="canUseAdminDestructiveActions() && row.accepted && !row.archived_at" class="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50" type="button" @click="deleteLandlord(row)">Archive</button>
                           <button x-show="canUseAdminDestructiveActions() && row.archived_at" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="unarchiveLandlord(row)">Unarchive</button>
                           <button x-show="canUseAdminDestructiveActions()" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="permanentlyDeleteLandlord(row)">Delete</button>
-                          <button x-show="row.invite_link && !row.accepted" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="copyText(row.invite_link)">Copy Invite</button>
-                          <button x-show="row.invite_link && !row.accepted" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openQrDialog(row.invite_link, 'Landlord invite QR code')">QR</button>
+                          <button x-show="row.can_replace_invite" class="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="useAdminInvite(row)">Replace invite</button>
+                          <button x-show="row.invite_link && !row.accepted" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="useAdminInvite(row.invite_link)">Copy Invite</button>
+                          <button x-show="row.invite_link && !row.accepted" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="useAdminInvite(row.invite_link, 'Landlord invite QR code')">QR</button>
                         </div>
                       </td>
                     </tr>
@@ -1059,6 +1061,7 @@
           </div>
         </section>
 
+        <template x-if="profile?.role === 'super_admin'">
         <section x-show="currentPage === 'admin-pricing'" id="super-admin-pricing" class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 xl:max-w-[calc(100vw-4rem)] 2xl:max-w-[1800px]">
           <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -1144,6 +1147,7 @@
             </div>
           </div>
         </section>
+        </template>
 
         <section x-show="currentPage === 'admin-finance'" id="super-admin-finance" class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 xl:max-w-[calc(100vw-4rem)] 2xl:max-w-[1800px]">
           <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -1223,14 +1227,14 @@
                 <span class="mb-2 block text-sm font-medium text-slate-700" x-text="admin.financeForm.payerType === 'staff' ? 'IPM' : (admin.financeForm.payerType === 'management' ? 'PMC' : 'Landlord')"></span>
                 <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="admin.financeForm.accountId" @change="resetAdminFinancePlanSelection()" required x-effect='$nextTick(() => { $el.value = admin.financeForm.accountId ?? "" })'>
                   <option value="" x-text="admin.financeForm.payerType === 'staff' ? 'Select IPM' : (admin.financeForm.payerType === 'management' ? 'Select PMC' : 'Select landlord')"></option>
-                  <template x-for="row in adminCountryLandlords().filter(item => item.accepted)" :key="row.profile_id">
-                    <option x-show="admin.financeForm.payerType === 'landlord'" :value="row.profile_id" x-text="`${row.full_name} - ${row.email}`"></option>
+                  <template x-for="row in (admin.financeForm.payerType === 'landlord' ? adminCountryLandlords().filter(item => item.accepted) : [])" :key="row.profile_id">
+                    <option :value="row.profile_id" x-text="`${row.full_name} - ${row.email}`"></option>
                   </template>
-                  <template x-for="company in selectedAdminManagementCompanies().filter(item => item.accepted && !item.archived_at)" :key="`finance-management-${company.id}`">
-                    <option x-show="admin.financeForm.payerType === 'management'" :value="company.id" x-text="`${company.company_name} - ${company.email || adminCountryName(company.country_id)}`"></option>
+                  <template x-for="company in (admin.financeForm.payerType === 'management' ? selectedAdminAcceptedManagementCompanies() : [])" :key="`finance-management-${company.id}`">
+                    <option :value="company.id" x-text="`${company.company_name} - ${company.email || adminCountryName(company.country_id)}`"></option>
                   </template>
-                  <template x-for="staffRow in selectedAdminAcceptedStaffProfiles()" :key="`finance-staff-${staffRow.id}`">
-                    <option x-show="admin.financeForm.payerType === 'staff'" :value="staffRow.id" x-text="`${staffRow.full_name || staffRow.email} - ${staffRow.email} (${adminCountryName(adminStaffCountryId(staffRow))})`"></option>
+                  <template x-for="staffRow in (admin.financeForm.payerType === 'staff' ? selectedAdminAcceptedStaffProfiles() : [])" :key="`finance-staff-${staffRow.id}`">
+                    <option :value="staffRow.id" x-text="`${staffRow.full_name || staffRow.email} - ${staffRow.email} (${adminCountryName(adminStaffCountryId(staffRow))})`"></option>
                   </template>
                 </select>
               </label>
@@ -1405,7 +1409,7 @@
           </div>
         </template>
 
-        <template x-if="admin.modal === 'pricing-plan'">
+        <template x-if="admin.modal === 'pricing-plan' && profile?.role === 'super_admin'">
           <div class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/40 px-4 py-8">
             <section class="mx-auto w-full max-w-4xl rounded-xl border border-slate-200 bg-white p-6 shadow-soft">
               <div class="mb-5 flex items-start justify-between gap-4">
@@ -1612,8 +1616,8 @@
               <template x-if="admin.generatedInviteLink">
                 <div class="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm">
                   <p class="font-semibold text-emerald-800">Invite created.</p>
-                  <button class="mt-2 text-left font-mono text-xs text-emerald-700 underline" type="button" @click="copyText(admin.generatedInviteLink)" x-text="admin.generatedInviteLink"></button>
-                  <button class="ml-3 mt-2 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="openQrDialog(admin.generatedInviteLink, 'Invite QR code')">View QR</button>
+                  <button class="mt-2 text-left font-mono text-xs text-emerald-700 underline" type="button" @click="useAdminInvite(admin.generatedInviteLink)" x-text="admin.generatedInviteLink"></button>
+                  <button class="ml-3 mt-2 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="useAdminInvite(admin.generatedInviteLink, 'Invite QR code')">View QR</button>
                 </div>
               </template>
 
@@ -1788,6 +1792,7 @@
                   <option value="expired">Expired</option>
                   <option value="suspended">Suspended</option>
                   <option value="pending">Pending invite</option>
+                  <option value="invite-expired">Invite expired</option>
                   <option value="archived">Archived</option>
                 </select>
               </label>
@@ -1815,7 +1820,7 @@
                   </template>
                   <template x-for="company in selectedAdminManagementCompanies()" :key="company.rowKey">
                     <tr class="odd:bg-white even:bg-slate-50/60">
-                      <td class="px-4 py-3"><p class="font-semibold text-slate-900" x-text="company.company_name"></p><p class="mt-1 text-xs text-slate-500" x-text="company.archived_at ? 'Archived' : (company.accepted ? 'Accepted' : 'Pending invite')"></p></td>
+                      <td class="px-4 py-3"><p class="font-semibold text-slate-900" x-text="company.company_name"></p><p class="mt-1 text-xs text-slate-500" x-text="company.archived_at ? 'Archived' : (company.accepted ? 'Accepted' : adminInviteLabel(company))"></p></td>
                       <td class="px-4 py-3 text-slate-700" x-text="company.country_name || adminCountryName(company.country_id)"></td>
                       <td class="px-4 py-3"><p class="font-semibold text-slate-900" x-text="company.leader_name || '-'"></p><p class="mt-1 text-xs text-slate-500" x-text="company.email || '-'"></p></td>
                       <td class="px-4 py-3 text-slate-700" x-text="company.landlord_count || 0"></td>
@@ -1836,8 +1841,9 @@
                           <button x-show="canUseAdminDestructiveActions() && company.accepted && !company.archived_at" class="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50" type="button" @click="archiveManagementCompany(company)">Archive</button>
                           <button x-show="canUseAdminDestructiveActions() && company.archived_at" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="unarchiveManagementCompany(company)">Unarchive</button>
                           <button x-show="canUseAdminDestructiveActions()" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="permanentlyDeleteManagementCompany(company)">Delete</button>
-                          <button x-show="company.invite_link && !company.accepted" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="copyText(company.invite_link)">Copy Invite</button>
-                          <button x-show="company.invite_link && !company.accepted" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openQrDialog(company.invite_link, 'PMC invite QR code')">QR</button>
+                          <button x-show="company.can_replace_invite" class="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="useAdminInvite(company)">Replace invite</button>
+                          <button x-show="company.invite_link && !company.accepted" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="useAdminInvite(company.invite_link)">Copy Invite</button>
+                          <button x-show="company.invite_link && !company.accepted" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="useAdminInvite(company.invite_link, 'PMC invite QR code')">QR</button>
                         </div>
                       </td>
                     </tr>
@@ -2121,6 +2127,7 @@
                   <option value="active">Active</option>
                   <option value="suspended">Suspended</option>
                   <option value="pending">Pending invite</option>
+                  <option value="invite-expired">Invite expired</option>
                   <option value="archived">Archived</option>
                 </select>
               </label>
@@ -2144,17 +2151,18 @@
                   </template>
                   <template x-for="staffRow in selectedAdminTeamStaff()" :key="staffRow.rowKey">
                     <tr class="odd:bg-white even:bg-slate-50/60">
-                      <td class="px-4 py-3"><p class="font-semibold text-slate-900" x-text="staffRow.full_name || '-'"></p><p class="mt-1 text-xs text-slate-500" x-text="staffRow.accepted ? 'Accepted' : 'Invite pending'"></p></td>
+                      <td class="px-4 py-3"><p class="font-semibold text-slate-900" x-text="staffRow.full_name || '-'"></p><p class="mt-1 text-xs text-slate-500" x-text="staffRow.accepted ? 'Accepted' : adminInviteLabel(staffRow)"></p></td>
                       <td class="px-4 py-3 text-slate-700" x-text="staffRow.email"></td>
                       <td class="px-4 py-3 text-slate-700" x-text="staffRow.phone || '-'"></td>
                       <td class="px-4 py-3 text-slate-700" x-text="staffRow.country_name || adminCountryNames(staffRow.country_ids, staffRow.country_id)"></td>
-                      <td class="px-4 py-3"><span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="statusBadgeClass(staffRow.archived_at ? 'archived' : (staffRow.accepted ? (staffRow.staff_subscription_status === 'suspended' ? 'suspended' : 'active') : 'trial'))" x-text="staffRow.archived_at ? 'Archived' : (staffRow.accepted ? (staffRow.staff_subscription_status === 'suspended' ? 'Suspended' : 'Active') : 'Pending')"></span></td>
+                      <td class="px-4 py-3"><span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="statusBadgeClass(staffRow.archived_at ? 'archived' : (staffRow.accepted ? (staffRow.staff_subscription_status === 'suspended' ? 'suspended' : 'active') : (staffRow.invite_expired ? 'expired' : 'trial')))" x-text="staffRow.archived_at ? 'Archived' : (staffRow.accepted ? (staffRow.staff_subscription_status === 'suspended' ? 'Suspended' : 'Active') : adminInviteLabel(staffRow, 'Pending'))"></span></td>
                       <td class="px-4 py-3 text-slate-700" x-text="formatDate(staffRow.created_at)"></td>
                       <td class="px-4 py-3">
                         <div class="flex flex-wrap gap-2">
                           <button x-show="!staffRow.archived_at" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openAdminTeamStaffEdit(staffRow)">Edit</button>
-                          <button x-show="staffRow.accepted === false && staffRow.invite_link" class="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="copyText(staffRow.invite_link)">Copy Link</button>
-                          <button x-show="staffRow.accepted === false && staffRow.invite_link" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openQrDialog(staffRow.invite_link, 'Staff invite QR code')">QR</button>
+                          <button x-show="staffRow.can_replace_invite" class="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="useAdminInvite(staffRow)">Replace invite</button>
+                          <button x-show="staffRow.accepted === false && staffRow.invite_link" class="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="useAdminInvite(staffRow.invite_link)">Copy Link</button>
+                          <button x-show="staffRow.accepted === false && staffRow.invite_link" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="useAdminInvite(staffRow.invite_link, 'Staff invite QR code')">QR</button>
                           <button x-show="staffRow.accepted && !staffRow.archived_at && staffRow.staff_subscription_status !== 'suspended'" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="suspendAdminTeamStaff(staffRow)">Suspend</button>
                           <button x-show="staffRow.accepted && !staffRow.archived_at && staffRow.staff_subscription_status === 'suspended'" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="reactivateAdminTeamStaff(staffRow)">Reactivate</button>
                           <button x-show="staffRow.accepted && !staffRow.archived_at" class="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50" type="button" @click="archiveAdminTeamStaff(staffRow)">Archive</button>
@@ -2378,6 +2386,7 @@
                   <option value="trial">Trial</option>
                   <option value="active">Active</option>
                   <option value="expired">Expired</option>
+                  <option value="invite-expired">Invite expired</option>
                   <option value="suspended">Suspended</option>
                   <option value="archived">Archived</option>
                 </select>
@@ -2407,7 +2416,7 @@
                   </template>
                   <template x-for="staffRow in selectedAdminStaffProfiles()" :key="staffRow.rowKey || staffRow.id">
                     <tr class="odd:bg-white even:bg-slate-50/60">
-                      <td class="px-4 py-3"><p class="font-semibold text-slate-900" x-text="staffRow.full_name || '-'"></p><p class="mt-1 text-xs text-slate-500" x-text="staffRow.accepted === false ? 'Invite pending' : (staffRow.email_verified ? 'Email verified' : 'Account active')"></p></td>
+                      <td class="px-4 py-3"><p class="font-semibold text-slate-900" x-text="staffRow.full_name || '-'"></p><p class="mt-1 text-xs text-slate-500" x-text="staffRow.accepted === false ? adminInviteLabel(staffRow) : (staffRow.email_verified ? 'Email verified' : 'Account active')"></p></td>
                       <td class="px-4 py-3 text-slate-700" x-text="staffRow.email"></td>
                       <td class="px-4 py-3 text-slate-700" x-text="staffRow.phone || '-'"></td>
                       <td class="px-4 py-3 text-slate-700" x-text="staffRow.country_name || adminCountryName(adminStaffCountryId(staffRow)) || '-'"></td>
@@ -2426,8 +2435,9 @@
                           <button x-show="staffRow.accepted !== false && staffRow.id" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openAccountPaymentHistory('staff', staffRow)">View Payments</button>
                           <button x-show="staffRow.accepted !== false && !staffRow.archived_at && staffSubscriptionDisplayStatus(staffRow) !== 'suspended'" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="suspendAdminStaff(staffRow)">Suspend</button>
                           <button x-show="staffRow.accepted !== false && !staffRow.archived_at && staffSubscriptionDisplayStatus(staffRow) === 'suspended'" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="unsuspendAdminStaff(staffRow)">Unsuspend</button>
-                          <button x-show="staffRow.accepted === false && staffRow.invite_link" class="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="copyText(staffRow.invite_link)">Copy Link</button>
-                          <button x-show="staffRow.accepted === false && staffRow.invite_link" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openQrDialog(staffRow.invite_link, 'IPM invite QR code')">QR</button>
+                          <button x-show="staffRow.can_replace_invite" class="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="useAdminInvite(staffRow)">Replace invite</button>
+                          <button x-show="staffRow.accepted === false && staffRow.invite_link" class="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="useAdminInvite(staffRow.invite_link)">Copy Link</button>
+                          <button x-show="staffRow.accepted === false && staffRow.invite_link" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="useAdminInvite(staffRow.invite_link, 'IPM invite QR code')">QR</button>
                           <button x-show="canUseAdminDestructiveActions() && staffRow.accepted !== false && !staffRow.archived_at" class="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50" type="button" @click="deleteAdminStaff(staffRow)">Archive</button>
                           <button x-show="canUseAdminDestructiveActions() && staffRow.accepted !== false && staffRow.archived_at" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="unarchiveAdminStaff(staffRow)">Unarchive</button>
                           <button x-show="canUseAdminDestructiveActions()" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="permanentlyDeleteAdminStaff(staffRow)">Delete</button>
@@ -2459,8 +2469,8 @@
               <template x-if="admin.generatedInviteLink">
                 <div class="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
                   <p class="font-semibold">Invite link created</p>
-                  <button class="mt-2 break-all text-left text-xs font-semibold underline" type="button" @click="copyText(admin.generatedInviteLink)" x-text="admin.generatedInviteLink"></button>
-                  <button class="ml-3 mt-2 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="openQrDialog(admin.generatedInviteLink, 'Invite QR code')">View QR</button>
+                  <button class="mt-2 break-all text-left text-xs font-semibold underline" type="button" @click="useAdminInvite(admin.generatedInviteLink)" x-text="admin.generatedInviteLink"></button>
+                  <button class="ml-3 mt-2 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="useAdminInvite(admin.generatedInviteLink, 'Invite QR code')">View QR</button>
                 </div>
               </template>
               <form class="grid gap-4 sm:grid-cols-2" @submit.prevent="admin.modal === 'admin-team-edit' ? saveAdminTeamStaff() : createAdminTeamStaffInvite()">
@@ -2519,8 +2529,8 @@
               <template x-if="admin.generatedInviteLink">
                 <div class="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
                   <p class="font-semibold">Invite link created</p>
-                  <button class="mt-2 break-all text-left text-xs font-semibold underline" type="button" @click="copyText(admin.generatedInviteLink)" x-text="admin.generatedInviteLink"></button>
-                  <button class="ml-3 mt-2 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="openQrDialog(admin.generatedInviteLink, 'Invite QR code')">View QR</button>
+                  <button class="mt-2 break-all text-left text-xs font-semibold underline" type="button" @click="useAdminInvite(admin.generatedInviteLink)" x-text="admin.generatedInviteLink"></button>
+                  <button class="ml-3 mt-2 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="useAdminInvite(admin.generatedInviteLink, 'Invite QR code')">View QR</button>
                 </div>
               </template>
 
@@ -2748,8 +2758,8 @@
                   <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-4">
                     <p class="text-sm font-semibold text-emerald-800">Invite link generated</p>
                     <p class="mt-2 break-all text-sm text-emerald-700" x-text="admin.generatedInviteLink"></p>
-                    <button class="mt-3 rounded-lg bg-emerald-500 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-600" type="button" @click="copyText(admin.generatedInviteLink)">Copy link</button>
-                    <button class="ml-2 mt-3 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="openQrDialog(admin.generatedInviteLink, 'Invite QR code')">View QR</button>
+                    <button class="mt-3 rounded-lg bg-emerald-500 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-600" type="button" @click="useAdminInvite(admin.generatedInviteLink)">Copy link</button>
+                    <button class="ml-2 mt-3 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="useAdminInvite(admin.generatedInviteLink, 'Invite QR code')">View QR</button>
                   </div>
                 </template>
 
@@ -3417,11 +3427,12 @@
                       <div>
                         <h2 class="text-lg font-bold text-slate-900" x-text="propertyUnit.selectedUnit ? `Unit ${propertyUnit.selectedUnit.unit_number}` : 'Unit Detail'"></h2>
                         <p class="mt-1 text-sm text-slate-500" x-text="propertyUnit.selectedUnit ? propertyName(propertyUnit.selectedUnit.property_id) : ''"></p>
+                        <p x-show="permissions.can_log_payments && !canVerifyPayments()" class="mt-1 text-sm text-slate-600">Entering a payment directly credits the lease immediately. You need the Verify payments permission.</p>
                         <p x-show="propertyUnit.detailLoading" role="status" class="mt-1 text-sm text-slate-500">Loading...</p>
                       </div>
                       <div class="flex flex-wrap gap-2">
                         <button x-show="canEditUnits()" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="startEditSelectedUnit">Edit Unit</button>
-                        <button x-show="canViewFinancials()" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" :disabled="propertyUnit.paymentForm.saving || propertyUnit.saving || propertyUnit.switchingLandlord" @click="prepareUnitPayment">Log Payment</button>
+                        <button x-show="canVerifyPayments(propertyUnit.selectedUnit)" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" :disabled="propertyUnit.paymentForm.saving || propertyUnit.saving || propertyUnit.switchingLandlord" @click="prepareUnitPayment">Log Payment</button>
                         <button x-show="canManageInspections() && canCreateInspectionForSelectedUnit()" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="prepareInspection('move_in')">Move-in Inspection</button>
                         <button x-show="canManageInspections() && canCreateInspectionForSelectedUnit()" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="prepareInspection('routine')">Routine Inspection</button>
                         <button x-show="canManageInspections() && canCreateInspectionForSelectedUnit()" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="prepareInspection('move_out')">Move-out Inspection</button>
@@ -4526,6 +4537,7 @@
                       <div>
                         <h1 class="text-xl font-bold text-slate-900" x-text="partnerFinanceMode() ? 'Landlord Payments' : 'Payments'"></h1>
                         <p class="mt-1 text-sm text-slate-500" x-text="partnerFinanceMode() ? 'Review rent payments submitted under your connected landlords.' : 'Review tenant submissions, verify rent, and download receipts.'"></p>
+                        <p x-show="permissions.can_log_payments && !canVerifyPayments()" class="mt-1 text-sm text-slate-600">Entering a payment directly credits the lease immediately. You need the Verify payments permission.</p>
                       </div>
                       <div class="flex flex-wrap gap-2">
                         <button x-show="canVerifyPayments()" class="rounded-lg bg-emerald-500 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-600" type="button" @click="openManualPaymentModal">Log Payment Manually</button>
@@ -4594,8 +4606,8 @@
                                 <td class="px-4 py-3"><span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold" :class="pendingRentStatusBadgeClass(row.status)" x-text="pendingRentStatusLabel(row.status)"></span></td>
                                 <td class="px-4 py-3">
                                   <button x-show="row.submittedAmount > 0" class="rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700 hover:bg-sky-100" type="button" @click="payments.activeTab = 'pending'">Review submission</button>
-                                  <button x-show="row.submittedAmount <= 0 && !row.ended && canVerifyPayments()" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="openManualPaymentForPending(row)">Log payment</button>
-                                  <span x-show="row.submittedAmount <= 0 && (row.ended || !canVerifyPayments())" class="text-xs font-medium text-slate-500">View only</span>
+                                  <button x-show="row.submittedAmount <= 0 && !row.ended && canCreditPaymentLease(row.lease)" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="openManualPaymentForPending(row)">Log payment</button>
+                                  <span x-show="row.submittedAmount <= 0 && (row.ended || !canCreditPaymentLease(row.lease))" class="text-xs font-medium text-slate-500">View only</span>
                                 </td>
                               </tr>
                             </template>
@@ -4801,7 +4813,15 @@
                 </div>
               </template>
 
-              <template x-if="currentPage === 'finance'">
+              <template x-if="currentPage === 'finance' && !canReadFinanceReport()">
+                <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
+                  <h1 class="text-xl font-bold text-slate-900">Finance</h1>
+                  <p role="status" class="mt-2 text-sm text-slate-700" x-text="financeAccessNotice()"></p>
+                  <button x-show="canViewPayments()" class="mt-4 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="navigate('payments')">View payments</button>
+                </section>
+              </template>
+
+              <template x-if="currentPage === 'finance' && canReadFinanceReport()">
                 <div class="space-y-6">
                   <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
                     <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -4824,8 +4844,11 @@
                         <span class="mb-2 block text-sm font-medium text-slate-700" x-text="partnerFinanceMode() ? 'Landlord' : 'Property'"></span>
                         <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="finance.filters.property" x-effect='$nextTick(() => { $el.value = finance.filters.property ?? "" })'>
                           <option value="" x-text="partnerFinanceMode() ? 'All landlords' : 'All properties'"></option>
-                          <template x-for="property in financePropertyOptions()" :key="property">
-                            <option :value="property" x-text="property"></option>
+                          <template x-if="finance.filters.property && !finance.groupLabels[finance.filters.property]">
+                            <option :value="finance.filters.property" selected disabled>Selected record unavailable</option>
+                          </template>
+                          <template x-for="id in financePropertyOptions()" :key="id">
+                            <option :value="id" :selected="finance.filters.property === id" x-text="finance.groupLabels[id]"></option>
                           </template>
                         </select>
                       </label>
@@ -4959,8 +4982,8 @@
                           <tr><th class="px-4 py-3 font-semibold">Landlord</th><th class="px-4 py-3 font-semibold">Period</th><th class="px-4 py-3 font-semibold">Gross</th><th class="px-4 py-3 font-semibold">Fees</th><th class="px-4 py-3 font-semibold">Expenses</th><th class="px-4 py-3 font-semibold">Owner payout</th><th class="px-4 py-3 font-semibold">Status</th><th class="px-4 py-3 font-semibold">Actions</th></tr>
                         </thead>
                         <tbody class="divide-y divide-slate-200">
-                          <template x-if="!finance.loading && finance.reconciliations.length === 0"><tr><td class="px-4 py-8 text-center text-sm text-slate-500" colspan="8">No owner statements yet.</td></tr></template>
-                          <template x-for="statement in finance.reconciliations" :key="statement.id">
+                          <template x-if="!finance.loading && filteredFinanceStatements().length === 0"><tr><td class="px-4 py-8 text-center text-sm text-slate-500" colspan="8">No owner statements yet.</td></tr></template>
+                          <template x-for="statement in filteredFinanceStatements()" :key="statement.id">
                             <tr class="odd:bg-white even:bg-slate-50/60">
                               <td class="px-4 py-3"><p class="font-semibold text-slate-900" x-text="statement.landlordName"></p><p class="mt-1 text-xs text-slate-500" x-text="statement.partnerName"></p></td>
                               <td class="px-4 py-3 text-slate-700" x-text="`${formatDate(statement.period_start)} - ${formatDate(statement.period_end)}`"></td>
@@ -5013,7 +5036,7 @@
                           </thead>
                           <tbody class="divide-y divide-slate-200">
                             <template x-if="!finance.loading && filteredFinanceByProperty().length === 0"><tr><td class="px-4 py-8 text-center text-sm text-slate-500" colspan="3" x-text="partnerFinanceMode() ? 'No landlord payments yet.' : 'No revenue yet.'"></td></tr></template>
-                            <template x-for="row in filteredFinanceByProperty()" :key="row.property">
+                            <template x-for="row in filteredFinanceByProperty()" :key="row.groupId">
                               <tr><td class="px-4 py-3 font-semibold text-slate-900" x-text="row.property"></td><td class="px-4 py-3 text-slate-700" x-text="row.count"></td><td class="px-4 py-3 text-slate-700" x-text="formatCurrency(row.total)"></td></tr>
                             </template>
                           </tbody>
@@ -5032,8 +5055,8 @@
                           </thead>
                           <tbody class="divide-y divide-slate-200">
                             <template x-if="!finance.loading && filteredFinancePayments().length === 0"><tr><td class="px-4 py-8 text-center text-sm text-slate-500" colspan="7" x-text="partnerFinanceMode() ? 'No landlord payments recorded.' : 'No verified payments.'"></td></tr></template>
-                            <template x-for="payment in filteredFinancePayments().slice(0, 20)" :key="payment.id">
-                              <tr><td class="px-4 py-3 font-semibold text-slate-900" x-text="payment.tenant"></td><td class="px-4 py-3 text-slate-700" x-text="payment.unit"></td><td class="px-4 py-3 text-slate-700" x-text="payment.period"></td><td class="px-4 py-3 text-slate-700" x-text="formatCurrency(payment.amount)"></td><td class="px-4 py-3 text-slate-700" x-text="formatDate(payment.date)"></td><td class="max-w-48 truncate px-4 py-3 text-slate-700" x-text="payment.notes || '-'"></td><td class="px-4 py-3"><button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="downloadReceipt(payment)">Download Receipt</button></td></tr>
+                            <template x-for="payment in filteredFinancePayments().slice(0, 20)" :key="payment.id || payment.groupId">
+                              <tr><td class="px-4 py-3 font-semibold text-slate-900" x-text="partnerFinanceMode() ? payment.groupLabel : payment.tenant"></td><td class="px-4 py-3 text-slate-700"><span x-text="payment.unit"></span><p x-show="!partnerFinanceMode()" class="text-xs text-slate-500" x-text="payment.groupLabel"></p></td><td class="px-4 py-3 text-slate-700" x-text="payment.period"></td><td class="px-4 py-3 text-slate-700" x-text="formatCurrency(payment.amount)"></td><td class="px-4 py-3 text-slate-700" x-text="formatDate(payment.date)"></td><td class="max-w-48 truncate px-4 py-3 text-slate-700" x-text="payment.notes || '-'"></td><td class="px-4 py-3"><button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="downloadReceipt(payment)">Download Receipt</button></td></tr>
                             </template>
                           </tbody>
                         </table>
@@ -5768,7 +5791,14 @@
                 </div>
               </template>
 
-              <template x-if="currentPage === 'staff'">
+              <template x-if="currentPage === 'staff' && !canManageStaffDirectory()">
+                <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
+                  <h1 class="text-xl font-bold text-slate-900">Staff</h1>
+                  <p role="status" class="mt-2 text-sm text-slate-700" x-text="staffAccessNotice()"></p>
+                </section>
+              </template>
+
+              <template x-if="currentPage === 'staff' && canManageStaffDirectory()">
                 <div class="space-y-6">
                   <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
                     <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -5992,9 +6022,14 @@
                               <label class="flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" x-model="staff.form.canViewPayments"> View payments</label>
                               <label class="flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" x-model="staff.form.canLogPayments"> Log payments</label>
                               <label class="flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" x-model="staff.form.canVerifyPayments"> Verify payments</label>
+                              <p class="text-xs text-slate-600">Log payments alone does not allow direct entry. Verify payments lets staff record payments directly and approve tenant submissions.</p>
                               <label class="flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" x-model="staff.form.canRejectPayments"> Reject payments</label>
                               <label class="flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" x-model="staff.form.canViewPaymentProofs"> View proof files</label>
-                              <label class="flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" x-model="staff.form.canViewFinance"> View finance</label>
+                              <label class="flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" x-model="staff.form.canViewFinance" aria-describedby="staff-finance-scope"> View finance</label>
+                              <p id="staff-finance-scope" class="text-xs text-slate-600">
+                                <span x-text="profile?.role === 'management_leader' ? 'Includes payment access and company fee records.' : 'Includes access to payments for assigned properties.'"></span>
+                                <span x-text="financeAccessNotice()"></span>
+                              </p>
                             </div>
                             <div class="space-y-2">
                               <p class="text-xs font-bold uppercase tracking-wide text-slate-500">Maintenance & Staff</p>
@@ -6002,7 +6037,11 @@
                               <label class="flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" x-model="staff.form.canCreateMaintenance"> Create maintenance</label>
                               <label class="flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" x-model="staff.form.canAssignMaintenance"> Assign maintenance</label>
                               <label class="flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" x-model="staff.form.canAddResolutionNotes"> Add resolution notes</label>
-                              <label class="flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" x-model="staff.form.canManageStaff"> Manage staff</label>
+                              <label class="flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" x-model="staff.form.canManageStaff" aria-describedby="staff-directory-scope"> Manage staff</label>
+                              <p id="staff-directory-scope" class="text-xs text-slate-600">
+                                <span class="font-semibold">Opens the Staff page only.</span>
+                                <span x-text="staffAccessNotice()"></span>
+                              </p>
                               <label class="flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" x-model="staff.form.canPublishListings"> Publish listings</label>
                               <label class="flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" x-model="staff.form.canManageLeads"> Manage leads</label>
                               <label class="flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" x-model="staff.form.canScheduleViewings"> Schedule viewings</label>
@@ -6828,7 +6867,7 @@
           </div>
           <div class="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
             <button class="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="closeQrDialog()">Close</button>
-            <button class="rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-600" type="button" @click="copyText(qrDialog.link)">Copy Link</button>
+            <button class="rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-600" type="button" @click="qrDialog.adminInvite ? useAdminInvite(qrDialog.link) : copyText(qrDialog.link)">Copy Link</button>
           </div>
         </section>
       </div>
@@ -6970,7 +7009,51 @@
       };
     }
 
+    function newFinanceState() {
+      return {
+        loading: false,
+        error: '',
+        request: 0,
+        payments: [],
+        byProperty: [],
+        groupLabels: {},
+        reconciliations: [],
+        partnerPaymentSaving: false,
+        partnerPaymentForm: {
+          landlordId: '',
+          amount: '',
+          paidAt: '',
+          periodStart: '',
+          periodEnd: '',
+          notes: ''
+        },
+        reconciliationSaving: false,
+        reconciliationForm: {
+          landlordId: '',
+          periodStart: '',
+          periodEnd: '',
+          grossCollected: '',
+          managementFee: '',
+          expenses: '',
+          notes: ''
+        },
+        filters: {
+          property: '',
+          startDate: '',
+          endDate: '',
+          search: ''
+        },
+        stats: {
+          totalRevenue: 0,
+          monthRevenue: 0,
+          yearRevenue: 0,
+          averagePayment: 0
+        }
+      };
+    }
+
     function mushavoApp() {
+      let adminInviteTimer;
       return {
         booting: true,
         authLoading: false,
@@ -7437,44 +7520,7 @@
           error: '',
           subscription: null
         },
-        finance: {
-          loading: false,
-          error: '',
-          payments: [],
-          byProperty: [],
-          reconciliations: [],
-          partnerPaymentSaving: false,
-          partnerPaymentForm: {
-            landlordId: '',
-            amount: '',
-            paidAt: '',
-            periodStart: '',
-            periodEnd: '',
-            notes: ''
-          },
-          reconciliationSaving: false,
-          reconciliationForm: {
-            landlordId: '',
-            periodStart: '',
-            periodEnd: '',
-            grossCollected: '',
-            managementFee: '',
-            expenses: '',
-            notes: ''
-          },
-          filters: {
-            property: '',
-            startDate: '',
-            endDate: '',
-            search: ''
-          },
-          stats: {
-            totalRevenue: 0,
-            monthRevenue: 0,
-            yearRevenue: 0,
-            averagePayment: 0
-          }
-        },
+        finance: newFinanceState(),
         payments: {
           loading: false,
           saving: false,
@@ -8084,10 +8130,9 @@
           if (!page) return false;
 
           if (this.currentShell === 'super_admin') {
-            const pages = ['admin-dashboard', 'landlord-management', 'admin-finance', 'admin-pricing', 'admin-tenants', 'admin-enquiries', 'admin-leads', 'admin-notes', 'admin-automation', 'admin-staff', 'admin-management'];
-            if (this.profile?.role === 'super_admin') pages.push('admin-team');
-            if (this.profile?.role === 'super_admin') pages.push('admin-audit');
-            return pages.includes(page);
+            // The two administrator roles share a shell. Restoring a page uses the same permissions as the menu.
+            return ['super_admin', 'admin_staff'].includes(this.profile?.role)
+              && this.adminNavItems().some(item => item.page === page);
           }
 
           if (this.currentShell === 'tenant') {
@@ -8101,7 +8146,7 @@
           if (page === 'my-account') return ['landlord', 'management_leader'].includes(this.profile?.role) || (this.profile?.role === 'staff' && this.profile?.staff_type === 'freelancer');
           if (page === 'finance') return this.profile?.role === 'landlord' || this.canUsePartnerFinance() || Boolean(this.permissions.can_view_finance);
           if (page === 'management-landlords') return this.profile?.role === 'management_leader' || (this.profile?.role === 'staff' && this.profile?.staff_type === 'freelancer');
-          if (page === 'staff') return this.profile?.role === 'landlord' || this.profile?.role === 'management_leader' || Boolean(this.permissions.can_manage_staff);
+          if (page === 'staff') return this.canManageStaffDirectory() || Boolean(this.permissions.can_manage_staff);
           return this.canShowAppPage(page);
         },
 
@@ -8360,17 +8405,21 @@
           }
 
           const status = this.admin.filters.landlordStatus || '';
-          if (status === 'pending') rows = rows.filter(row => !row.accepted && !row.archived_at);
+          if (status === 'pending') rows = rows.filter(row => !row.accepted && !row.archived_at && row.invite_link);
+          if (status === 'invite-expired') return rows.filter(row => row.invite_expired);
           if (status === 'archived') rows = rows.filter(row => row.archived_at);
           if (status && !['pending', 'archived'].includes(status)) rows = rows.filter(row => row.accepted && !row.archived_at && this.landlordSubscriptionStatus(row) === status);
 
           return rows;
         },
 
+        adminCountryPartners(rows, countryGetter) {
+          return this.restrictRowsToAdminStaffCountries(rows, countryGetter)
+            .filter(row => this.rowMatchesSelectedAdminCountry(row, countryGetter));
+        },
+
         selectedAdminStaffProfiles() {
-          let rows = this.restrictRowsToAdminStaffCountries(this.admin.staffProfiles, row => this.adminStaffCountryId(row));
-          if (this.admin.selectedCountryId === 'unassigned') rows = rows.filter(row => !this.adminStaffCountryId(row));
-          if (this.admin.selectedCountryId !== 'all' && this.admin.selectedCountryId !== 'unassigned') rows = rows.filter(row => this.adminStaffCountryId(row) === this.admin.selectedCountryId);
+          let rows = this.adminCountryPartners(this.admin.staffProfiles, row => this.adminStaffCountryId(row));
 
           const search = (this.admin.filters.staffSearch || '').toLowerCase();
           if (search) {
@@ -8383,13 +8432,27 @@
           }
 
           const status = this.admin.filters.staffStatus || '';
+          if (status === 'invite-expired') return rows.filter(row => row.invite_expired);
           if (status === 'archived') rows = rows.filter(row => row.archived_at);
           if (status && status !== 'archived') rows = rows.filter(row => !row.archived_at && this.staffSubscriptionDisplayStatus(row) === status);
           return rows;
         },
 
+        adminFinancePartnerEligible(row, type) {
+          const form = this.admin.financeForm;
+          // An archived account can only be kept on its original historical payment.
+          const original = form.id && form.originalPayerType === type && form.originalAccountId === row.id;
+          return row.accepted && row.id && (!row.archived_at || original);
+        },
+
         selectedAdminAcceptedStaffProfiles() {
-          return this.selectedAdminStaffProfiles().filter(row => row.accepted !== false && row.id);
+          return this.adminCountryPartners(this.admin.staffProfiles, row => this.adminStaffCountryId(row))
+            .filter(row => this.adminFinancePartnerEligible(row, 'staff'));
+        },
+
+        selectedAdminAcceptedManagementCompanies() {
+          return this.adminCountryPartners(this.admin.managementCompanies)
+            .filter(row => this.adminFinancePartnerEligible(row, 'management'));
         },
 
         selectedAdminTeamStaff() {
@@ -8407,15 +8470,14 @@
           const status = this.admin.filters.adminTeamStatus || '';
           if (status === 'active') rows = rows.filter(row => row.accepted && !row.archived_at && row.staff_subscription_status !== 'suspended');
           if (status === 'suspended') rows = rows.filter(row => row.accepted && !row.archived_at && row.staff_subscription_status === 'suspended');
-          if (status === 'pending') rows = rows.filter(row => !row.accepted && !row.archived_at);
+          if (status === 'pending') rows = rows.filter(row => !row.accepted && !row.archived_at && row.invite_link);
+          if (status === 'invite-expired') return rows.filter(row => row.invite_expired);
           if (status === 'archived') rows = rows.filter(row => row.archived_at);
           return rows;
         },
 
         selectedAdminManagementCompanies() {
-          let rows = this.restrictRowsToAdminStaffCountries(this.admin.managementCompanies);
-          if (this.admin.selectedCountryId === 'unassigned') rows = rows.filter(row => !row.country_id);
-          if (this.admin.selectedCountryId !== 'all' && this.admin.selectedCountryId !== 'unassigned') rows = rows.filter(row => row.country_id === this.admin.selectedCountryId);
+          let rows = this.adminCountryPartners(this.admin.managementCompanies);
 
           const search = (this.admin.filters.managementSearch || '').toLowerCase();
           if (search) {
@@ -8429,7 +8491,8 @@
           }
 
           const status = this.admin.filters.managementStatus || '';
-          if (status === 'pending') rows = rows.filter(row => !row.accepted && !row.archived_at);
+          if (status === 'pending') rows = rows.filter(row => !row.accepted && !row.archived_at && row.invite_link);
+          if (status === 'invite-expired') return rows.filter(row => row.invite_expired);
           if (status === 'archived') rows = rows.filter(row => row.archived_at);
           if (status && !['pending', 'archived'].includes(status)) rows = rows.filter(row => row.accepted && !row.archived_at && this.pmcSubscriptionDisplayStatus(row) === status);
           return rows;
@@ -8768,6 +8831,157 @@
           }
         },
 
+        canUseAdminInvite(role, countryId) {
+          if (!this.profile?.id || this.profile.archived_at || this.isSuspendedProfile(this.profile) ||
+              (this.user?.id && this.user.id !== this.profile.id)) return false;
+          if (role === 'admin_staff') return this.profile.role === 'super_admin';
+          return ['landlord', 'staff', 'management_leader'].includes(role) &&
+            ['super_admin', 'admin_staff'].includes(this.profile.role) && this.adminCanAccessCountry(countryId);
+        },
+
+        adminInviteFields(invite) {
+          const expires = Date.parse(invite.expires_at);
+          const live = expires > Date.now() && invite.token && invite.used === false &&
+            this.canUseAdminInvite(invite.role, invite.country_id);
+          return {
+            invite_id: invite.id,
+            invite_role: invite.role,
+            invite_country_id: invite.country_id,
+            invite_expires_at: invite.expires_at,
+            invite_link: live ? this.buildInviteLink(invite.token) : ''
+          };
+        },
+
+        adminInviteLabel(row, pending = 'Pending invite') {
+          if (row.invite_expired) return 'Invite expired';
+          return row.invite_link ? pending : 'Invite unavailable';
+        },
+
+        adminInviteRows() {
+          const { landlords, staffProfiles, managementCompanies, adminTeamStaff } = this.admin;
+          return [...landlords, ...staffProfiles, ...managementCompanies, ...adminTeamStaff]
+            .filter(row => row.accepted === false && row.invite_id);
+        },
+
+        // Expiration does not cause a realtime event. Wake only at the next deadline.
+        refreshAdminInvites() {
+          window.clearTimeout?.(adminInviteTimer);
+          const now = Date.now();
+          let next = Infinity;
+          const rows = this.adminInviteRows();
+          const key = row => [row.invite_role, row.country_id, row.email.toLowerCase()].join('|');
+          const pending = new Set();
+          for (const row of rows) {
+            const expires = Date.parse(row.invite_expires_at);
+            row.invite_expired = expires <= now;
+            if (!(expires > now) || !this.canUseAdminInvite(row.invite_role, row.country_id)) row.invite_link = '';
+            if (row.invite_link) {
+              pending.add(key(row));
+              next = Math.min(next, expires);
+            }
+          }
+          for (const row of rows) {
+            row.can_replace_invite = row.invite_expired && !pending.has(key(row)) &&
+              this.canUseAdminInvite(row.invite_role, row.country_id);
+          }
+          const active = link => rows.some(row => row.invite_link && row.invite_link === link);
+          if (this.admin.generatedInviteLink && !active(this.admin.generatedInviteLink)) this.admin.generatedInviteLink = '';
+          if (this.qrDialog.adminInvite && !active(this.qrDialog.link)) this.closeQrDialog();
+          if (Number.isFinite(next)) {
+            adminInviteTimer = window.setTimeout?.(() => this.refreshAdminInvites(), Math.min(next - now, 2147483647));
+          }
+        },
+
+        async useAdminInvite(target, qrTitle = '') {
+          if (!target) return;
+          const replace = typeof target !== 'string';
+          const rows = this.adminInviteRows();
+          const row = replace ? rows.find(item => item === target) : rows.find(item => item.invite_link === target);
+          if (!row || (replace && !row.can_replace_invite)) return;
+          const actor = this.profile?.id, modal = this.admin.modal, page = this.currentPage;
+          const current = () => actor === this.profile?.id && modal === this.admin.modal && page === this.currentPage &&
+            this.canUseAdminInvite(row.invite_role, row.country_id);
+          if (!current()) return this.refreshAdminInvites();
+          // Recheck under RLS and the database clock in case another device used or changed it.
+          try {
+            const query = supabaseClient.from('invite_tokens')
+              .select('id, role, email, token, country_id, metadata, expires_at, used')
+              .eq('id', row.invite_id).eq('role', row.invite_role).is('landlord_id', null).eq('used', false);
+            const { data, error } = await (replace ? query.lte('expires_at', 'now') : query.gt('expires_at', 'now')).maybeSingle();
+            if (!current() || !this.adminInviteRows().includes(row)) return this.refreshAdminInvites();
+            const expires = Date.parse(data?.expires_at);
+            if (!error && data?.used === false && data.id === row.invite_id && data.role === row.invite_role &&
+                data.email === row.email && data.country_id === row.invite_country_id &&
+                JSON.stringify(data.metadata || {}) === JSON.stringify(row.metadata) &&
+                expires === Date.parse(row.invite_expires_at)) {
+              if (replace && expires <= Date.now() && row.can_replace_invite) {
+                this.openReplacementInvite(row);
+                return;
+              }
+              if (!replace && expires > Date.now() && data.token && this.buildInviteLink(data.token) === target && row.invite_link === target) {
+                if (qrTitle) this.openQrDialog(target, qrTitle, true);
+                else await this.copyText(target);
+                return;
+              }
+            }
+          } catch {
+            // Never share cached links when the server cannot confirm the invitation.
+          }
+          if (!current()) return;
+          row.invite_link = '';
+          this.refreshAdminInvites();
+          this.admin[modal ? 'formError' : 'error'] = 'Refresh to check this invitation before continuing.';
+        },
+
+        openReplacementInvite(row) {
+          // Create a fresh token through the normal form, including country and plan review.
+          const { invite_role: role, country_id: countryId, email, phone } = row;
+          if (!row.can_replace_invite || !this.canUseAdminInvite(role, countryId)) return;
+          const replacement = { id: row.invite_id, actor: this.profile.id };
+          const contact = { countryId, email, phone, fullName: row.full_name, replacement };
+          if (role === 'landlord') {
+            this.openAdminModal('add');
+            this.admin.addForm = contact;
+          } else if (role === 'admin_staff') {
+            this.openAdminModal('admin-team-add');
+            const countryIds = row.country_ids.filter(id => this.admin.countries.some(country => country.id === id));
+            this.admin.adminTeamForm = { ...contact, countryIds };
+          } else if (role === 'staff') {
+            this.openAdminModal('freelancer-add', countryId);
+            Object.assign(this.admin.freelancerForm, contact);
+          } else if (role === 'management_leader') {
+            this.openAdminModal('management-add', countryId);
+            Object.assign(this.admin.managementAddForm, { countryId, email, phone, replacement, companyName: row.company_name, leaderName: row.leader_name });
+          }
+        },
+
+        replacementStillAllowed(form) {
+          if (!form.replacement) return true;
+          const { id, actor } = form.replacement;
+          const row = this.adminInviteRows().find(item => item.invite_id === id);
+          if (actor === this.profile?.id && row?.can_replace_invite &&
+              this.canUseAdminInvite(row.invite_role, row.country_id) && this.adminCanAccessCountry(form.countryId)) return true;
+          this.admin.formError = 'Refresh to check this invitation before continuing.';
+          return false;
+        },
+
+        async showCreatedAdminInvite(invite, message, formKey, form) {
+          // Only display the new link once it is visible as an unused invitation in this account.
+          this.admin.message = message;
+          try {
+            await this.loadSuperAdminData();
+            if (!this.admin.modal || this.admin[formKey] !== form) return;
+            const row = this.adminInviteRows().find(item => item.invite_id === invite.id);
+            if (row?.invite_link && row.invite_link === this.buildInviteLink(invite.token)) {
+              this.admin.generatedInviteLink = row.invite_link;
+            } else {
+              this.admin.formError = 'Refresh to check this invitation before continuing.';
+            }
+          } finally {
+            if (this.admin[formKey] === form) this.admin.saving = false;
+          }
+        },
+
         async loadSuperAdminData() {
           const cashViewer = this.profile?.id;
           const cashLoad = ++this.admin.cashReportLoad;
@@ -8964,7 +9178,7 @@
           });
           const acceptedAdminTeamEmails = new Set(acceptedAdminTeamStaff.map(row => String(row.email || '').toLowerCase()).filter(Boolean));
           const pendingAdminTeamStaff = (adminTeamInvitesResult.data || [])
-            .filter(invite => !invite.used && !acceptedAdminTeamEmails.has(String(invite.email || '').toLowerCase()))
+            .filter(invite => invite.used === false && !acceptedAdminTeamEmails.has(String(invite.email || '').toLowerCase()))
             .map(invite => {
               const metadata = invite.metadata || {};
               const countryIds = this.normalizeCountryIds(metadata.country_ids || metadata.countryIds || (metadata.country_id || invite.country_id ? [metadata.country_id || invite.country_id] : []));
@@ -8974,9 +9188,7 @@
                 accepted: false,
                 id: null,
                 profile_id: null,
-                invite_id: invite.id,
-                invite_token: invite.token,
-                invite_link: this.buildInviteLink(invite.token),
+                ...this.adminInviteFields(invite),
                 metadata,
                 country_id: countryId,
                 country_ids: countryIds,
@@ -9046,7 +9258,7 @@
           const pendingFreelancerStaff = (staffInvitesResult.data || [])
             .filter(invite => {
               const metadata = invite.metadata || {};
-              return metadata.staff_type === 'freelancer' && !acceptedFreelancerEmails.has(String(invite.email || '').toLowerCase());
+              return invite.used === false && metadata.staff_type === 'freelancer' && !acceptedFreelancerEmails.has(String(invite.email || '').toLowerCase());
             })
             .map(invite => {
               const metadata = invite.metadata || {};
@@ -9056,9 +9268,7 @@
                 accepted: false,
                 id: null,
                 profile_id: null,
-                invite_id: invite.id,
-                invite_token: invite.token,
-                invite_link: this.buildInviteLink(invite.token),
+                ...this.adminInviteFields(invite),
                 metadata,
                 country_id: countryId,
                 primary_country_id: countryId,
@@ -9084,7 +9294,7 @@
 
           const acceptedEmails = new Set(acceptedRows.map(row => row.email.toLowerCase()));
           const pendingRows = (invitesResult.data || [])
-            .filter(invite => !invite.used && !acceptedEmails.has(invite.email.toLowerCase()))
+            .filter(invite => invite.used === false && !acceptedEmails.has(invite.email.toLowerCase()))
             .map(invite => {
               const metadata = invite.metadata || {};
               const countryId = invite.country_id || metadata.country_id || subscriptionByInvite.get(invite.id)?.country_id || null;
@@ -9092,9 +9302,7 @@
                 rowKey: `invite-${invite.id}`,
                 accepted: false,
                 profile_id: null,
-                invite_id: invite.id,
-                invite_token: invite.token,
-                invite_link: this.buildInviteLink(invite.token),
+                ...this.adminInviteFields(invite),
                 metadata,
                 country_id: countryId,
                 country_name: this.adminCountryName(countryId),
@@ -9151,13 +9359,12 @@
             };
           });
 
-          const activeTenantPropertyByTenant = new Map();
-          tenantLeases
-            .filter(row => row.status === 'active')
-            .forEach(row => {
-              const propertyId = row.units?.property_id || row.units?.properties?.id || null;
-              if (row.tenant_id && propertyId) activeTenantPropertyByTenant.set(row.tenant_id, propertyId);
-            });
+          const activeLeasesByTenant = new Map();
+          tenantLeases.forEach(lease => {
+            if (lease.status !== 'active' || !lease.tenant_id) return;
+            if (!activeLeasesByTenant.has(lease.tenant_id)) activeLeasesByTenant.set(lease.tenant_id, []);
+            activeLeasesByTenant.get(lease.tenant_id).push(lease);
+          });
           const activeTenantsByLandlord = new Map();
           activeTenantRows.forEach(tenant => {
             if (!activeTenantsByLandlord.has(tenant.landlord_id)) activeTenantsByLandlord.set(tenant.landlord_id, []);
@@ -9174,7 +9381,7 @@
             const permissions = managementPermissionsByCompany.get(company.id) || [];
             const landlordIds = new Set(permissions.map(permission => permission.landlord_id).filter(Boolean));
             let propertyCount = 0;
-            let tenantCount = 0;
+            const tenantIds = new Set();
             permissions.forEach(permission => {
               const scopedPropertyIds = permission.all_properties
                 ? (propertiesByLandlord.get(permission.landlord_id) || [])
@@ -9182,9 +9389,12 @@
               propertyCount += scopedPropertyIds.length;
               const scopedPropertySet = new Set(scopedPropertyIds);
               (activeTenantsByLandlord.get(permission.landlord_id) || []).forEach(tenant => {
-                if (permission.all_properties || scopedPropertySet.has(activeTenantPropertyByTenant.get(tenant.id))) {
-                  tenantCount += 1;
-                }
+                // Whole portfolios include unassigned tenants. A limited scope needs a matching active lease.
+                const covered = permission.all_properties || activeLeasesByTenant.get(tenant.id)?.some(lease => {
+                  const propertyId = lease.units?.property_id || lease.units?.properties?.id;
+                  return lease.landlord_id === tenant.landlord_id && propertyId && scopedPropertySet.has(propertyId);
+                });
+                if (covered) tenantIds.add(tenant.id);
               });
             });
             const leader = company.leader || {};
@@ -9197,13 +9407,13 @@
               country_name: this.adminCountryName(company.country_id),
               landlord_count: landlordIds.size,
               property_count: propertyCount,
-              tenant_count: tenantCount,
+              tenant_count: tenantIds.size,
               staff_count: managementStaffCounts.get(company.id) || 0
             };
           });
           const acceptedManagementEmails = new Set(managementCompanies.map(row => String(row.email || '').toLowerCase()).filter(Boolean));
           const pendingManagementCompanies = (managementInvitesResult.data || [])
-            .filter(invite => !invite.used && !acceptedManagementEmails.has(String(invite.email || '').toLowerCase()))
+            .filter(invite => invite.used === false && !acceptedManagementEmails.has(String(invite.email || '').toLowerCase()))
             .map(invite => {
               const metadata = invite.metadata || {};
               const countryId = invite.country_id || metadata.country_id || null;
@@ -9211,8 +9421,7 @@
                 rowKey: `management-invite-${invite.id}`,
                 accepted: false,
                 id: null,
-                invite_id: invite.id,
-                invite_link: this.buildInviteLink(invite.token),
+                ...this.adminInviteFields(invite),
                 metadata,
                 company_name: metadata.company_name || metadata.companyName || invite.email,
                 leader_name: metadata.full_name || metadata.fullName || invite.email,
@@ -9234,6 +9443,7 @@
               };
             });
           this.admin.managementCompanies = [...pendingManagementCompanies, ...managementCompanies].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+          this.refreshAdminInvites();
 
           this.admin.financePayments = platformPayments.map(payment => ({
             ...payment,
@@ -9304,7 +9514,7 @@
           const notes = this.adminNoteSummary();
           return [
             { label: 'Landlords', value: this.admin.stats.total, caption: `${this.admin.stats.active} active, ${this.admin.stats.trial} trial`, className: 'text-slate-900' },
-            { label: 'Net platform cash receipts', value: this.adminCashTotal('net'), caption: `${this.adminCashTotal('net','month')} this month (UTC)`, className: 'text-emerald-700' },
+            { label: 'Net platform cash receipts', value: this.adminCashTotal('net', 'all', 'all'), caption: `${this.adminCashTotal('net', 'month', 'all')} this month (UTC)`, className: 'text-emerald-700' },
             { label: 'Open Enquiries', value: openEnquiries, caption: `${enquiries.length} total enquiries`, className: 'text-amber-700' },
             { label: 'Open Notes', value: notes.open, caption: `${notes.assigned} assigned to you`, className: 'text-slate-900' }
           ];
@@ -9526,7 +9736,7 @@
           this.admin.message = 'Enquiry updated.';
         },
 
-        openAdminModal(modalName) {
+        openAdminModal(modalName, inviteCountryId = '') {
           this.admin.error = '';
           this.admin.message = '';
           this.admin.formError = '';
@@ -9555,7 +9765,7 @@
           }
 
           if (modalName === 'management-add') {
-            const countryId = this.defaultAdminCountryId();
+            const countryId = inviteCountryId || this.defaultAdminCountryId();
             const defaults = this.subscriptionPlanDefaults('pmc', 'starter', countryId);
             this.admin.managementAddForm = {
               companyName: '',
@@ -9587,7 +9797,7 @@
           }
 
           if (modalName === 'freelancer-add') {
-            const countryId = this.defaultAdminCountryId();
+            const countryId = inviteCountryId || this.defaultAdminCountryId();
             const defaults = this.subscriptionPlanDefaults('ipm', 'pro', countryId);
             this.admin.freelancerForm = {
               fullName: '',
@@ -9646,6 +9856,7 @@
         },
 
         openPricingPlanModal(plan = null) {
+          if (!this.isPageAllowed('admin-pricing')) return;
           this.admin.error = '';
           this.admin.message = '';
           this.admin.formError = '';
@@ -9688,6 +9899,7 @@
 
         closeAdminModal() {
           this.admin.modal = '';
+          this.admin.generatedInviteLink = '';
           this.admin.formError = '';
           this.admin.saving = false;
         },
@@ -9710,6 +9922,8 @@
         },
 
         async createAdminTeamStaffInvite() {
+          if (this.admin.saving) return;
+          const form = this.admin.adminTeamForm;
           this.admin.formError = '';
           this.admin.generatedInviteLink = '';
 
@@ -9721,7 +9935,8 @@
             return;
           }
 
-          if (!await this.confirmRecentSignIn()) return;
+          if (!await this.confirmRecentSignIn() || this.admin.saving || this.admin.adminTeamForm !== form ||
+              this.profile?.role !== 'super_admin' || !this.replacementStillAllowed(form)) return;
           this.admin.saving = true;
           const token = this.generateSecureToken();
           const metadata = {
@@ -9751,10 +9966,7 @@
             return;
           }
 
-          this.admin.generatedInviteLink = this.buildInviteLink(inviteRow.token);
-          this.admin.message = 'Admin staff invite created.';
-          this.admin.saving = false;
-          await this.loadSuperAdminData();
+          await this.showCreatedAdminInvite(inviteRow, 'Admin staff invite created.', 'adminTeamForm', form);
         },
 
         async saveAdminTeamStaff() {
@@ -10638,6 +10850,8 @@
         },
 
         async createLandlordInvite() {
+          if (this.admin.saving) return;
+          const form = this.admin.addForm;
           this.admin.formError = '';
 
           const countryId = this.admin.addForm.countryId || this.admin.selectedCountryId;
@@ -10648,7 +10862,8 @@
           }
           if (this.blockUnassignedAdminStaffCountry(countryId, 'landlord')) return;
 
-          if (!await this.confirmRecentSignIn()) return;
+          if (!await this.confirmRecentSignIn() || this.admin.saving || this.admin.addForm !== form ||
+              !this.replacementStillAllowed(form)) return;
           this.admin.saving = true;
           const token = this.generateSecureToken();
           const metadata = {
@@ -10701,10 +10916,7 @@
             return;
           }
 
-          this.admin.generatedInviteLink = this.buildInviteLink(inviteRow.token);
-          this.admin.message = 'Landlord invite created.';
-          this.admin.saving = false;
-          await this.loadSuperAdminData();
+          await this.showCreatedAdminInvite(inviteRow, 'Landlord invite created.', 'addForm', form);
         },
 
         async createCountry() {
@@ -10745,6 +10957,7 @@
         },
 
         async savePricingPlan() {
+          if (!this.isPageAllowed('admin-pricing')) return;
           this.admin.formError = '';
           this.syncPricingFormCountry();
 
@@ -10794,7 +11007,8 @@
           };
 
           const planId = form.id;
-          if (!await this.confirmRecentSignIn() || form !== this.admin.pricingForm || form.id !== planId) return;
+          if (!await this.confirmRecentSignIn() || form !== this.admin.pricingForm || form.id !== planId
+            || !this.isPageAllowed('admin-pricing') || this.profile.id !== payload.updated_by) return;
           this.admin.saving = true;
           const query = planId
             ? supabaseClient.from('pricing_plans').update(payload).eq('id', planId)
@@ -10851,7 +11065,8 @@
           try {
             if (!await this.confirmRecentSignIn() || !current()) return false;
             const trial = (subscriptionStatus || (formKey === 'managementAddForm' ? 'trial' : 'free')) === 'trial';
-            approved = await this.reviewSubscriptionTerms({ target: email, plan, date: expiresAt, trial }) && current();
+            approved = await this.reviewSubscriptionTerms({ target: email, plan, date: expiresAt, trial }) &&
+              current() && this.replacementStillAllowed(form);
             return approved;
           } finally {
             if (!approved && this.admin[formKey] === form) this.admin.saving = false;
@@ -10859,6 +11074,8 @@
         },
 
         async createFreelancerInvite() {
+          if (this.admin.saving) return;
+          const form = this.admin.freelancerForm;
           this.admin.formError = '';
           this.admin.generatedInviteLink = '';
 
@@ -10903,13 +11120,12 @@
             return;
           }
 
-          this.admin.generatedInviteLink = this.buildInviteLink(inviteRow.token);
-          this.admin.message = 'IPM invite created.';
-          this.admin.saving = false;
-          await this.loadSuperAdminData();
+          await this.showCreatedAdminInvite(inviteRow, 'IPM invite created.', 'freelancerForm', form);
         },
 
         async createManagementInvite() {
+          if (this.admin.saving) return;
+          const form = this.admin.managementAddForm;
           this.admin.formError = '';
 
           const countryId = this.admin.managementAddForm.countryId || this.admin.selectedCountryId;
@@ -10954,10 +11170,7 @@
             return;
           }
 
-          this.admin.generatedInviteLink = this.buildInviteLink(inviteRow.token);
-          this.admin.message = 'PMC invite created.';
-          this.admin.saving = false;
-          await this.loadSuperAdminData();
+          await this.showCreatedAdminInvite(inviteRow, 'PMC invite created.', 'managementAddForm', form);
         },
 
         async saveManagementProfile() {
@@ -12030,13 +12243,13 @@
 
         landlordSubscriptionStatusLabel(row) {
           const status = this.landlordSubscriptionStatus(row);
-          if (status === 'pending') return 'Pending';
+          if (status === 'pending') return this.adminInviteLabel(row, 'Pending');
           return this.titleCase(status);
         },
 
         landlordPlanStatusLabel(row) {
           const status = this.landlordSubscriptionStatus(row);
-          if (status === 'pending') return 'Pending';
+          if (status === 'pending') return this.adminInviteLabel(row, 'Pending');
           if (status === 'archived') return 'Archived';
           if (status === 'suspended') return 'Suspended';
           if (status === 'expired') return 'Expired';
@@ -12101,10 +12314,11 @@
           }
         },
 
-        openQrDialog(link, title = 'Invite QR code') {
+        openQrDialog(link, title = 'Invite QR code', adminInvite = false) {
           if (!link) return;
           this.qrDialog = {
             open: true,
+            adminInvite,
             title,
             link
           };
@@ -12112,11 +12326,12 @@
 
         closeQrDialog() {
           this.qrDialog.open = false;
+          this.qrDialog.adminInvite = false;
           this.qrDialog.link = '';
         },
 
         staffAccountStatus(staffRow) {
-          if (staffRow?.accepted === false) return 'Invited';
+          if (staffRow?.accepted === false) return this.adminInviteLabel(staffRow, 'Invited');
           if (staffRow?.archived_at) return 'Archived';
           if (staffRow?.access_suspended_at || staffRow?.staff_subscription_status === 'suspended') return 'Suspended';
           if ((staffRow?.staff_type || 'freelancer') === 'freelancer') return 'Active';
@@ -12129,7 +12344,7 @@
           if (status === 'Active') return 'bg-emerald-100 text-emerald-700';
           if (status === 'Suspended') return 'bg-red-100 text-red-700';
           if (status === 'Archived') return 'bg-slate-100 text-slate-700';
-          if (status === 'Invited') return 'bg-yellow-100 text-amber-700';
+          if (staffRow?.invite_expired) return 'bg-red-100 text-red-700';
           return 'bg-yellow-100 text-amber-700';
         },
 
@@ -12208,7 +12423,7 @@
 
         pmcSubscriptionLabel(company) {
           const status = this.pmcSubscriptionDisplayStatus(company);
-          if (status === 'pending') return 'Pending';
+          if (status === 'pending') return this.adminInviteLabel(company, 'Pending');
           if (status === 'archived') return 'Archived';
           return this.subscriptionPlanStatusLabel(this.pmcSubscriptionObject(company));
         },
@@ -12293,7 +12508,7 @@
             { page: 'maintenance', label: 'Maintenance', icon: 'wrench', visible: this.canShowAppPage('maintenance') },
             { page: 'leads', label: 'Leads', icon: 'users', visible: this.canShowAppPage('leads') },
             { page: 'management-landlords', label: 'Landlords', icon: 'building', visible: this.profile?.role === 'management_leader' || (this.profile?.role === 'staff' && this.profile?.staff_type === 'freelancer') },
-            { page: 'staff', label: 'Staff', icon: 'badge', visible: this.profile?.role === 'landlord' || this.profile?.role === 'management_leader' || Boolean(this.permissions.can_manage_staff) },
+            { page: 'staff', label: 'Staff', icon: 'badge', visible: this.canManageStaffDirectory() || Boolean(this.permissions.can_manage_staff) },
             { page: 'notifications', label: 'Notifications', icon: 'bell', visible: true },
             { page: 'my-account', label: 'My Account', icon: 'account', visible: ['landlord', 'management_leader'].includes(this.profile?.role) || (this.profile?.role === 'staff' && this.profile?.staff_type === 'freelancer') },
             { page: 'settings', label: 'Settings', icon: 'settings', visible: true }
@@ -12464,7 +12679,7 @@
         restoreViewState(snapshot) {
           if (!snapshot) return;
           if ((this.navigationToken || 0) !== (snapshot.navigationToken || 0)) return;
-          this.currentShell = snapshot.currentShell;
+          if (this.currentShell !== snapshot.currentShell) return;
           const snapshotPage = this.normalizeRoutePage(snapshot.currentPage);
           this.currentPage = this.isPageAllowed(snapshotPage) ? snapshotPage : this.currentPage;
           this.pageTitle = this.titleForPage(this.currentPage);
@@ -12969,6 +13184,7 @@
         },
 
         async regenerateLandlordCode() {
+          if (this.profile?.role !== 'landlord') return;
           this.staff.error = '';
           const { data, error } = await supabaseClient.rpc('regenerate_landlord_code');
           if (error) {
@@ -13204,8 +13420,23 @@
           return ['staff','management_leader'].includes(this.profile?.role);
         },
 
-        canVerifyPayments() {
-          return this.profile?.role === 'landlord' || Boolean(this.permissions.can_verify_payments);
+        // Direct entries create a verified payment immediately. Log alone cannot post to this ledger.
+        canVerifyPayments(unit) {
+          const owner = this.currentLandlordId();
+          if (!owner || !this.profile?.id || (this.user?.id && this.user.id !== this.profile.id)) return false;
+          if (this.profile.role === 'landlord') return true;
+          const grants = [this.permissions];
+          if (this.profile.role === 'staff') {
+            if (this.staffContext.activeLandlordId && this.staffContext.activeLandlordId !== owner) return false;
+          } else if (['management_leader','management_staff'].includes(this.profile.role)) {
+            grants.push(this.managementContext.relationships.find(row => row.landlord_id === owner && row.status === 'approved'));
+          } else return false;
+          if (!grants.every(grant => grant?.can_view_payments && grant.can_verify_payments)) return false;
+          const limited = grants.filter(grant => !grant.all_properties);
+          if (!limited.length) return true;
+          const allowed = id => id && limited.every(grant => grant.property_ids?.includes(id));
+          // Opening the manual picker needs at least one property shared by all grants.
+          return Boolean(unit === undefined ? limited[0].property_ids?.some(allowed) : allowed(unit?.property_id));
         },
 
         canViewPayments() {
@@ -14606,7 +14837,7 @@
 
         unitPaymentIsCurrent(form) {
           const { paymentForm, currentLease: lease, selectedUnit: unit } = this.propertyUnit;
-          return form === paymentForm && this.canVerifyPayments()
+          return form === paymentForm && this.canVerifyPayments(unit)
             && form.profileId && form.profileId === this.profile?.id && (!this.user?.id || this.user.id === form.profileId)
             && form.landlordId && form.landlordId === this.currentLandlordId()
             && lease?.status === 'active' && lease.id === form.leaseId && lease.landlord_id === form.landlordId
@@ -14640,7 +14871,7 @@
 
         async prepareUnitPayment() {
           const state = this.propertyUnit;
-          if (!this.canVerifyPayments() || state.saving || state.switchingLandlord || state.paymentForm.saving) return;
+          if (!this.canVerifyPayments(state.selectedUnit) || state.saving || state.switchingLandlord || state.paymentForm.saving) return;
           const lease = state.currentLease;
           if (lease?.status !== 'active' || !lease.id || !lease.unit_id || lease.unit_id !== state.selectedUnit?.id
               || !this.currentLandlordId() || lease.landlord_id !== this.currentLandlordId()) {
@@ -14828,6 +15059,7 @@
           if (!this.canViewPayments()) return;
 
           const endedRequest = ++this.payments.endedRequest;
+          const scope = this.paymentLeaseScope();
           this.payments.endedRows = [];
           this.payments.endedReview = [];
           this.payments.activeRows = [];
@@ -14875,7 +15107,9 @@
           if (endedRequest !== this.payments.endedRequest) return;
           this.payments.pendingSubmissions = (pendingResult.data || []).map(submission => this.normalizeSubmission(submission));
           this.payments.verifiedPayments = (verifiedResult.data || []).map(payment => this.normalizePayment(payment, recordedByMap));
-          this.payments.leases = (leasesResult.data || []).map(lease => this.normalizeLease(lease));
+          this.payments.leases = (leasesResult.data || []).map(lease => ({
+            ...this.normalizeLease(lease), paymentScope:scope
+          }));
           if (!this.payments.saving) this.clearMismatchedManualPayment();
           const byId = new Map(this.payments.leases.map(l => [l.id,l]));
           if (rentResult.error) this.payments.activeReview = ['Balances unavailable; refresh to retry.'];
@@ -14884,14 +15118,13 @@
             if (!l || l.landlord_id !== this.currentLandlordId()) continue;
             const tenantName = l.tenant?.full_name || 'Tenant', unitNumber = l.unit?.unit_number || '-';
             if (r.review_reason) { this.payments.activeReview.push(tenantName + ' / ' + unitNumber); continue; }
-            const due = Number(r.charged), paid = Number(r.verified_paid), remaining = due-paid;
-            const submitted = Math.min(remaining, Number(r.submitted));
             const date = this.dateOnly(r.period_start);
-            this.payments.activeRows.push({id:l.id+'-'+r.period_start,leaseId:l.id,tenantId:l.tenant_id,tenantName,
-              tenantEmail:l.tenant?.email || '',unitNumber,propertyName:l.unit?.properties?.name || '-',
-              periodStart:r.period_start,periodLabel:this.rentPeriodBaseLabel(date)+' rent',monthlyRent:due,
-              verifiedPaid:paid,submittedAmount:submitted,amountPending:remaining,
-              status:submitted>=remaining?'awaiting_review':submitted>0?'partially_submitted':this.monthEnd(date)<new Date(new Date().setHours(0,0,0,0))?'overdue':'current'});
+            const overdue = this.monthEnd(date) < new Date(new Date().setHours(0,0,0,0));
+            this.payments.activeRows.push({id:l.id+'-'+r.period_start,leaseId:l.id,tenantId:l.tenant_id,tenantName,lease:l,
+              tenantEmail:l.tenant?.email || '',unitNumber,propertyName:l.unit ? l.unit.properties?.name || '-' : this.paymentLeaseReference(l),
+              periodStart:r.period_start,periodLabel:this.rentPeriodBaseLabel(date)+' rent',
+              monthlyRent:Number(r.charged),verifiedPaid:Number(r.verified_paid),
+              ...this.pendingRentAmounts(this.rentBalanceCents(r), r.submitted, overdue ? 'overdue' : 'current')});
           }
           this.finishDataLoad('payments', this.payments);
           await this.loadEndedRent(endedRequest);
@@ -14913,13 +15146,11 @@
                   review.push({ id: r.lease_id, label: tenantName + ' · ' + propertyName + ' / ' + unitNumber + ' — ' + r.review_reason });
                   continue;
                 }
-                const amount = Number(r.amount_pending), submitted = Math.min(amount, Number(r.submitted));
                 rows.push({ id: r.lease_id + '-' + r.period_start, leaseId: r.lease_id,
                   tenantId: r.tenant_id, tenantName, propertyName, unitNumber, ended: true,
                   periodStart: r.period_start, periodLabel: this.rentPeriodBaseLabel(r.period_start) + ' rent',
                   monthlyRent: Number(r.charged), verifiedPaid: Number(r.verified_paid),
-                  submittedAmount: submitted, amountPending: amount,
-                  status: submitted >= amount ? 'awaiting_review' : submitted > 0 ? 'partially_submitted' : 'overdue' });
+                  ...this.pendingRentAmounts(Math.round(Number(r.amount_pending) * 100), r.submitted, 'overdue') });
               }
               offset += data.length;
             }
@@ -14929,7 +15160,19 @@
           }
         },
 
+        canReadFinanceReport() {
+          return this.profile?.role === 'landlord' || this.canUsePartnerFinance();
+        },
+
+        financeAccessNotice() {
+          return 'Only the landlord can view rental income reports.';
+        },
+
         async loadFinanceData() {
+          if (!this.canReadFinanceReport()) {
+            this.finance = { ...newFinanceState(), error: this.financeAccessNotice() };
+            return;
+          }
           if (this.partnerFinanceMode()) {
             await this.loadPartnerFinanceData();
             return;
@@ -14937,9 +15180,19 @@
           await this.loadLandlordFinanceData();
         },
 
+        beginFinanceRead() {
+          const state = this.finance;
+          const request = ++state.request;
+          const actor = this.profile?.id;
+          const company = this.ownerStatementPartnerContext()?.managementCompanyId;
+          return () => this.finance === state && request === state.request && actor === this.profile?.id &&
+            (!this.user?.id || actor === this.user.id) && company === this.ownerStatementPartnerContext()?.managementCompanyId;
+        },
+
         async loadPartnerFinanceData() {
           if (!this.canUsePartnerFinance()) return;
 
+          const current = this.beginFinanceRead();
           this.beginDataLoad('finance', this.finance);
           this.finance.error = '';
           if (!this.finance.partnerPaymentForm.paidAt) this.resetPartnerPaymentForm();
@@ -14950,6 +15203,7 @@
             this.finance.payments = [];
             this.finance.reconciliations = [];
             this.finance.byProperty = [];
+            this.finance.groupLabels = {};
             this.finance.stats = { totalRevenue: 0, monthRevenue: 0, yearRevenue: 0, averagePayment: 0 };
             this.finishDataLoad('finance', this.finance);
             return;
@@ -14977,6 +15231,7 @@
 
           const [paymentsResult, statementsResult] = await Promise.all([paymentQuery, statementQuery]);
 
+          if (!current() || !this.canUsePartnerFinance()) return;
           const firstError = paymentsResult.error || statementsResult.error;
           if (firstError) {
             this.finance.error = this.friendlyDatabaseError(firstError, 'Personal finance data could not be loaded.');
@@ -15015,6 +15270,7 @@
             companyMap = new Map((companies || []).map(row => [row.id, row.company_name || row.leader_name || 'PMC']));
           }
 
+          if (!current() || !this.canUsePartnerFinance()) return;
           const payments = partnerRows.map(payment => {
             const landlordName = profileMap.get(payment.landlord_id) || 'Landlord';
             return {
@@ -15041,23 +15297,16 @@
           const monthKey = now.toISOString().slice(0, 7);
           const yearKey = String(now.getFullYear());
           const totalRevenue = payments.reduce((sum, payment) => sum + payment.amount, 0);
-          const byLandlordMap = new Map();
-          payments.forEach(payment => {
-            const current = byLandlordMap.get(payment.property) || { property: payment.property, count: 0, total: 0 };
-            current.count += 1;
-            current.total += payment.amount;
-            byLandlordMap.set(payment.property, current);
-          });
-
-          this.finance.payments = payments;
+          this.setFinancePayments(payments, statements.map(row => [
+            row.landlord_id, profileMap.get(row.landlord_id) || 'Landlord'
+          ]));
           this.finance.reconciliations = statements.map(statement => ({
             ...statement,
-            landlordName: profileMap.get(statement.landlord_id) || 'Landlord',
+            landlordName: this.finance.groupLabels[statement.landlord_id] || 'Landlord',
             partnerName: statement.partner_type === 'pmc'
               ? (companyMap.get(statement.management_company_id) || 'PMC')
               : (profileMap.get(statement.partner_staff_id) || profileMap.get(statement.submitted_by) || 'IPM')
           }));
-          this.finance.byProperty = Array.from(byLandlordMap.values()).sort((a, b) => b.total - a.total);
           this.finance.stats = {
             totalRevenue,
             monthRevenue: payments.filter(payment => String(payment.date || '').slice(0, 7) === monthKey).reduce((sum, payment) => sum + payment.amount, 0),
@@ -15070,13 +15319,14 @@
         async loadLandlordFinanceData() {
           if (this.profile?.role !== 'landlord' || !this.canViewFinancials()) return;
 
+          const current = this.beginFinanceRead();
           this.beginDataLoad('finance', this.finance);
           this.finance.error = '';
 
           const [paymentsResult, statementsResult] = await Promise.all([
             supabaseClient
               .from('payments')
-              .select('id, amount_paid, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, created_at, leases(id, landlord_id, tenants(id, full_name, email), units(id, unit_number, properties(id, name, address, city)))')
+              .select('id, amount_paid, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, created_at, leases(id, landlord_id, tenants(id, full_name, email), units(id, property_id, unit_number, properties(id, name, address, city)))')
               .order('payment_date', { ascending: false }),
             supabaseClient
               .from('partner_reconciliations')
@@ -15084,6 +15334,7 @@
               .order('period_end', { ascending: false })
           ]);
 
+          if (!current() || this.profile?.role !== 'landlord') return;
           const statementTableMissing = statementsResult.error?.code === '42P01';
           const firstError = paymentsResult.error || (statementTableMissing ? null : statementsResult.error);
           if (firstError) {
@@ -15109,6 +15360,7 @@
               isRevenue: this.isRevenuePayment(payment),
               tenant: lease.tenants?.full_name || '-',
               unit: unit.unit_number || '-',
+              propertyId: unit.property_id || property.id || null,
               property: property.name || 'Unassigned property',
               propertyAddress: [property.address, property.city].filter(Boolean).join(', ')
             };
@@ -15146,15 +15398,8 @@
           const yearKey = String(now.getFullYear());
           const revenuePayments = payments.filter(payment => payment.isRevenue);
           const totalRevenue = revenuePayments.reduce((sum, payment) => sum + payment.amount, 0);
-          const byPropertyMap = new Map();
-          revenuePayments.forEach(payment => {
-            const current = byPropertyMap.get(payment.property) || { property: payment.property, count: 0, total: 0 };
-            current.count += 1;
-            current.total += payment.amount;
-            byPropertyMap.set(payment.property, current);
-          });
-
-          this.finance.payments = payments;
+          if (!current() || this.profile?.role !== 'landlord') return;
+          this.setFinancePayments(payments);
           this.finance.reconciliations = statements.map(statement => ({
             ...statement,
             landlordName: profileMap.get(statement.landlord_id) || 'Landlord',
@@ -15162,7 +15407,6 @@
               ? (companyMap.get(statement.management_company_id) || 'PMC')
               : (profileMap.get(statement.partner_staff_id) || profileMap.get(statement.submitted_by) || 'IPM')
           }));
-          this.finance.byProperty = Array.from(byPropertyMap.values()).sort((a, b) => b.total - a.total);
           this.finance.stats = {
             totalRevenue,
             monthRevenue: revenuePayments.filter(payment => String(payment.date || '').slice(0, 7) === monthKey).reduce((sum, payment) => sum + payment.amount, 0),
@@ -15214,7 +15458,8 @@
                 label: landlord.full_name || row.landlord_name || landlord.email || row.landlord_email || 'Landlord'
               });
             });
-          return Array.from(unique.values()).sort((left, right) => String(left.label || '').localeCompare(String(right.label || '')));
+          const labels = this.financeIdentityLabels(Array.from(unique.values(), row => [row.id, row.label]));
+          return Array.from(labels, ([id, label]) => ({ id, label, name: unique.get(id).label })).sort((a, b) => a.label.localeCompare(b.label));
         },
 
         resetOwnerStatementForm() {
@@ -15387,19 +15632,65 @@
           await this.loadFinanceData();
         },
 
+        financeIdentityLabels(entries) {
+          // Keep names for display only. Never use contact details to distinguish matching names.
+          const labels = new Map(entries.filter(([id]) => id));
+          const byName = new Map();
+          labels.forEach((name, id) => {
+            const key = name.trim().replace(/\s+/g, ' ').toLowerCase();
+            if (!byName.has(key)) byName.set(key, []);
+            byName.get(key).push(id);
+          });
+          for (const ids of byName.values()) {
+            if (ids.length < 2 && !ids[0].startsWith('payment:')) continue;
+            const seen = new Map();
+            for (const id of ids.sort()) {
+              const ref = id.replace(/^payment:/, '').slice(-8);
+              const n = (seen.get(ref) || 0) + 1;
+              seen.set(ref, n);
+              labels.set(id, labels.get(id) + ' · #' + ref + (n > 1 ? '-' + n : ''));
+            }
+          }
+          return labels;
+        },
+
+        setFinancePayments(payments, extraLandlords = []) {
+          const titles = new Map(extraLandlords);
+          payments.forEach((payment, index) => {
+            // An incomplete join cannot establish that two payments share a building or payer.
+            payment.groupId = payment.propertyId || payment.landlordId ||
+              'payment:' + (payment.id || this.finance.request + '-' + index);
+            if (!titles.has(payment.groupId) || payment.property !== 'Unassigned property') {
+              titles.set(payment.groupId, payment.property);
+            }
+          });
+          const labels = this.financeIdentityLabels([...titles]);
+          payments.forEach(payment => { payment.groupLabel = labels.get(payment.groupId); });
+          this.finance.groupLabels = Object.fromEntries(labels);
+          this.finance.payments = payments;
+          this.finance.byProperty = this.financeSubtotals(payments);
+        },
+
         financePropertyOptions() {
-          return [...new Set((this.finance.payments || []).map(payment => payment.property).filter(Boolean))].sort();
+          const labels = this.finance.groupLabels;
+          return Object.keys(labels).sort((a, b) => labels[a].localeCompare(labels[b]));
+        },
+
+        filteredFinanceStatements() {
+          const id = this.finance.filters.property;
+          if (!id || !this.partnerFinanceMode()) return this.finance.reconciliations;
+          return this.finance.reconciliations.filter(row => row.landlord_id === id);
         },
 
         filteredFinancePayments() {
           const filters = this.finance.filters || {};
           const search = String(filters.search || '').toLowerCase();
           return (this.finance.payments || []).filter(payment => {
-            if (filters.property && payment.property !== filters.property) return false;
+            if (filters.property && payment.groupId !== filters.property) return false;
             if (filters.startDate && String(payment.date || '').slice(0, 10) < filters.startDate) return false;
             if (filters.endDate && String(payment.date || '').slice(0, 10) > filters.endDate) return false;
             if (search) {
-              const haystack = [payment.tenant, payment.landlordName, payment.unit, payment.property, payment.period, payment.receipt, payment.notes, payment.method, payment.purposeDescription].join(' ').toLowerCase();
+              const haystack = [payment.tenant, payment.landlordName, payment.unit, payment.groupLabel, payment.period, payment.receipt, payment.notes, payment.method, payment.purposeDescription].join(' ').toLowerCase();
               if (!haystack.includes(search)) return false;
             }
             return true;
@@ -15420,15 +15711,20 @@
           };
         },
 
+        financeSubtotals(payments) {
+          const groups = new Map();
+          for (const {groupId, groupLabel, amount, isRevenue} of payments) {
+            if (!isRevenue) continue;
+            const row = groups.get(groupId) || { groupId, property: groupLabel, count: 0, total: 0 };
+            row.count++;
+            row.total += Number(amount || 0);
+            groups.set(groupId, row);
+          }
+          return Array.from(groups.values()).sort((a, b) => b.total - a.total);
+        },
+
         filteredFinanceByProperty() {
-          const byPropertyMap = new Map();
-          this.filteredFinancePayments().filter(payment => payment.isRevenue).forEach(payment => {
-            const current = byPropertyMap.get(payment.property) || { property: payment.property, count: 0, total: 0 };
-            current.count += 1;
-            current.total += Number(payment.amount || 0);
-            byPropertyMap.set(payment.property, current);
-          });
-          return Array.from(byPropertyMap.values()).sort((a, b) => b.total - a.total);
+          return this.financeSubtotals(this.filteredFinancePayments());
         },
 
         financeChartBars() {
@@ -15451,6 +15747,7 @@
         },
 
         downloadFinanceCsv() {
+          if (!this.canReadFinanceReport()) return;
           const rows = this.filteredFinancePayments();
           if (rows.length === 0) return;
           const partnerMode = this.partnerFinanceMode();
@@ -15462,8 +15759,8 @@
             headers.map(escapeCell).join(','),
             ...rows.map(row => (
               partnerMode
-                ? [row.date, row.landlordName || row.property, row.period, row.amount, row.notes]
-                : [row.date, row.property, row.unit, row.tenant, row.period, row.amount, row.method, row.receipt, row.notes]
+                ? [row.date, row.groupLabel, row.period, row.amount, row.notes]
+                : [row.date, row.groupLabel, row.unit, row.tenant, row.period, row.amount, row.method, row.receipt, row.notes]
             ).map(escapeCell).join(','))
           ].join('\n');
           const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -15487,9 +15784,14 @@
           return lease?.unit?.unit_number || '-';
         },
 
+        paymentLeaseReference(lease) {
+          return 'Lease #' + String(lease.id).slice(0,8);
+        },
+
         manualLeaseLabel(lease) {
           const tenant = lease?.tenant?.full_name || '-';
-          const unit = lease?.unit?.unit_number || '-';
+          if (!lease.unit) return `${tenant} - ${this.paymentLeaseReference(lease)} - ${this.formatCurrency(lease.monthly_rent)}`;
+          const unit = lease.unit.unit_number || '-';
           const property = lease?.unit?.properties?.name || lease?.unit?.property?.name || '-';
           return `${tenant} - ${property} / Unit ${unit} - ${this.formatCurrency(lease?.monthly_rent)}`;
         },
@@ -15602,6 +15904,21 @@
           }
         },
 
+        rentBalanceCents(row) {
+          // The rent ledger stores two decimals. Subtract and compare whole cents.
+          return Math.round(Number(row.charged) * 100) - Math.round(Number(row.verified_paid) * 100);
+        },
+
+        pendingRentAmounts(balanceCents, submitted, unpaidStatus) {
+          // Proof covers at most the outstanding rent but does not reduce it until approval.
+          const proofCents = Math.min(balanceCents, Math.round(Number(submitted) * 100));
+          return {
+            amountPending: balanceCents / 100,
+            submittedAmount: proofCents / 100,
+            status: proofCents <= 0 ? unpaidStatus : proofCents === balanceCents ? 'awaiting_review' : 'partially_submitted'
+          };
+        },
+
         pendingRentPayments() {
           const rows = [...this.payments.endedRows, ...this.payments.activeRows];
           const statusRank = { overdue: 0, partially_submitted: 1, awaiting_review: 2, current: 3 };
@@ -15617,7 +15934,7 @@
         pendingRentStats() {
           const rows = this.pendingRentPayments();
           return {
-            total: rows.reduce((sum, row) => sum + row.amountPending, 0),
+            total: rows.reduce((sum, row) => sum + Math.round(row.amountPending * 100), 0) / 100,
             tenants: new Set(rows.map((row) => row.tenantId || row.tenantEmail || row.tenantName)).size,
             periods: rows.length,
             awaitingReview: rows.filter((row) => row.submittedAmount > 0).length
@@ -15628,7 +15945,7 @@
           return ({
             overdue: 'Overdue',
             current: 'Due this month',
-            awaiting_review: 'Proof awaiting approval',
+            awaiting_review: 'Awaiting review',
             partially_submitted: 'Partially submitted'
           })[status] || 'Pending';
         },
@@ -15674,7 +15991,7 @@
           if (schedule?.leaseId === lease.id && schedule.state === 'ready') {
             for (const row of schedule.rows) {
               const key = row.period_start;
-              const amount = Math.round((Number(row.charged) - Number(row.verified_paid)) * 100) / 100;
+              const amount = this.rentBalanceCents(row) / 100;
               if (amount <= 0) continue;
               const end = this.toIsoDate(this.monthEnd(this.dateOnly(key)));
               const status = key > today || row.due_date > today ? 'advance' : end < today ? 'overdue' : 'current';
@@ -15732,9 +16049,27 @@
           });
         },
 
-        manualPaymentLeases() {
+        paymentLeaseScope() {
+          if (!this.canVerifyPayments()) return null;
           const owner = this.currentLandlordId();
-          return this.payments.leases.filter(lease => owner && lease.landlord_id === owner && lease.status === 'active');
+          const company = this.managementContext.relationships.find(r => r.landlord_id === owner && r.status === 'approved');
+          const grant = p => p && [p.id, p.all_properties, p.property_ids];
+          return JSON.stringify([this.profile.id, this.profile.role, owner, grant(this.permissions), grant(company)]);
+        },
+
+        canCreditPaymentLease(lease) {
+          const owner = this.currentLandlordId();
+          if (!owner || lease?.landlord_id !== owner || lease.status !== 'active') return false;
+          const unit = lease.unit || lease.units;
+          if (unit) return this.canVerifyPayments(unit);
+          if (this.canVerifyPayments(null)) return true;
+          // Lease reads already enforce property scope. The units join can be hidden
+          // separately, so only rely on a scoped read while the same grants still apply.
+          return Boolean(lease.unit_id && lease.paymentScope && lease.paymentScope === this.paymentLeaseScope());
+        },
+
+        manualPaymentLeases() {
+          return this.payments.leases.filter(lease => this.canCreditPaymentLease(lease));
         },
 
         manualPaymentPeriodOptions() {
@@ -16118,7 +16453,7 @@
             .maybeSingle();
           if (error || !data || data.landlord_id !== payment.landlordId || data.id !== payment.id) throw new Error(unavailable);
           const company = this.managementContext.company;
-          const payer = this.ownerStatementLandlordOptions().find(row => row.id === data.landlord_id)?.label || payment.landlordName;
+          const payer = this.ownerStatementLandlordOptions().find(row => row.id === data.landlord_id)?.name || payment.landlordName;
           return {
             ...data,
             payment_date: data.paid_at,
@@ -17063,13 +17398,29 @@
           return '';
         },
 
+        canManageStaffDirectory() {
+          return this.profile?.role === 'landlord' || this.profile?.role === 'management_leader';
+        },
+
+        staffAccessNotice() {
+          return ['management_leader', 'management_staff'].includes(this.profile?.role)
+            ? 'Only the PMC leader can view the company staff list, invite staff or change permissions.'
+            : 'Only the landlord can view the staff list, invite staff or change permissions.';
+        },
+
         async loadStaffData() {
+          if (!this.canManageStaffDirectory()) {
+            this.closeStaffModal();
+            Object.assign(this.staff, {
+              error: this.staffAccessNotice(), generatedInviteLink: '', members: [], managementRequests: [],
+              managementPartners: [], properties: [], form: this.defaultStaffForm()
+            });
+            return;
+          }
           if (this.profile?.role === 'management_leader') {
             await this.loadManagementPageData();
             return;
           }
-          if (this.profile?.role !== 'landlord') return;
-
           this.beginDataLoad('staff', this.staff);
           this.staff.error = '';
 
@@ -17191,7 +17542,7 @@
           this.managementContext.error = '';
           await this.loadManagementPermissions(this.profile.id);
 
-          if (this.managementContext.company?.id) {
+          if (this.profile?.role === 'management_leader' && this.managementContext.company?.id) {
             const staffSelect = 'id, management_company_id, staff_profile_id, all_properties, property_ids, can_view_properties, can_add_properties, can_edit_properties, can_archive_properties, can_view_units, can_add_units, can_edit_units, can_archive_units, can_mark_units_vacant, can_view_tenants, can_add_tenants, can_edit_tenants, can_archive_tenants, can_view_leases, can_create_leases, can_edit_leases, can_terminate_leases, can_view_lease_documents, can_upload_lease_documents, can_manage_maintenance, can_create_maintenance, can_assign_maintenance, can_add_resolution_notes, can_view_payments, can_log_payments, can_reject_payments, can_view_payment_proofs, can_verify_payments, can_manage_leases, can_manage_staff, can_publish_listings, can_manage_leads, can_schedule_viewings, can_view_finance, invited_at, accepted_at, status, staff_profile:profiles!management_staff_permissions_staff_profile_id_fkey(id, landlord_id, full_name, phone, email, role, created_at)';
             const [propertiesResult, tenantsResult, leasesResult, staffResult, inviteTokensResult] = await Promise.all([
               supabaseClient.from('properties').select('id, landlord_id, name, address, city, created_at').is('archived_at', null).order('name', { ascending: true }),
@@ -17299,6 +17650,7 @@
         },
 
         openStaffInviteModal() {
+          if (!this.canManageStaffDirectory()) return;
           this.staff.error = '';
           this.staff.generatedInviteLink = '';
 
@@ -17318,6 +17670,7 @@
         },
 
         openStaffPermissionsModal(member) {
+          if (!this.canManageStaffDirectory()) return;
           this.staff.error = '';
           this.staff.generatedInviteLink = '';
           this.staff.selectedMember = member;
@@ -17335,6 +17688,7 @@
         },
 
         openManagementPermissionsModal(target, mode = 'request') {
+          if (this.profile?.role !== 'landlord') return;
           this.staff.error = '';
           this.staff.generatedInviteLink = '';
           this.staff.selectedMember = { ...target, managementMode: mode };
@@ -17371,6 +17725,7 @@
         },
 
         async createStaffInvite() {
+          if (!this.canManageStaffDirectory()) return;
           this.staff.error = '';
           this.staff.saving = true;
           this.staff.generatedInviteLink = '';
@@ -17438,6 +17793,7 @@
         },
 
         async saveManagementCompanyPermissions() {
+          if (this.profile?.role !== 'landlord') return;
           const target = this.staff.selectedMember;
           if (!target) return;
 
@@ -17492,6 +17848,7 @@
         },
 
         async saveStaffPermissions() {
+          if (!this.canManageStaffDirectory()) return;
           if (!this.staff.selectedMember) return;
 
           this.staff.error = '';
@@ -17589,6 +17946,7 @@
         },
 
         async approveStaffRequest(member) {
+          if (this.profile?.role !== 'landlord') return;
           if (!member?.request_id) return;
           this.staff.error = '';
 
@@ -17605,6 +17963,7 @@
         },
 
         async rejectStaffRequest(member) {
+          if (this.profile?.role !== 'landlord') return;
           if (!member?.request_id) return;
           const confirmed = await this.requestConfirm({
             title: 'Reject staff request',
@@ -17634,6 +17993,7 @@
         },
 
         async rejectManagementRequest(request) {
+          if (this.profile?.role !== 'landlord') return;
           if (!request?.id) return;
           const confirmed = await this.requestConfirm({
             title: 'Reject management request',
@@ -17659,6 +18019,7 @@
         },
 
         async unassignManagementPartner(partner) {
+          if (this.profile?.role !== 'landlord') return;
           if (!partner?.id) return;
           const confirmed = await this.requestConfirm({
             title: 'Unassign PMC',
@@ -17685,6 +18046,7 @@
         },
 
         async removeStaff(member) {
+          if (!this.canManageStaffDirectory()) return;
           const confirmed = await this.requestConfirm({
             title: member.invite_id && !member.accepted ? 'Delete staff invite' : 'Remove staff access',
             message: member.invite_id && !member.accepted
@@ -17939,7 +18301,7 @@
           const firstError = chargesResult.error || paymentsResult.error || submissionsResult.error || maintenanceResult.error || inspectionsResult.error;
           if (firstError) throw firstError;
           if (!balanceResult.error && !balanceResult.data.some(r => r.review_reason || r.lease_id !== balanceLease.id)) {
-            snapshot.rentBalance = balanceResult.data.reduce((sum,r) => sum + Number(r.charged) - Number(r.verified_paid), 0);
+            snapshot.rentBalance = balanceResult.data.reduce((sum,row) => sum + this.rentBalanceCents(row), 0) / 100;
             snapshot.rentBalanceId = balanceLease.id;
           }
           const selectedRows = result => (result.data || []).filter(row => row.lease_id === balanceLease.id);
@@ -20280,7 +20642,9 @@
           const profileId = this.profile?.id || this.user?.id || '';
           const activeLandlordId = this.currentLandlordId?.() || this.profile?.landlord_id || '';
 
-          if (this.currentShell === 'super_admin' && this.profile?.role !== 'admin_staff') return false;
+          if (this.currentShell === 'super_admin' && this.profile?.role === 'super_admin') {
+            return table === 'profiles' && row.id === profileId && Boolean(row.role) && row.role !== this.profile.role;
+          }
 
           if (table === 'profiles') {
             return this.realtimeValueMatches(row, ['id'], [profileId]);
@@ -20777,6 +21141,11 @@
             profile = await this.attachAdminStaffCountries(profile);
           }
 
+          if (this.admin.modal === 'pricing-plan' && (profile.id !== this.profile?.id || profile.role !== 'super_admin')) {
+            this.closeAdminModal();
+            this.admin.selectedRow = null;
+            this.resetPricingForm();
+          }
           this.profile = profile;
 
           if (profile.role === 'super_admin' || profile.role === 'admin_staff') {
@@ -22073,6 +22442,9 @@
           this.propertyUnit.saving = false;
           this.resetTenantLeaseContext();
           this.clearStoredPage();
+          window.clearTimeout?.(adminInviteTimer);
+          this.admin.generatedInviteLink = '';
+          if (this.qrDialog.adminInvite) this.closeQrDialog();
           if (this.profile?.role === 'tenant') {
             try { window.sessionStorage.removeItem(this.scopedStateKey('selected_lease')); } catch {}
           }
@@ -22105,18 +22477,7 @@
           this.dashboard.recentPayments = [];
           this.dashboard.leaseExpirations = [];
           this.dashboard.selectedPayment = null;
-          this.finance = {
-            loading: false,
-            error: '',
-            payments: [],
-            byProperty: [],
-            stats: {
-              totalRevenue: 0,
-              monthRevenue: 0,
-              yearRevenue: 0,
-              averagePayment: 0
-            }
-          };
+          this.finance = newFinanceState();
           this.tenant = {
             loading: false,
             saving: false,
