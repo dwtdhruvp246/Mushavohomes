@@ -3417,6 +3417,7 @@
                       <div>
                         <h2 class="text-lg font-bold text-slate-900" x-text="propertyUnit.selectedUnit ? `Unit ${propertyUnit.selectedUnit.unit_number}` : 'Unit Detail'"></h2>
                         <p class="mt-1 text-sm text-slate-500" x-text="propertyUnit.selectedUnit ? propertyName(propertyUnit.selectedUnit.property_id) : ''"></p>
+                        <p x-show="propertyUnit.detailLoading" role="status" class="mt-1 text-sm text-slate-500">Loading...</p>
                       </div>
                       <div class="flex flex-wrap gap-2">
                         <button x-show="canEditUnits()" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="startEditSelectedUnit">Edit Unit</button>
@@ -3462,7 +3463,7 @@
 
                       <div x-show="canViewUnitAssignedStaff()" class="rounded-lg border border-slate-200 bg-slate-50 p-4 lg:col-span-3">
                         <h3 class="text-sm font-semibold text-slate-900">Assigned Staff</h3>
-                        <template x-if="propertyUnit.assignedStaff.length === 0">
+                        <template x-if="!propertyUnit.detailLoading && propertyUnit.assignedStaff.length === 0">
                           <p class="mt-3 text-sm text-slate-500">No staff assigned to this unit.</p>
                         </template>
                         <div x-show="propertyUnit.assignedStaff.length > 0" class="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -3632,7 +3633,7 @@
                           <button x-show="canManageInspections() && canCreateInspectionForSelectedUnit()" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="prepareInspection('move_out')">Move-out</button>
                         </div>
                       </div>
-                      <template x-if="propertyUnit.inspections.length === 0">
+                      <template x-if="!propertyUnit.detailLoading && propertyUnit.inspections.length === 0">
                         <p class="mt-4 text-sm text-slate-500">No inspections recorded for this unit yet.</p>
                       </template>
                       <div x-show="propertyUnit.inspections.length > 0" class="mt-4 grid gap-3 lg:grid-cols-2">
@@ -3806,7 +3807,7 @@
                               <tr><th class="px-4 py-3">Receipt</th><th class="px-4 py-3">Period</th><th class="px-4 py-3">Amount</th><th class="px-4 py-3">Date</th><th class="px-4 py-3">Method</th><th class="px-4 py-3">Notes</th><th class="px-4 py-3">Proof</th><th class="px-4 py-3">Actions</th></tr>
                             </thead>
                             <tbody class="divide-y divide-slate-200">
-                              <template x-if="propertyUnit.payments.length === 0">
+                              <template x-if="!propertyUnit.detailLoading && propertyUnit.payments.length === 0">
                                 <tr><td class="px-4 py-6 text-center text-sm text-slate-500" colspan="8">No verified payments.</td></tr>
                               </template>
                               <template x-for="payment in propertyUnit.payments" :key="payment.id">
@@ -3833,7 +3834,7 @@
                           <h3 class="text-sm font-semibold text-slate-900">Maintenance History</h3>
                         </div>
                         <div class="divide-y divide-slate-200">
-                          <template x-if="propertyUnit.maintenance.length === 0">
+                          <template x-if="!propertyUnit.detailLoading && propertyUnit.maintenance.length === 0">
                             <p class="px-4 py-6 text-center text-sm text-slate-500">No maintenance requests.</p>
                           </template>
                           <template x-for="request in propertyUnit.maintenance" :key="request.id">
@@ -7328,6 +7329,10 @@
         },
         propertyUnit: {
           loading: false,
+          listRequest: 0,
+          selectionVersion: 0,
+          detailRequest: 0,
+          detailLoading: false,
           saving: false,
           error: '',
           selectedPropertyId: '',
@@ -12524,12 +12529,7 @@
             currentShell: this.currentShell,
             currentPage: this.currentPage,
             pageTitle: this.pageTitle,
-            sidebarOpen: this.sidebarOpen,
-            propertyUnit: {
-              selectedPropertyId: this.propertyUnit?.selectedPropertyId || '',
-              selectedUnitId: this.propertyUnit?.selectedUnit?.id || '',
-              detailMode: this.propertyUnit?.detailMode || ''
-            }
+            sidebarOpen: this.sidebarOpen
           };
         },
 
@@ -12541,15 +12541,7 @@
           this.currentPage = this.isPageAllowed(snapshotPage) ? snapshotPage : this.currentPage;
           this.pageTitle = this.titleForPage(this.currentPage);
           this.sidebarOpen = snapshot.sidebarOpen;
-
-          if (snapshot.propertyUnit && this.propertyUnit) {
-            this.propertyUnit.selectedPropertyId = snapshot.propertyUnit.selectedPropertyId;
-            this.propertyUnit.detailMode = snapshot.propertyUnit.detailMode;
-            if (snapshot.propertyUnit.selectedUnitId) {
-              const refreshedUnit = this.propertyUnit.units.find(unit => unit.id === snapshot.propertyUnit.selectedUnitId);
-              if (refreshedUnit) this.propertyUnit.selectedUnit = refreshedUnit;
-            }
-          }
+          // Unit refreshes use the live selection. Restoring an older snapshot can reopen a closed unit.
         },
 
         async refreshCurrentPagePreservingView() {
@@ -12877,6 +12869,7 @@
             }
             this.closeAiLeaseAssistant();
             this.cancelPropertyEdit();
+            this.resetUnitContext();
             this.resetLeaseDraft();
             if (this.payments.modal === 'manual') this.closePaymentModal();
             context.activeLandlordId = landlordId;
@@ -12970,10 +12963,7 @@
           this.propertyUnit.filters.landlordId = landlordId;
           this.propertyUnit.filters.search = '';
           this.propertyUnit.filters.sort = 'property';
-          this.propertyUnit.selectedPropertyId = '';
-          this.propertyUnit.selectedUnit = null;
-          this.propertyUnit.currentLease = null;
-          this.propertyUnit.detailMode = '';
+          this.closePropertyUnits();
           await this.navigate('properties');
           const firstProperty = this.filteredProperties().find(property => property.landlord_id === landlordId);
           if (firstProperty) this.openPropertyUnits(firstProperty.id);
@@ -13394,6 +13384,7 @@
 
         async createInspectionRevision(inspection) {
           if (!inspection?.tenant_signed_at || !this.canManageInspections() || this.propertyUnit.saving) return;
+          const selection = this.propertyUnit.selectionVersion;
           this.propertyUnit.saving = true;
           this.propertyUnit.error = '';
           try {
@@ -13401,9 +13392,11 @@
             if (error) throw error;
             const draft = Array.isArray(data) ? data[0] : data;
             if (!draft?.id) throw new Error('Revision was not returned.');
-            await this.loadUnitDetail(this.propertyUnit.selectedUnit);
+            if (selection !== this.propertyUnit.selectionVersion) return;
+            if (await this.loadUnitDetail(this.propertyUnit.selectedUnit) === false || selection !== this.propertyUnit.selectionVersion) return;
             this.editInspection(draft);
           } catch (error) {
+            if (selection !== this.propertyUnit.selectionVersion) return;
             this.propertyUnit.error = this.inspectionDatabaseError(error,'Revision could not be opened.');
           } finally { this.propertyUnit.saving = false; }
         },
@@ -13532,24 +13525,26 @@
           this.propertyUnit.inspectionForm.evidenceFile = event.target.files?.[0] || null;
         },
 
-        async uploadInspectionFile(savedInspection) {
-          const file = this.propertyUnit.inspectionForm.evidenceFile;
+        async uploadInspectionFile(savedInspection, form, canContinue) {
+          const file = form.evidenceFile;
           if (!file || !savedInspection?.id) return savedInspection;
           if (file.size > MAX_INSPECTION_FILE_SIZE) {
             throw new Error('Inspection file is too large. Upload a file under 50 MB.');
           }
-          const objectPath = await this.uploadPrivateFile(INSPECTION_FILE_BUCKET, savedInspection.landlord_id, savedInspection.id, file);
+          const objectPath = await this.uploadPrivateFile(INSPECTION_FILE_BUCKET, savedInspection.landlord_id, savedInspection.id, file, canContinue);
+          if (!canContinue()) return null;
 
           const { data: updated, error: fileError } = await supabaseClient.rpc('register_inspection_version_file', {
             p_expected_updated_at: savedInspection.updated_at,
             p_inspection_id: savedInspection.id,
-            p_file_kind: this.propertyUnit.inspectionForm.evidenceKind || 'photo',
-            p_room_name: this.propertyUnit.inspectionForm.evidenceRoomName || null,
-            p_caption: this.propertyUnit.inspectionForm.evidenceCaption || file.name,
+            p_file_kind: form.evidenceKind || 'photo',
+            p_room_name: form.evidenceRoomName || null,
+            p_caption: form.evidenceCaption || file.name,
             p_object_path: objectPath,
             p_mime_type: file.type || null,
             p_file_size: file.size
           });
+          if (!canContinue()) return null;
           if (fileError) {
             const { error: cleanupError } = await supabaseClient.storage
               .from(INSPECTION_FILE_BUCKET)
@@ -13572,6 +13567,12 @@
             this.propertyUnit.error = 'Add at least one room condition before saving an inspection.';
             return;
           }
+          const selection = this.propertyUnit.selectionVersion;
+          const actor = this.profile?.id;
+          const landlord = this.currentLandlordId?.();
+          // Finishing a save on another unit is safe only under the original account.
+          const canContinue = () => actor === this.profile?.id && (!this.user?.id || this.user.id === actor) &&
+            landlord === this.currentLandlordId?.() && this.canManageInspections();
           this.propertyUnit.saving = true;
           this.propertyUnit.error = '';
           let savedInspection = null;
@@ -13595,6 +13596,7 @@
               p_deposit_deduction_notes: form.type === 'move_out' ? (form.depositDeductionNotes || null) : null
             };
             const { data, error } = await supabaseClient.rpc('save_inspection_version', payload);
+            if (!canContinue()) return;
             if (error) throw error;
             savedInspection = Array.isArray(data) ? data[0] : data;
             if (!savedInspection?.id) throw new Error('Inspection record was saved without a usable response.');
@@ -13603,7 +13605,8 @@
 
             savePhase = 'evidence';
             if (form.evidenceFile) {
-              savedInspection = await this.uploadInspectionFile(savedInspection);
+              savedInspection = await this.uploadInspectionFile(savedInspection, form, canContinue);
+              if (!canContinue()) return;
               if (!savedInspection?.updated_at) throw new Error('Refresh to verify the uploaded evidence.');
               form.expectedUpdatedAt = savedInspection.updated_at;
               form.evidenceFile = null;
@@ -13615,14 +13618,16 @@
                 if (publishError) throw publishError;
               }
             }
+            if (!canContinue() || selection !== this.propertyUnit.selectionVersion) return;
             this.propertyUnit.detailMode = '';
             this.propertyUnit.inspectionForm = this.defaultInspectionForm();
-            await this.loadUnitDetail(this.propertyUnit.selectedUnit);
+            if (await this.loadUnitDetail(this.propertyUnit.selectedUnit) === false || selection !== this.propertyUnit.selectionVersion) return;
             this.successMessage = wasEditing ? 'Inspection updated.' : 'Inspection recorded.';
           } catch (error) {
+            if (!canContinue() || selection !== this.propertyUnit.selectionVersion) return;
             console.error(`[Mushavo Homes inspections] ${savePhase} save failed`, error);
             if (savePhase === 'evidence' && savedInspection?.id) {
-              await this.loadUnitDetail(this.propertyUnit.selectedUnit);
+              if (await this.loadUnitDetail(this.propertyUnit.selectedUnit) === false || selection !== this.propertyUnit.selectionVersion) return;
               this.propertyUnit.error = `Inspection saved, but evidence upload failed: ${this.inspectionDatabaseError(error, 'Please retry the evidence upload.')}`;
             } else {
               this.propertyUnit.error = this.inspectionDatabaseError(error, 'Inspection record could not be saved.');
@@ -13634,6 +13639,7 @@
 
         async lockInspection(inspection) {
           if (!inspection || !this.canManageInspections()) return;
+          const selection = this.propertyUnit.selectionVersion;
           this.propertyUnit.saving = true;
           this.propertyUnit.error = '';
           try {
@@ -13641,9 +13647,11 @@
               p_inspection_id: inspection.id
             });
             if (error) throw error;
-            await this.loadUnitDetail(this.propertyUnit.selectedUnit);
+            if (selection !== this.propertyUnit.selectionVersion) return;
+            if (await this.loadUnitDetail(this.propertyUnit.selectedUnit) === false || selection !== this.propertyUnit.selectionVersion) return;
             this.successMessage = 'Inspection record locked.';
           } catch (error) {
+            if (selection !== this.propertyUnit.selectionVersion) return;
             console.error('[Mushavo Homes inspections] lock failed', error);
             this.propertyUnit.error = this.inspectionDatabaseError(error, 'Inspection could not be locked.');
           } finally {
@@ -13687,6 +13695,12 @@
         },
 
         async loadPropertyUnitData() {
+          const state = this.propertyUnit;
+          const request = ++state.listRequest;
+          const actor = this.profile?.id;
+          const landlord = this.currentLandlordId();
+          const current = () => request === state.listRequest && actor === this.profile?.id &&
+            (!this.user?.id || this.user.id === actor) && landlord === this.currentLandlordId();
           this.beginDataLoad('propertyUnit', this.propertyUnit);
           this.propertyUnit.error = '';
 
@@ -13716,6 +13730,7 @@
               : Promise.resolve({ data: [], error: null })
           ]);
 
+          if (!current()) return;
           const [propertiesResult, unitsResult, tenantsResult, leasesResult] = results;
           const firstError = propertiesResult.error || unitsResult.error || tenantsResult.error || leasesResult.error;
 
@@ -13739,11 +13754,15 @@
 
           if (this.propertyUnit.selectedUnit) {
             const refreshedUnit = this.propertyUnit.units.find(unit => unit.id === this.propertyUnit.selectedUnit.id);
-            this.propertyUnit.selectedUnit = refreshedUnit || null;
-            if (refreshedUnit) await this.loadUnitDetail(refreshedUnit);
+            if (refreshedUnit && this.canViewUnits()) {
+              state.selectedUnit = refreshedUnit;
+              await this.loadUnitDetail(refreshedUnit);
+            } else {
+              this.selectUnitDetail();
+            }
           }
 
-          this.finishDataLoad('propertyUnit', this.propertyUnit);
+          if (current()) this.finishDataLoad('propertyUnit', state);
         },
 
         startAddProperty() {
@@ -13918,7 +13937,7 @@
             this.propertyUnit.showAddUnitForm = false;
           }
           if (this.propertyUnit.unitForm.propertyId === property.id) this.propertyUnit.unitForm.propertyId = '';
-          if (this.propertyUnit.selectedUnit?.property_id === property.id) this.propertyUnit.selectedUnit = null;
+          if (this.propertyUnit.selectedUnit?.property_id === property.id) this.selectUnitDetail();
           await this.loadPropertyUnitData();
           await this.loadDashboardData();
         },
@@ -13982,7 +14001,7 @@
           });
           if (!confirmed || !await this.changeUnitOccupancy('archive_unit', unit.id)) return;
 
-          if (this.propertyUnit.selectedUnit?.id === unit.id) this.propertyUnit.selectedUnit = null;
+          if (this.propertyUnit.selectedUnit?.id === unit.id) this.selectUnitDetail();
           await this.loadPropertyUnitData();
           await this.loadTenantLeaseData();
           await this.loadDashboardData();
@@ -14048,9 +14067,7 @@
           this.propertyUnit.unitForm.propertyId = propertyId;
           if (isSwitchingProperty) this.propertyUnit.showAddUnitForm = false;
           if (this.propertyUnit.selectedUnit?.property_id !== propertyId) {
-            this.propertyUnit.selectedUnit = null;
-            this.propertyUnit.currentLease = null;
-            this.propertyUnit.detailMode = '';
+            this.selectUnitDetail();
           }
           if (this.currentPage !== 'properties') this.navigate('properties');
         },
@@ -14067,9 +14084,7 @@
           this.propertyUnit.selectedPropertyId = '';
           this.propertyUnit.unitForm.propertyId = '';
           this.propertyUnit.showAddUnitForm = false;
-          this.propertyUnit.selectedUnit = null;
-          this.propertyUnit.currentLease = null;
-          this.propertyUnit.detailMode = '';
+          this.selectUnitDetail();
         },
 
         normalizedSearch(value) {
@@ -14129,18 +14144,35 @@
           return this.propertyUnit.units.filter(unit => unit.property_id === propertyId).length;
         },
 
+        resetUnitContext() {
+          const state = this.propertyUnit;
+          ++state.listRequest;
+          this.closePropertyUnits();
+          Object.assign(state, { loading: false, error: '', properties: [], units: [], tenants: [], leases: [] });
+        },
+
+        selectUnitDetail(unit = null) {
+          const state = this.propertyUnit;
+          ++state.selectionVersion;
+          ++state.detailRequest;
+          Object.assign(state, {
+            selectedUnit: unit, currentLease: null, detailMode: '', detailLoading: false,
+            selectedMaintenanceRequest: null, selectedInspection: null,
+            assignedStaff: [], payments: [], maintenance: [], inspections: [], inspectionFiles: []
+          });
+        },
+
         async viewUnit(unit) {
           if (!this.canViewUnits()) {
             this.propertyUnit.error = 'You do not have permission to view units.';
             return;
           }
-          this.propertyUnit.selectedUnit = unit;
-          this.propertyUnit.detailMode = '';
-          this.propertyUnit.selectedMaintenanceRequest = null;
+          this.selectUnitDetail(unit);
           await this.loadUnitDetail(unit);
         },
 
         viewUnitMaintenanceRequest(request) {
+          if (!request || request.unit_id !== this.propertyUnit.selectedUnit?.id) return;
           this.propertyUnit.selectedMaintenanceRequest = request;
         },
 
@@ -14160,35 +14192,63 @@
         },
 
         async loadUnitDetail(unit) {
-          this.propertyUnit.error = '';
-          const activeLease = this.propertyUnit.leases.find(lease => lease.unit_id === unit.id && lease.status === 'active') || null;
-          this.propertyUnit.currentLease = activeLease;
+          const state = this.propertyUnit;
+          if (!unit?.id || state.selectedUnit?.id !== unit.id || !this.canViewUnits()) return false;
+          const actor = this.profile?.id;
+          const landlord = this.currentLandlordId();
+          const request = ++state.detailRequest;
+          // A background refresh supersedes reads, but keeps pending actions on the same selection.
+          const selection = state.selectionVersion;
+          const sameSelection = () => selection === state.selectionVersion && state.selectedUnit?.id === unit.id &&
+            actor === this.profile?.id && (!this.user?.id || this.user.id === actor) &&
+            landlord === this.currentLandlordId() && this.canViewUnits();
+          const activeLease = state.leases.find(lease => lease.unit_id === unit.id && lease.status === 'active') || null;
+          if (!activeLease || state.currentLease?.id !== activeLease.id || !this.canViewFinancials()) state.payments = [];
+          state.currentLease = activeLease;
+          state.error = '';
+          state.detailLoading = true;
+          try {
+            const inspectionSelect = 'id, revises_inspection_id, revision_number, landlord_id, property_id, unit_id, lease_id, tenant_id, maintenance_request_id, inspection_type, status, scheduled_for, inspected_at, inspector_profile_id, tenant_signature_name, tenant_signed_at, meter_readings, room_conditions, summary_notes, deposit_deduction_amount, deposit_deduction_notes, compared_to_inspection_id, locked_at, locked_by, created_by, updated_by, created_at, updated_at';
+            const [paymentsResult, maintenanceResult, assignedStaffResult, inspectionsResult] = await Promise.all([
+              activeLease && this.canViewFinancials()
+                ? supabaseClient.from('payments').select('id, lease_id, amount_paid, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, proof_file_path, proof_file_name, proof_file_size, proof_file_uploaded_by, proof_file_uploaded_at, recorded_by, created_at, payment_submissions(id, proof_image_url, proof_image_path, proof_image_name, proof_image_size)').eq('lease_id', activeLease.id).order('payment_date', { ascending: false })
+                : Promise.resolve({ data: [], error: null }),
+              supabaseClient.from('maintenance_requests').select('id, unit_id, lease_id, description, photo_url, photo_path, photo_name, photo_size, photo_uploaded_by, photo_uploaded_at, status, priority, resolution_notes, workflow_notes, scheduled_for, final_cost, completed_at, completed_by, cancelled_at, cancellation_reason, created_at, resolved_at, updated_at').eq('unit_id', unit.id).is('archived_at', null).order('created_at', { ascending: false }),
+              this.canViewUnitAssignedStaff()
+                ? supabaseClient.rpc('unit_assigned_staff', { p_unit_id: unit.id })
+                : Promise.resolve({ data: [], error: null }),
+              supabaseClient.from('property_inspections').select(inspectionSelect).eq('unit_id', unit.id).order('created_at', { ascending: false })
+            ]);
+            if (!sameSelection()) return false;
+            if (request !== state.detailRequest) return true;
 
-          const inspectionSelect = 'id, revises_inspection_id, revision_number, landlord_id, property_id, unit_id, lease_id, tenant_id, maintenance_request_id, inspection_type, status, scheduled_for, inspected_at, inspector_profile_id, tenant_signature_name, tenant_signed_at, meter_readings, room_conditions, summary_notes, deposit_deduction_amount, deposit_deduction_notes, compared_to_inspection_id, locked_at, locked_by, created_by, updated_by, created_at, updated_at';
-          const [paymentsResult, maintenanceResult, assignedStaffResult, inspectionsResult] = await Promise.all([
-            activeLease && this.canViewFinancials()
-              ? supabaseClient.from('payments').select('id, lease_id, amount_paid, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, proof_file_path, proof_file_name, proof_file_size, proof_file_uploaded_by, proof_file_uploaded_at, recorded_by, created_at, payment_submissions(id, proof_image_url, proof_image_path, proof_image_name, proof_image_size)').eq('lease_id', activeLease.id).order('payment_date', { ascending: false })
-              : Promise.resolve({ data: [], error: null }),
-            supabaseClient.from('maintenance_requests').select('id, unit_id, lease_id, description, photo_url, photo_path, photo_name, photo_size, photo_uploaded_by, photo_uploaded_at, status, priority, resolution_notes, workflow_notes, scheduled_for, final_cost, completed_at, completed_by, cancelled_at, cancellation_reason, created_at, resolved_at, updated_at').eq('unit_id', unit.id).is('archived_at', null).order('created_at', { ascending: false }),
-            this.canViewUnitAssignedStaff()
-              ? supabaseClient.rpc('unit_assigned_staff', { p_unit_id: unit.id })
-              : Promise.resolve({ data: [], error: null }),
-            supabaseClient.from('property_inspections').select(inspectionSelect).eq('unit_id', unit.id).order('created_at', { ascending: false })
-          ]);
+            const inspections = inspectionsResult.data || [];
+            const inspectionIds = inspections.map(inspection => inspection.id);
+            const filesResult = inspectionIds.length
+              ? await supabaseClient.from('inspection_files').select('id, inspection_id, landlord_id, property_id, unit_id, lease_id, tenant_id, file_kind, room_name, caption, object_path, mime_type, file_size, uploaded_by, created_at').in('inspection_id', inspectionIds).order('created_at', { ascending: false })
+              : { data: [], error: null };
+            if (!sameSelection()) return false;
+            if (request !== state.detailRequest) return true;
 
-          const firstError = paymentsResult.error || maintenanceResult.error || assignedStaffResult.error || inspectionsResult.error;
-          if (firstError) this.propertyUnit.error = firstError.message;
-
-          this.propertyUnit.payments = paymentsResult.data || [];
-          this.propertyUnit.maintenance = maintenanceResult.data || [];
-          this.propertyUnit.assignedStaff = assignedStaffResult.data || [];
-          this.propertyUnit.inspections = inspectionsResult.data || [];
-          const inspectionIds = this.propertyUnit.inspections.map(inspection => inspection.id);
-          const filesResult = inspectionIds.length
-            ? await supabaseClient.from('inspection_files').select('id, inspection_id, landlord_id, property_id, unit_id, lease_id, tenant_id, file_kind, room_name, caption, object_path, mime_type, file_size, uploaded_by, created_at').in('inspection_id', inspectionIds).order('created_at', { ascending: false })
-            : { data: [], error: null };
-          if (filesResult.error) this.propertyUnit.error = filesResult.error.message;
-          this.propertyUnit.inspectionFiles = filesResult.data || [];
+            const error = paymentsResult.error || maintenanceResult.error || assignedStaffResult.error ||
+              inspectionsResult.error || filesResult.error;
+            if (error) state.error = error.message;
+            const maintenance = maintenanceResult.data || [];
+            Object.assign(state, {
+              payments: this.canViewFinancials() ? paymentsResult.data || [] : [],
+              assignedStaff: this.canViewUnitAssignedStaff() ? assignedStaffResult.data || [] : [],
+              maintenance, inspections, inspectionFiles: filesResult.data || [],
+              selectedMaintenanceRequest: maintenance.find(row => row.id === state.selectedMaintenanceRequest?.id) || null
+            });
+            return true;
+          } catch (error) {
+            if (!sameSelection()) return false;
+            if (request !== state.detailRequest) return true;
+            state.error = error.message;
+            return false;
+          } finally {
+            if (request === state.detailRequest) state.detailLoading = false;
+          }
         },
 
         canEditUnitRent(unit) {
@@ -14297,9 +14357,8 @@
           }
           const landlordId = this.currentLandlordId();
           const expectedLeaseId = state.leases.find(row => row.unit_id === unit.id && row.status === 'active')?.id || null;
-          state.selectedUnit = unit;
-          state.detailMode = '';
-          await this.loadUnitDetail(unit);
+          this.selectUnitDetail(unit);
+          if (await this.loadUnitDetail(unit) === false) return;
           if (state.selectedUnit?.id !== unit.id || landlordId !== this.currentLandlordId() ||
               state.detailMode || state.saving || state.switchingLandlord) return;
           if ((state.currentLease?.id || null) !== expectedLeaseId ||
@@ -18966,9 +19025,10 @@
           }
         },
 
-        async uploadPrivateFile(bucket, ownerId, rowId, file) {
+        async uploadPrivateFile(bucket, ownerId, rowId, file, canUpload = null) {
           if (!ownerId || !rowId) throw new Error('Select the record before uploading a file.');
           const { extension, contentType } = await window.MushavoPrivateDownloads.fileType(bucket, file);
+          if (canUpload && !canUpload()) return null;
           const objectPath = `${ownerId}/${rowId}/${this.generateSecureToken()}.${extension}`;
           const { error } = await supabaseClient.storage.from(bucket)
             .upload(objectPath, file, { cacheControl: '0', contentType, upsert: false });
@@ -21805,7 +21865,7 @@
           this.resetLeaseDraft();
           this.closePaymentModal();
           this.propertyUnit.paymentForm = {};
-          if (this.propertyUnit.detailMode === 'payment') this.propertyUnit.detailMode = '';
+          this.resetUnitContext();
           this.clearStoredPage();
           if (this.profile?.role === 'tenant') {
             try { window.sessionStorage.removeItem(this.scopedStateKey('selected_lease')); } catch {}
