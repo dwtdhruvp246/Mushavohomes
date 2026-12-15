@@ -28,6 +28,8 @@ test('both admin roles preserve Custom subscription limits and review reductions
     return { id, role, country_id: country.id };
   };
   const owner = await user('landlord');
+  const ipm = await user('staff');
+  const leader = await user('management_leader');
   await db.query('insert into landlord_subscriptions(landlord_id,country_id) values ($1,$2) on conflict do nothing',
     [owner.id,country.id]);
   const reload = async () => (await one(`select to_jsonb(s) || jsonb_build_object('admin_notes',n.notes) as record
@@ -37,7 +39,11 @@ test('both admin roles preserve Custom subscription limits and review reductions
   for (const role of ['super_admin', 'admin_staff']) await t.test(role, async () => {
     await db.exec('reset role');
     const actor = await user(role);
-    await db.query(`update landlord_subscriptions set subscription_plan='custom', notes=null, property_limit=7, unit_limit=51,
+    await db.query(`update profiles set staff_type='freelancer', staff_max_landlords=51,
+      staff_max_properties_per_landlord=43, staff_subscription_status='trial' where id=$1`,[ipm.id]);
+    await db.query(`update management_companies set max_landlords=45, max_properties=410,
+      max_staff=70, subscription_status='trial' where leader_profile_id=$1`,[leader.id]);
+    await db.query(`update landlord_subscriptions set subscription_plan='custom', status='active', notes=null, property_limit=7, unit_limit=51,
       personal_staff_limit=4, partner_connection_limit=3, expires_at='2027-02-28 21:30:00+00'
       where landlord_id=$1`, [owner.id]);
     await db.query("select set_config('request.jwt.claim.sub',$1,false)",[actor.id]);
@@ -52,6 +58,16 @@ test('both admin roles preserve Custom subscription limits and review reductions
           update(fields) { payload = fields; return this; },
           eq(key, value) { filters[key] = value; return this; },
           select() { return this; },
+          is(key, value) { filters[key] = value; return this; },
+          async single() {
+            assert.ok(['management_companies','profiles'].includes(table));
+            await db.exec(`set request.path='/${table}'; set request.method='PATCH'; select mushavo_guard_data_request()`);
+            const fields = Object.keys(payload).map((key,i)=>key+'=$'+(i+1));
+            const where = Object.keys(filters).map((key,i)=>key+' is not distinct from $'+(i+1+fields.length));
+            const data = await one(`update ${table} set ${fields.join(',')} where ${where.join(' and ')} returning id`,
+              [...Object.values(payload),...Object.values(filters)]);
+            return {data};
+          },
           async maybeSingle() {
             writes.push([table,Object.keys(payload).sort()]);
             await db.exec("set request.path='/landlord_subscriptions'; set request.method='PATCH'; select mushavo_guard_data_request()");
@@ -136,5 +152,68 @@ test('both admin roles preserve Custom subscription limits and review reductions
     await app.saveSubscription();
     assert.match(app.admin.formError,/Refresh and review/);
     assert.equal((await reload()).unit_limit,53);
+    await db.query(`update landlord_subscriptions set subscription_plan='free', status='active', property_limit=1,
+      unit_limit=1, personal_staff_limit=0, partner_connection_limit=1, expires_at='2099-12-31 23:59:59+00'
+      where landlord_id=$1`, [owner.id]);
+    writes.length = decisions.length = 0;
+    const trial = await reopen();
+    assert.equal(trial.planStatus,'free:active');
+    select('starter:trial');
+    assert.equal(trial.expiresAt,'');
+    for (const date of ['', '2099-12-31', '2032-02-30', '2001-01-01']) {
+      trial.expiresAt = date;
+      await app.saveSubscription();
+      assert.ok(app.admin.formError);
+    }
+    assert.equal(writes.length,0);
+    assert.equal(decisions.length,0);
+    const end = app.toDateInputValue(app.addDaysIso(18));
+    trial.expiresAt = end;
+    select('free:active');
+    assert.equal(trial.expiresAt,'2099-12-31');
+    select('starter:trial');
+    assert.equal(trial.expiresAt,end);
+    confirm = false;
+    await app.saveSubscription();
+    assert.ok(decisions[0].includes(end));
+    assert.equal(writes.length,0);
+    assert.equal((await reload()).subscription_plan,'free');
+    confirm = true;
+    await app.saveSubscription();
+    assert.equal(writes.length,1);
+    assert.equal((await reopen()).planStatus,'starter:trial');
+    assert.equal(app.admin.subscriptionForm.expiresAt,end);
+    assert.equal(new Date((await reload()).expires_at).toISOString(),end+'T23:59:59.000Z');
+
+    await db.query("update landlord_subscriptions set status='suspended' where landlord_id=$1",[owner.id]);
+    const suspended = await reopen();
+    const promptCount = decisions.length, writeCount = writes.length;
+    select('starter:trial');
+    suspended.expiresAt = end;
+    await app.saveSubscription();
+    assert.match(app.admin.formError,/suspension/);
+    assert.equal(decisions.length,promptCount);
+    assert.equal(writes.length,writeCount);
+    assert.equal((await reload()).status,'suspended');
+
+    const staff = () => one('select * from profiles where id=$1',[ipm.id]);
+    const company = () => one('select * from management_companies where leader_profile_id=$1',[leader.id]);
+    app.openAdminStaffLimit(await staff());
+    app.admin.staffLimitForm.planStatus = 'custom:active';
+    app.applyStaffPlanStatusSelection();
+    await app.saveAdminStaffLimit();
+    assert.equal(app.admin.formError,'');
+    const updated = await staff();
+    assert.deepEqual([updated.staff_subscription_status,updated.staff_max_landlords,
+      updated.staff_max_properties_per_landlord],['active',51,43]);
+
+    app.openManagementLimit(await company());
+    app.admin.managementLimitForm.planStatus = 'custom:active';
+    app.applyManagementPlanStatusSelection();
+    await app.saveManagementLimit();
+    assert.equal(app.admin.formError,'');
+    const managed = await company();
+    assert.deepEqual([managed.subscription_status,managed.max_landlords,
+      managed.max_properties,managed.max_staff],['active',45,410,70]);
   });
 });

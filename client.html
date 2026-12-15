@@ -1617,7 +1617,7 @@
                 </div>
               </template>
 
-              <form class="space-y-4" @submit.prevent="admin.modal === 'management-edit' ? saveManagementProfile() : createManagementInvite()">
+              <form class="space-y-4" @submit.prevent="admin.modal === 'management-edit' ? saveManagementProfile() : createManagementInvite()" :inert="admin.saving ? '' : null">
                 <div class="grid gap-3 sm:grid-cols-2">
                   <label class="block">
                     <span class="mb-2 block text-sm font-medium text-slate-700">Company name</span>
@@ -1695,7 +1695,7 @@
               <template x-if="admin.formError">
                 <div class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" x-text="admin.formError"></div>
               </template>
-              <form class="space-y-4" @submit.prevent="saveManagementLimit">
+              <form class="space-y-4" @submit.prevent="saveManagementLimit" :inert="admin.saving ? '' : null">
                 <div class="grid gap-3 sm:grid-cols-2">
                   <label class="block">
                     <span class="mb-2 block text-sm font-medium text-slate-700">Plan / Status</span>
@@ -2524,7 +2524,7 @@
                 </div>
               </template>
 
-              <form class="grid gap-4 sm:grid-cols-2" @submit.prevent="admin.modal === 'freelancer-edit' ? saveFreelancerProfile() : createFreelancerInvite()">
+              <form class="grid gap-4 sm:grid-cols-2" @submit.prevent="admin.modal === 'freelancer-edit' ? saveFreelancerProfile() : createFreelancerInvite()" :inert="admin.saving ? '' : null">
                 <label class="block">
                   <span class="mb-2 block text-sm font-medium text-slate-700">Full name</span>
                   <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" x-model.trim="admin.freelancerForm.fullName" required>
@@ -2672,7 +2672,7 @@
               <template x-if="admin.formError">
                 <div class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" x-text="admin.formError"></div>
               </template>
-              <form class="space-y-4" @submit.prevent="saveAdminStaffLimit">
+              <form class="space-y-4" @submit.prevent="saveAdminStaffLimit" :inert="admin.saving ? '' : null">
                 <label class="block">
                   <span class="mb-2 block text-sm font-medium text-slate-700">Maximum landlords</span>
                   <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="number" min="0" step="1" x-model.number="admin.staffLimitForm.maxLandlords" required>
@@ -3322,7 +3322,7 @@
                             <span x-show="canViewUnits()" class="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700" x-text="`${unitCountForProperty(property.id)} units`"></span>
                           </div>
                           <div class="mt-5 flex flex-wrap gap-2">
-                            <button x-show="canViewUnits()" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="togglePropertyUnits(property.id)" x-text="propertyUnit.selectedPropertyId === property.id ? 'Close Units' : 'Open Units'"></button>
+                            <button x-show="canViewUnits()" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="togglePropertyUnits(property.id)" :disabled="propertyUnit.saving || propertyUnit.switchingLandlord" x-text="propertyUnit.selectedPropertyId === property.id ? 'Close Units' : 'Open Units'"></button>
                             <button x-show="canEditProperties()" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="startEditProperty(property)">Edit</button>
                             <button x-show="canArchiveProperties()" class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-100" type="button" @click="deleteProperty(property)">Archive</button>
                           </div>
@@ -3337,7 +3337,7 @@
                         <p class="mt-1 text-sm text-slate-500">Manage only the units linked to this property.</p>
                       </div>
                       <div class="flex flex-wrap gap-2">
-                        <button x-show="canAddUnits()" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="propertyUnit.showAddUnitForm = !propertyUnit.showAddUnitForm" x-text="propertyUnit.showAddUnitForm ? 'Cancel' : 'Add Unit'"></button>
+                        <button x-show="canAddUnits()" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="toggleAddUnitForm(property.id)" :disabled="propertyUnit.saving || propertyUnit.switchingLandlord" x-text="propertyUnit.showAddUnitForm ? 'Cancel' : 'Add Unit'"></button>
                         <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="refreshCurrentPage">Refresh</button>
                       </div>
                     </div>
@@ -3346,24 +3346,24 @@
                       <div class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" x-text="propertyUnit.error"></div>
                     </template>
 
-                    <form x-show="canAddUnits() && propertyUnit.showAddUnitForm" x-transition class="grid gap-3 lg:grid-cols-[1fr_0.8fr_0.8fr_1fr_auto]" @submit.prevent="addUnit">
+                    <form x-show="canAddUnits() && propertyUnit.showAddUnitForm && propertyUnit.unitForm.scope === unitDraftScope(property.id)" x-transition class="grid gap-3 lg:grid-cols-[1fr_0.8fr_0.8fr_1fr_auto]" @submit.prevent="addUnit(property.id)">
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Unit number</span>
-                        <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" x-model.trim="propertyUnit.unitForm.unitNumber" required>
+                        <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" x-model.trim="propertyUnit.unitForm.unitNumber" :disabled="propertyUnit.saving || propertyUnit.switchingLandlord" required>
                       </label>
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Bedrooms</span>
-                        <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="number" min="0" step="0.5" x-model.number="propertyUnit.unitForm.bedrooms" required>
+                        <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="number" min="0" step="0.5" x-model.number="propertyUnit.unitForm.bedrooms" :disabled="propertyUnit.saving || propertyUnit.switchingLandlord" required>
                       </label>
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Bathrooms</span>
-                        <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="number" min="0" step="0.5" x-model.number="propertyUnit.unitForm.bathrooms" required>
+                        <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="number" min="0" step="0.5" x-model.number="propertyUnit.unitForm.bathrooms" :disabled="propertyUnit.saving || propertyUnit.switchingLandlord" required>
                       </label>
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Monthly rent</span>
-                        <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="number" min="0" step="0.01" x-model.number="propertyUnit.unitForm.monthlyRent" required>
+                        <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="number" min="0" step="0.01" x-model.number="propertyUnit.unitForm.monthlyRent" :disabled="propertyUnit.saving || propertyUnit.switchingLandlord" required>
                       </label>
-                      <button class="self-end rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="propertyUnit.saving">Add Unit</button>
+                      <button class="self-end rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="propertyUnit.saving || propertyUnit.switchingLandlord">Add Unit</button>
                     </form>
                   </section>
 
@@ -3539,7 +3539,7 @@
                           <span class="mb-2 block text-sm font-medium text-slate-700">Compare with inspection</span>
                           <select class="w-full rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="propertyUnit.inspectionForm.comparedToInspectionId" x-effect='$nextTick(() => { $el.value = propertyUnit.inspectionForm.comparedToInspectionId ?? "" })'>
                             <option value="">No comparison</option>
-                            <template x-for="inspection in propertyUnit.inspections.filter(item => item.id !== propertyUnit.inspectionForm.id)" :key="inspection.id">
+                            <template x-for="inspection in inspectionComparisonOptions(propertyUnit.inspectionForm)" :key="inspection.id">
                               <option :value="inspection.id" x-text="`${inspectionTypeLabel(inspection.inspection_type)} - ${inspectionDateLabel(inspection)}`"></option>
                             </template>
                           </select>
@@ -3684,11 +3684,11 @@
                           <div class="grid gap-3 lg:grid-cols-[1fr_auto] lg:items-end">
                             <label class="block">
                               <span class="mb-2 block text-sm font-medium text-slate-700">Find or invite tenant by email</span>
-                              <input class="w-full rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="email" x-model.trim="propertyUnit.assignForm.tenantEmail" placeholder="tenant@email.com">
+                              <input class="w-full rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="email" x-model.trim="propertyUnit.assignForm.tenantEmail" @input="clearTenantSearch(true)" :disabled="propertyUnit.saving" placeholder="tenant@email.com">
                             </label>
-                            <button class="rounded-lg bg-emerald-600 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60" type="button" @click="searchTenantForUnitAssignment" :disabled="propertyUnit.saving">Search Tenant</button>
+                            <button class="rounded-lg bg-emerald-600 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60" type="button" @click="searchTenantForUnitAssignment" :disabled="propertyUnit.saving || propertyUnit.assignForm.searching">Search Tenant</button>
                           </div>
-                          <template x-if="propertyUnit.assignForm.tenantLookup">
+                          <template x-if="tenantSearchMatches(true)">
                             <div class="mt-4 rounded-lg border border-emerald-200 bg-white p-4">
                               <p class="text-sm font-semibold text-emerald-900" x-text="propertyUnit.assignForm.tenantLookup.account_found ? 'Tenant account found on Mushavo Homes.' : 'No tenant account found.'"></p>
                               <p class="mt-1 text-sm text-emerald-800" x-text="propertyUnit.assignForm.tenantLookup.account_found ? `${propertyUnit.assignForm.tenantLookup.full_name || 'Tenant'} - ${propertyUnit.assignForm.tenantLookup.email}. Send a request; they must accept before you can assign them.` : 'Create an invite link and send it to the tenant so they can create their Mushavo Homes tenant account.'"></p>
@@ -3910,12 +3910,12 @@
                       <div class="flex flex-col gap-3 lg:flex-row lg:items-end">
                         <label class="block flex-1">
                           <span class="mb-2 block text-sm font-medium text-slate-700">Find existing tenant by email</span>
-                          <input class="w-full rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="email" x-model.trim="tenantLease.lookup.email" placeholder="tenant@email.com">
+                          <input class="w-full rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="email" x-model.trim="tenantLease.lookup.email" @input="clearTenantSearch(false)" :disabled="tenantLease.saving" placeholder="tenant@email.com">
                         </label>
-                        <button class="rounded-lg bg-emerald-600 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60" type="button" @click="searchTenantByEmail" :disabled="tenantLease.saving">Search Tenant</button>
+                        <button class="rounded-lg bg-emerald-600 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60" type="button" @click="searchTenantByEmail" :disabled="tenantLease.saving || tenantLease.lookup.searching">Search Tenant</button>
                         <button class="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60" type="button" @click="closeTenantInvitePanel" :disabled="tenantLease.saving">Cancel</button>
                       </div>
-                      <template x-if="tenantLease.lookup.result">
+                      <template x-if="tenantSearchMatches(false)">
                         <div class="mt-4 rounded-lg border border-emerald-200 bg-white p-4">
                           <p class="text-sm font-semibold text-emerald-900" x-text="tenantLease.lookup.result.account_found ? 'Tenant account found on Mushavo Homes.' : 'No tenant account found.'"></p>
                           <p class="mt-1 text-sm text-emerald-800" x-text="tenantLease.lookup.result.account_found ? `${tenantLease.lookup.result.full_name || 'Tenant'} - ${tenantLease.lookup.result.email}` : 'Click Add New Tenant to enter their details and send a new invite link.'"></p>
@@ -3925,7 +3925,7 @@
                       </template>
                     </div>
 
-                    <form x-show="canAddTenants() && tenantLease.showNewTenantForm && tenantLease.lookup.result && !tenantLease.lookup.result.account_found" class="grid gap-3 lg:grid-cols-[1fr_0.9fr_1fr_auto_auto]" @submit.prevent="addTenantInvite">
+                    <form x-show="canAddTenants() && tenantLease.showNewTenantForm && tenantSearchMatches(false) && !tenantLease.lookup.result.account_found" class="grid gap-3 lg:grid-cols-[1fr_0.9fr_1fr_auto_auto]" @submit.prevent="addTenantInvite">
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Full name</span>
                         <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" x-model.trim="tenantLease.tenantForm.fullName" required>
@@ -3936,7 +3936,7 @@
                       </label>
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Email</span>
-                        <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="email" x-model.trim="tenantLease.tenantForm.email" required>
+                        <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="email" x-model.trim="tenantLease.tenantForm.email" required readonly>
                       </label>
                       <button class="self-end rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="tenantLease.saving">Add Tenant</button>
                       <button class="self-end rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60" type="button" @click="tenantLease.showNewTenantForm = false" :disabled="tenantLease.saving">Cancel</button>
@@ -5257,7 +5257,7 @@
                         <p class="mt-1 text-sm text-slate-500">Track requests, assign staff, and close out repairs.</p>
                       </div>
                       <div class="flex flex-wrap gap-2">
-                        <button x-show="canCreateMaintenance()" class="rounded-lg bg-emerald-500 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-600" type="button" @click="openMaintenanceLogModal">Add Maintenance</button>
+                        <button x-show="canCreateMaintenance()" class="rounded-lg bg-emerald-500 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-600" type="button" @click="openMaintenanceLogModal" :disabled="maintenance.saving">Add Maintenance</button>
                         <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="refreshCurrentPage">Refresh</button>
                       </div>
                     </div>
@@ -5337,6 +5337,15 @@
                             <tr class="odd:bg-white even:bg-slate-50/60">
                               <td class="max-w-sm px-4 py-3">
                                 <p class="font-semibold text-slate-900" x-text="request.description"></p>
+                                <template x-if="canRetryMaintenancePhoto(request)">
+                                  <form class="mt-2 space-y-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" @submit.prevent="retryMaintenancePhoto(request, $event.currentTarget)">
+                                    <p role="status">Request saved. Retry the photo upload on the saved request.</p>
+                                    <label class="block">Choose a file to finish this upload.
+                                      <input name="evidence" type="file" required accept="image/jpeg,image/png,image/webp" class="mt-1 block w-full min-w-0 text-sm" :disabled="maintenance.saving">
+                                    </label>
+                                    <button type="submit" class="rounded-lg bg-emerald-700 px-4 py-2 font-semibold text-white disabled:opacity-60" :disabled="maintenance.saving">Retry photo upload</button>
+                                  </form>
+                                </template>
                                 <p class="mt-1 text-xs text-slate-500" x-text="request.resolution_notes ? `Resolution: ${request.resolution_notes}` : 'No resolution notes yet.'"></p>
                                 <p x-show="request.workflow_notes" class="mt-1 text-xs text-slate-500" x-text="`Work notes: ${request.workflow_notes}`"></p>
                                 <p x-show="request.cancellation_reason" class="mt-1 text-xs text-red-600" x-text="`Cancelled: ${request.cancellation_reason}`"></p>
@@ -5442,23 +5451,24 @@
                           <h2 class="text-lg font-bold text-slate-900">Log Maintenance Request</h2>
                           <p class="mt-1 text-sm text-slate-500">Create an internal request for a unit.</p>
                         </div>
-                        <button class="rounded-lg p-2 text-slate-500 hover:bg-slate-100" type="button" @click="closeMaintenanceModal" aria-label="Close modal">
+                        <button class="rounded-lg p-2 text-slate-500 hover:bg-slate-100" type="button" :disabled="maintenance.saving" @click="closeMaintenanceModal" aria-label="Close modal">
                           <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg>
                         </button>
                       </div>
                       <form class="grid gap-4 sm:grid-cols-2" @submit.prevent="logMaintenanceRequest">
+                        <p x-show="maintenance.error" x-text="maintenance.error" role="alert" class="sm:col-span-2 text-sm font-medium text-red-700"></p>
                         <label class="block sm:col-span-2">
                           <span class="mb-2 block text-sm font-medium text-slate-700">Unit</span>
-                          <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="maintenance.logForm.unitId" @change="maintenance.logForm.assignedTo = ''" required x-effect='$nextTick(() => { $el.value = maintenance.logForm.unitId ?? "" })'>
+                          <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" :disabled="maintenance.saving" x-model="maintenance.logForm.unitId" @change="maintenance.logForm.assignedTo = ''" required x-effect='$nextTick(() => { $el.value = maintenance.logForm.unitId ?? "" })'>
                             <option value="">Select unit</option>
-                            <template x-for="unit in maintenance.units" :key="unit.id">
+                            <template x-for="unit in maintenance.units.filter(row => maintenanceRequestOwner(row))" :key="unit.id">
                               <option :value="unit.id" x-text="maintenanceUnitOptionLabel(unit)"></option>
                             </template>
                           </select>
                         </label>
                         <label class="block">
                           <span class="mb-2 block text-sm font-medium text-slate-700">Priority</span>
-                          <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="maintenance.logForm.priority" required x-effect='$nextTick(() => { $el.value = maintenance.logForm.priority ?? "" })'>
+                          <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" :disabled="maintenance.saving" x-model="maintenance.logForm.priority" required x-effect='$nextTick(() => { $el.value = maintenance.logForm.priority ?? "" })'>
                             <option value="low">Low</option>
                             <option value="medium">Medium</option>
                             <option value="high">High</option>
@@ -5466,7 +5476,7 @@
                         </label>
                         <label x-show="canAssignMaintenanceForUnit(maintenance.logForm.unitId)" class="block">
                           <span class="mb-2 block text-sm font-medium text-slate-700">Assign to staff</span>
-                          <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="maintenance.logForm.assignedTo" x-effect='$nextTick(() => { $el.value = maintenance.logForm.assignedTo ?? "" })'>
+                          <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" :disabled="maintenance.saving" x-model="maintenance.logForm.assignedTo" x-effect='$nextTick(() => { $el.value = maintenance.logForm.assignedTo ?? "" })'>
                             <option value="">Unassigned</option>
                             <template x-for="staff in maintenanceStaffForUnit(maintenance.logForm.unitId)" :key="staff.profile_id">
                               <option :value="staff.profile_id" x-text="staff.full_name"></option>
@@ -5475,15 +5485,15 @@
                         </label>
                         <label class="block sm:col-span-2">
                           <span class="mb-2 block text-sm font-medium text-slate-700">Description</span>
-                          <textarea class="min-h-28 w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model.trim="maintenance.logForm.description" required></textarea>
+                          <textarea class="min-h-28 w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" :disabled="maintenance.saving" x-model.trim="maintenance.logForm.description" required></textarea>
                         </label>
                         <label class="block sm:col-span-2">
                           <span class="mb-2 block text-sm font-medium text-slate-700">Photo</span>
-                          <input x-ref="maintenanceLogPhotoInput" class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm outline-none file:mr-3 file:rounded-md file:border-0 file:bg-white file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-slate-700 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="file" accept="image/jpeg,image/png,image/webp" @change="handleImageSelection($event, 'maintenanceLog', 'photoFile')">
+                          <input :disabled="maintenance.saving" x-ref="maintenanceLogPhotoInput" class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm outline-none file:mr-3 file:rounded-md file:border-0 file:bg-white file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-slate-700 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="file" accept="image/jpeg,image/png,image/webp" @change="handleImageSelection($event, 'maintenanceLog', 'photoFile')">
                           <span class="mt-1 block text-xs text-slate-500">JPEG, PNG, or WebP. Max 10 MB.</span>
                         </label>
                         <div class="flex justify-end gap-3 sm:col-span-2">
-                          <button class="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 hover:bg-slate-50" type="button" @click="closeMaintenanceModal">Cancel</button>
+                          <button class="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-900 hover:bg-slate-50" type="button" :disabled="maintenance.saving" @click="closeMaintenanceModal">Cancel</button>
                           <button class="rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="maintenance.saving">Save Request</button>
                         </div>
                       </form>
@@ -5932,8 +5942,11 @@
                               <p x-show="!managementContext.relationships.length" class="text-sm text-slate-600">This invitation will have no landlord or property assignment.</p>
                             </div>
                           </template>
+                          <template x-if="staff.modal === 'edit' && profile?.role === 'management_leader' && staffFormGrant()">
+                            <p class="mb-3 text-sm text-slate-700"><span class="font-medium">Landlord</span> · <span x-text="staffFormGrant()?.landlord?.full_name || staffFormGrant()?.landlord?.email || staffFormGrant()?.landlord_id"></span></p>
+                          </template>
                           <label class="inline-flex items-center gap-2 text-sm font-medium text-slate-700">
-                            <input class="h-4 w-4 rounded border-slate-300 text-emerald-500 focus:ring-emerald-500" type="checkbox" x-model="staff.form.allProperties" :disabled="isManagementStaffInvite() && !staffInviteGrant()?.all_properties">
+                            <input class="h-4 w-4 rounded border-slate-300 text-emerald-500 focus:ring-emerald-500" type="checkbox" x-model="staff.form.allProperties" :disabled="profile?.role === 'management_leader' && !staffFormGrant()?.all_properties">
                             All properties
                           </label>
                           <div x-show="!staff.form.allProperties" class="mt-4 grid gap-2 sm:grid-cols-2">
@@ -6423,7 +6436,7 @@
                       <div class="mt-2 flex flex-wrap items-center gap-2 text-xs">
                         <span x-show="inspection.tenant_signed_at" class="rounded-full bg-emerald-100 px-2.5 py-1 font-semibold text-emerald-700" x-text="`Signed ${formatDate(inspection.tenant_signed_at)}`"></span>
                         <span x-show="inspection.revises_inspection_id" class="text-slate-600" x-text="'Revision ' + inspection.revision_number + ' · prior evidence stays with the original version'"></span>
-                        <a x-show="inspection.revises_inspection_id" :href="'#tenant-inspection-' + inspection.revises_inspection_id" @click="tenant.expandedInspectionId = inspection.revises_inspection_id" class="font-semibold text-emerald-700 underline">View previous version and evidence</a>
+                        <a x-show="inspection.revises_inspection_id" :href="'#tenant-inspection-' + inspection.revises_inspection_id" @click="toggleTenantInspection(inspection.revises_inspection_id)" class="font-semibold text-emerald-700 underline">View previous version and evidence</a>
                         <span x-show="!inspection.tenant_signed_at && inspection.status === 'completed'" class="rounded-full bg-amber-100 px-2.5 py-1 font-semibold text-amber-700">Signature required</span>
                         <span x-show="!inspection.tenant_signed_at && inspection.status === 'locked'" class="rounded-full bg-slate-200 px-2.5 py-1 font-semibold text-slate-700">Locked without signature</span>
                         <span x-show="tenantInspectionFilesFor(inspection.id).length" class="text-slate-500" x-text="`${tenantInspectionFilesFor(inspection.id).length} evidence file${tenantInspectionFilesFor(inspection.id).length === 1 ? '' : 's'}`"></span>
@@ -6448,10 +6461,10 @@
                             <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openInspectionFile(file)" x-text="file.caption || file.file_kind || 'Evidence'"></button>
                           </template>
                         </div>
-                        <template x-if="!inspection.tenant_signed_at && inspection.status === 'completed'">
+                        <template x-if="tenant.expandedInspectionId === inspection.id && !inspection.tenant_signed_at && inspection.status === 'completed'">
                           <div class="mt-3 grid gap-2 sm:grid-cols-[1fr_auto]">
-                            <input class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" x-model.trim="tenant.inspectionSignatureName" placeholder="Type your full name to sign">
-                            <button class="rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60" type="button" @click="signTenantInspection(inspection)" :disabled="tenant.loading">Sign Inspection</button>
+                            <input class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" autocomplete="off" x-model.trim="tenant.inspectionSignatureName" placeholder="Type your full name to sign">
+                            <button class="rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60" type="button" @click="signTenantInspection(inspection)" :disabled="tenant.loading || !tenant.inspectionSignatureName.trim()">Sign Inspection</button>
                           </div>
                         </template>
                       </div>
@@ -7370,13 +7383,8 @@
             landlordId: ''
           },
           showAddUnitForm: false,
-          unitForm: {
-            propertyId: '',
-            unitNumber: '',
-            bedrooms: 1,
-            bathrooms: 1,
-            monthlyRent: 0
-          },
+          unitDrafts: {},
+          unitForm: {},
           editUnitForm: {
             unitNumber: '',
             bedrooms: 1,
@@ -7490,6 +7498,7 @@
           }
         },
         maintenance: {
+          loadVersion: 0,
           loading: false,
           saving: false,
           error: '',
@@ -7686,6 +7695,10 @@
           }
         },
         tenantLease: {
+          listRequest: 0,
+          tenantRequest: 0,
+          leaseRequest: 0,
+          lifecycleRequest: 0,
           loading: false,
           saving: false,
           error: '',
@@ -7785,6 +7798,7 @@
           });
           this.$watch('currentPage', (newPage, oldPage) => {
             if (!oldPage || newPage === oldPage) return;
+            if (oldPage === 'tenant-home') this.toggleTenantInspection(null);
             window.MushavoPrivateDownloads?.close();
             this.clearTransientFeedback();
           });
@@ -8934,7 +8948,7 @@
           });
 
           const acceptedAdminTeamStaff = (adminTeamProfilesResult.data || []).map(profile => {
-            const countryIds = this.normalizeCountryIds(adminTeamCountriesByStaff.get(profile.id) || (profile.country_id ? [profile.country_id] : []));
+            const countryIds = this.normalizeCountryIds([profile.country_id, ...(adminTeamCountriesByStaff.get(profile.id) || [])]);
             return {
               ...profile,
               rowKey: `admin-team-profile-${profile.id}`,
@@ -9199,6 +9213,7 @@
                 id: null,
                 invite_id: invite.id,
                 invite_link: this.buildInviteLink(invite.token),
+                metadata,
                 company_name: metadata.company_name || metadata.companyName || invite.email,
                 leader_name: metadata.full_name || metadata.fullName || invite.email,
                 email: invite.email,
@@ -9552,8 +9567,10 @@
               maxProperties: defaults.maxProperties ?? 15,
               maxStaff: defaults.maxStaff ?? 5,
               planStatus: 'starter:trial',
+              plan: 'starter',
+              planDrafts: {},
               subscriptionStatus: 'trial',
-              expiresAt: this.toDateInputValue(this.addDaysIso(30))
+              expiresAt: ''
             };
           }
 
@@ -9580,6 +9597,8 @@
               maxLandlords: defaults.maxLandlords ?? 5,
               maxPropertiesPerLandlord: defaults.maxPropertiesPerLandlord ?? 5,
               planStatus: 'pro:active',
+              plan: 'pro',
+              planDrafts: {},
               subscriptionStatus: 'active',
               expiresAt: ''
             };
@@ -9740,92 +9759,66 @@
 
         async saveAdminTeamStaff() {
           const row = this.admin.selectedRow;
-          if (!row) return;
+          const form = this.admin.adminTeamForm;
+          const actor = this.profile?.id;
+          if (!row || row.archived_at || this.admin.saving || this.profile?.role !== 'super_admin') return;
+          const sameForm = () => this.admin.selectedRow === row && this.admin.adminTeamForm === form &&
+            this.admin.modal === 'admin-team-edit';
+          const current = () => sameForm() && actor === this.profile?.id && this.profile?.role === 'super_admin' &&
+            (!this.user?.id || actor === this.user.id);
           this.admin.formError = '';
-
-          const countryIds = this.normalizeCountryIds(this.admin.adminTeamForm.countryIds);
-          const countryId = countryIds[0] || null;
+          const countryIds = this.normalizeCountryIds(form.countryIds);
           if (!countryIds.length) {
             this.admin.formError = 'Select at least one country this admin staff member can manage.';
-            this.admin.saving = false;
             return;
           }
-          if (!await this.confirmRecentSignIn() || row !== this.admin.selectedRow) return;
+          if (!await this.confirmRecentSignIn() || !current() || this.admin.saving) return;
+
+          if (countryIds.join() !== this.normalizeCountryIds(form.countryIds).join()) {
+            this.admin.formError = 'Check the staff details and selected countries.';
+            return;
+          }
           this.admin.saving = true;
-          const payload = {
-            full_name: this.admin.adminTeamForm.fullName,
-            email: this.admin.adminTeamForm.email,
-            phone: this.admin.adminTeamForm.phone || '',
-            country_id: countryId
-          };
-
-          if (row.accepted === false && row.invite_id) {
-            const metadata = {
-              ...(row.metadata || {}),
-              full_name: payload.full_name,
-              phone: payload.phone,
-              country_id: countryId,
-              country_ids: countryIds
-            };
-            const { error } = await supabaseClient
-              .from('invite_tokens')
-              .update({
-                email: payload.email,
-                country_id: countryId,
-                metadata
-              })
-              .eq('id', row.invite_id)
-              .eq('role', 'admin_staff');
-
-            if (error) {
-              this.admin.formError = error.message;
-              this.admin.saving = false;
-              return;
+          const unconfirmed = 'Could not confirm the admin staff update. Refresh and check the assigned countries.';
+          try {
+            if (row.accepted === false && row.invite_id) {
+              const metadata = {
+                ...(row.metadata || {}),
+                full_name: form.fullName,
+                phone: form.phone || '',
+                country_id: countryIds[0],
+                country_ids: countryIds
+              };
+              const { error } = await supabaseClient.from('invite_tokens')
+                .update({ email: form.email, country_id: countryIds[0], metadata })
+                .eq('id', row.invite_id)
+                .eq('role', 'admin_staff');
+              if (error) throw error;
+            } else if (row.id) {
+              const { data, error } = await supabaseClient.rpc('save_admin_staff_countries', {
+                p_staff_id: row.id,
+                p_full_name: form.fullName,
+                p_email: form.email,
+                p_phone: form.phone || '',
+                p_country_ids: countryIds,
+                p_expected_country_ids: this.normalizeCountryIds([row.country_id, ...(row.country_ids || [])])
+              });
+              if (error) throw error;
+              if (data !== row.id) throw new Error(unconfirmed);
+            } else {
+              throw new Error(unconfirmed);
             }
-          } else if (row.id) {
-            const { error } = await supabaseClient
-              .from('profiles')
-              .update(payload)
-              .eq('id', row.id)
-              .eq('role', 'admin_staff');
-
-            if (error) {
-              this.admin.formError = error.message;
-              this.admin.saving = false;
-              return;
-            }
-
-            const syncError = await this.syncAdminStaffCountryAssignments(row.id, countryIds);
-            if (syncError) {
-              this.admin.formError = syncError.message;
-              this.admin.saving = false;
-              return;
-            }
+          } catch (error) {
+            if (current()) this.admin.formError = error?.message || unconfirmed;
+            return;
+          } finally {
+            if (sameForm()) this.admin.saving = false;
           }
 
+          if (!current()) return;
           this.admin.message = 'Admin staff updated.';
           this.closeAdminModal();
           await this.loadSuperAdminData();
-        },
-
-        async syncAdminStaffCountryAssignments(staffProfileId, countryIds) {
-          if (!staffProfileId) return null;
-          const normalizedIds = this.normalizeCountryIds(countryIds);
-          const { error: deleteError } = await supabaseClient
-            .from('admin_staff_country_assignments')
-            .delete()
-            .eq('staff_profile_id', staffProfileId);
-          if (deleteError) return deleteError;
-          if (!normalizedIds.length) return null;
-          const rows = normalizedIds.map(countryId => ({
-            staff_profile_id: staffProfileId,
-            country_id: countryId,
-            assigned_by: this.profile?.id || null
-          }));
-          const { error } = await supabaseClient
-            .from('admin_staff_country_assignments')
-            .insert(rows);
-          return error || null;
         },
 
         async suspendAdminTeamStaff(staffRow) {
@@ -9963,6 +9956,9 @@
             maxLandlords: Number(staffRow.staff_max_landlords ?? 2),
             maxPropertiesPerLandlord: Number(staffRow.staff_max_properties_per_landlord ?? 5),
             planStatus,
+            originalPlanStatus: planStatus,
+            plan: planStatus.split(':')[0],
+            planDrafts: {},
             subscriptionStatus: planStatus.split(':')[1] || 'active',
             expiresAt: this.toDateInputValue(staffRow.staff_subscription_expires_at || '')
           };
@@ -9970,71 +9966,7 @@
         },
 
         async saveFreelancerProfile() {
-          const row = this.admin.selectedRow;
-          if (!row) return;
-          this.admin.formError = '';
-
-          const countryId = this.admin.freelancerForm.countryId || null;
-          if (this.blockUnassignedAdminStaffCountry(countryId, 'IPM')) return;
-          if (!await this.confirmRecentSignIn() || row !== this.admin.selectedRow) return;
-          this.admin.saving = true;
-          const payload = {
-            full_name: this.admin.freelancerForm.fullName,
-            email: this.admin.freelancerForm.email,
-            phone: this.admin.freelancerForm.phone || '',
-            country_id: countryId,
-            staff_type: 'freelancer',
-            staff_max_landlords: Number(this.admin.freelancerForm.maxLandlords ?? 2),
-            staff_max_properties_per_landlord: Number(this.admin.freelancerForm.maxPropertiesPerLandlord ?? 5),
-            staff_subscription_status: this.admin.freelancerForm.subscriptionStatus || 'free',
-            staff_subscription_expires_at: this.admin.freelancerForm.expiresAt || null
-          };
-
-          if (row.accepted === false && row.invite_id) {
-            const metadata = {
-              ...(row.metadata || {}),
-              staff_type: 'freelancer',
-              full_name: payload.full_name,
-              phone: payload.phone,
-              country_id: countryId,
-              staff_max_landlords: payload.staff_max_landlords,
-              staff_max_properties_per_landlord: payload.staff_max_properties_per_landlord,
-              staff_subscription_status: payload.staff_subscription_status,
-              staff_subscription_expires_at: payload.staff_subscription_expires_at
-            };
-
-            const { error } = await supabaseClient
-              .from('invite_tokens')
-              .update({
-                email: payload.email,
-                country_id: countryId,
-                metadata
-              })
-              .eq('id', row.invite_id);
-
-            if (error) {
-              this.admin.formError = error.message;
-              this.admin.saving = false;
-              return;
-            }
-          } else if (row.id) {
-            const { error } = await supabaseClient
-              .from('profiles')
-              .update(payload)
-              .eq('id', row.id)
-              .eq('role', 'staff')
-              .eq('staff_type', 'freelancer');
-
-            if (error) {
-              this.admin.formError = error.message;
-              this.admin.saving = false;
-              return;
-            }
-          }
-
-          this.admin.message = 'IPM details updated.';
-          this.closeAdminModal();
-          await this.loadSuperAdminData();
+          return this.savePartnerTerms('ipm', 'freelancerForm', true);
         },
 
         openManagementEdit(company) {
@@ -10055,6 +9987,9 @@
             maxProperties: Number(company.max_properties || 0),
             maxStaff: Number(company.max_staff || 0),
             planStatus,
+            originalPlanStatus: planStatus,
+            plan: planStatus.split(':')[0],
+            planDrafts: {},
             subscriptionStatus: planStatus.split(':')[1] || 'active',
             expiresAt: this.toDateInputValue(company.subscription_expires_at || '')
           };
@@ -10631,8 +10566,12 @@
             form.planDrafts[form.plan] = { propertyLimit, unitLimit, personalStaffLimit, partnerConnectionLimit, expiresAt };
             const countryId = this.admin.selectedRow?.country_id || this.admin.selectedRow?.subscription?.country_id || '';
             Object.assign(form, form.planDrafts[plan] || this.subscriptionPlanDefaults('landlord', plan, countryId));
-            if (plan === 'free' && !form.planDrafts[plan]) form.expiresAt = '2099-12-31';
+            if (!form.planDrafts[plan]) {
+              if (plan === 'free') form.expiresAt = '2099-12-31';
+              else if (form.plan === 'free') form.expiresAt = '';
+            }
           }
+          if (plan !== 'free' && form.expiresAt === '2099-12-31') form.expiresAt = '';
           form.plan = plan;
           form.status = status;
         },
@@ -10662,53 +10601,40 @@
           return this.subscriptionPlanStatusValue(plan, status, 'pmc');
         },
 
+        applyPartnerPlanSelection(form, type, countryId) {
+          const [key, state] = form.planStatus.split(':');
+          form.planStatus = this.subscriptionPlanStatusValue(key, state, type);
+          const [plan, status] = form.planStatus.split(':');
+          // Changing status alone must preserve the agreed limits, including zero.
+          if (plan !== form.plan) {
+            const defaults = this.subscriptionPlanDefaults(type, plan, countryId);
+            form.planDrafts[form.plan] = Object.fromEntries(Object.keys(defaults).map(name => [name, form[name]]));
+            Object.assign(form, form.planDrafts[plan] || defaults);
+            form.plan = plan;
+          }
+          if (status !== form.subscriptionStatus) {
+            // A new trial needs its own date. Restore the previous date on cancellation.
+            form.expiryByStatus ||= {};
+            form.expiryByStatus[form.subscriptionStatus] = form.expiresAt;
+            form.expiresAt = form.expiryByStatus[status] ?? (status === 'trial' ? '' : form.expiresAt);
+          }
+          form.subscriptionStatus = status;
+        },
+
         applyStaffPlanStatusSelection() {
-          const selectedPlanStatus = this.subscriptionPlanStatusValue(
-            String(this.admin.staffLimitForm.planStatus || 'pro:active').split(':')[0],
-            String(this.admin.staffLimitForm.planStatus || 'pro:active').split(':')[1],
-            'ipm'
-          );
-          const [plan = 'pro', status = 'active'] = selectedPlanStatus.split(':');
-          this.admin.staffLimitForm.planStatus = selectedPlanStatus;
-          this.admin.staffLimitForm.subscriptionStatus = status;
-          const countryId = this.adminStaffCountryId(this.admin.selectedRow);
-          Object.assign(this.admin.staffLimitForm, this.subscriptionPlanDefaults('ipm', plan, countryId));
+          this.applyPartnerPlanSelection(this.admin.staffLimitForm, 'ipm', this.adminStaffCountryId(this.admin.selectedRow));
         },
 
         applyFreelancerPlanStatusSelection() {
-          const selectedPlanStatus = this.subscriptionPlanStatusValue(
-            String(this.admin.freelancerForm.planStatus || 'pro:active').split(':')[0],
-            String(this.admin.freelancerForm.planStatus || 'pro:active').split(':')[1],
-            'ipm'
-          );
-          const [plan = 'pro', status = 'active'] = selectedPlanStatus.split(':');
-          this.admin.freelancerForm.planStatus = selectedPlanStatus;
-          this.admin.freelancerForm.subscriptionStatus = status;
-          Object.assign(this.admin.freelancerForm, this.subscriptionPlanDefaults('ipm', plan, this.admin.freelancerForm.countryId || ''));
+          this.applyPartnerPlanSelection(this.admin.freelancerForm, 'ipm', this.admin.freelancerForm.countryId);
         },
 
         applyManagementPlanStatusSelection() {
-          const selectedPlanStatus = this.subscriptionPlanStatusValue(
-            String(this.admin.managementLimitForm.planStatus || 'starter:active').split(':')[0],
-            String(this.admin.managementLimitForm.planStatus || 'starter:active').split(':')[1],
-            'pmc'
-          );
-          const [plan = 'starter', status = 'active'] = selectedPlanStatus.split(':');
-          this.admin.managementLimitForm.planStatus = selectedPlanStatus;
-          this.admin.managementLimitForm.subscriptionStatus = status;
-          Object.assign(this.admin.managementLimitForm, this.subscriptionPlanDefaults('pmc', plan, this.admin.selectedRow?.country_id || ''));
+          this.applyPartnerPlanSelection(this.admin.managementLimitForm, 'pmc', this.admin.selectedRow?.country_id);
         },
 
         applyManagementAddPlanStatusSelection() {
-          const selectedPlanStatus = this.subscriptionPlanStatusValue(
-            String(this.admin.managementAddForm.planStatus || 'starter:trial').split(':')[0],
-            String(this.admin.managementAddForm.planStatus || 'starter:trial').split(':')[1],
-            'pmc'
-          );
-          const [plan = 'starter', status = 'trial'] = selectedPlanStatus.split(':');
-          this.admin.managementAddForm.planStatus = selectedPlanStatus;
-          this.admin.managementAddForm.subscriptionStatus = status;
-          Object.assign(this.admin.managementAddForm, this.subscriptionPlanDefaults('pmc', plan, this.admin.managementAddForm.countryId || ''));
+          this.applyPartnerPlanSelection(this.admin.managementAddForm, 'pmc', this.admin.managementAddForm.countryId);
         },
 
         async createLandlordInvite() {
@@ -10886,6 +10812,52 @@
           await this.loadSuperAdminData();
         },
 
+        async reviewSubscriptionTerms({ target, plan, date, trial, suspended, leavingFree, reduction }) {
+          if (trial && suspended) {
+            this.admin.formError = 'Resolve the suspension before starting a trial.';
+            return false;
+          }
+          if (leavingFree || trial) {
+            const end = Date.parse(`${date}T23:59:59.000Z`);
+            if (!Number.isFinite(end) || end < Date.now() || this.toDateInputValue(end) !== date || date === '2099-12-31') {
+              this.admin.formError = 'Choose an expiry date of today or later. The Free plan date cannot be used.';
+              return false;
+            }
+          }
+          if (!trial && !reduction) return true;
+          const review = [];
+          if (trial) {
+            const label = window.MushavoI18n?.t('Trial end date') || 'Trial end date';
+            review.push(`${target} — ${this.titleCase(plan)} — ${label} ${date}.`);
+          }
+          if (reduction) review.push(reduction);
+          return this.requestConfirm({
+            title: reduction ? 'Reduce subscription limits?' : 'Confirm trial end date',
+            tone: reduction ? 'danger' : 'primary',
+            message: review.join(' '),
+            confirmText: reduction ? 'Reduce limits and save' : 'Save trial'
+          });
+        },
+
+        async reviewPartnerInvite(formKey) {
+          if (this.admin.saving) return false;
+          const form = this.admin[formKey], actor = this.profile?.id, modal = this.admin.modal;
+          const { email, plan, expiresAt, subscriptionStatus, countryId } = form;
+          const current = () => this.profile?.id === actor && this.admin.modal === modal && this.admin[formKey] === form
+            && email === form.email && plan === form.plan && countryId === form.countryId
+            && expiresAt === form.expiresAt && subscriptionStatus === form.subscriptionStatus;
+          this.admin.saving = true;
+          let approved = false;
+          try {
+            if (!await this.confirmRecentSignIn() || !current()) return false;
+            const trial = (subscriptionStatus || (formKey === 'managementAddForm' ? 'trial' : 'free')) === 'trial';
+            approved = await this.reviewSubscriptionTerms({ target: email, plan, date: expiresAt, trial }) && current();
+            return approved;
+          } finally {
+            if (!approved && this.admin[formKey] === form) this.admin.saving = false;
+          }
+        },
+
         async createFreelancerInvite() {
           this.admin.formError = '';
           this.admin.generatedInviteLink = '';
@@ -10898,8 +10870,7 @@
           }
           if (this.blockUnassignedAdminStaffCountry(countryId, 'IPM')) return;
 
-          if (!await this.confirmRecentSignIn()) return;
-          this.admin.saving = true;
+          if (!await this.reviewPartnerInvite('freelancerForm')) return;
           const token = this.generateSecureToken();
           const metadata = {
             staff_type: 'freelancer',
@@ -10949,8 +10920,7 @@
           }
           if (this.blockUnassignedAdminStaffCountry(countryId, 'PMC')) return;
 
-          if (!await this.confirmRecentSignIn()) return;
-          this.admin.saving = true;
+          if (!await this.reviewPartnerInvite('managementAddForm')) return;
           const token = this.generateSecureToken();
           const metadata = {
             company_name: this.admin.managementAddForm.companyName,
@@ -10961,7 +10931,7 @@
             max_properties: Number(this.admin.managementAddForm.maxProperties || 0),
             max_staff: Number(this.admin.managementAddForm.maxStaff || 0),
             subscription_status: this.admin.managementAddForm.subscriptionStatus || 'trial',
-            subscription_expires_at: this.admin.managementAddForm.expiresAt || this.toDateInputValue(this.addDaysIso(30))
+            subscription_expires_at: this.admin.managementAddForm.expiresAt || null
           };
 
           const { data: inviteRow, error } = await supabaseClient
@@ -10991,85 +10961,115 @@
         },
 
         async saveManagementProfile() {
-          const row = this.admin.selectedRow;
-          if (!row) return;
+          return this.savePartnerTerms('pmc', 'managementAddForm', true);
+        },
+
+        async savePartnerTerms(type, formKey, editProfile = false) {
+          const { selectedRow: row, modal } = this.admin;
+          if (this.admin.saving || !row || (!row.id && !row.invite_id)) return;
           this.admin.formError = '';
-
-          const countryId = this.admin.managementAddForm.countryId || row.country_id || null;
-          if (this.blockUnassignedAdminStaffCountry(countryId, 'PMC')) return;
-          if (!await this.confirmRecentSignIn() || row !== this.admin.selectedRow) return;
+          const form = this.admin[formKey];
+          const ipm = type === 'ipm';
+          const invite = row.accepted === false;
+          const countryId = editProfile ? form.countryId : row.country_id || row.primary_country_id;
+          if (editProfile && this.blockUnassignedAdminStaffCountry(countryId, ipm ? 'IPM' : 'PMC')) return;
+          const actor = this.profile?.id;
+          const current = () => this.profile?.id === actor && this.admin.selectedRow === row &&
+            this.admin[formKey] === form && this.admin.modal === modal;
           this.admin.saving = true;
-          const metadata = {
-            company_name: this.admin.managementAddForm.companyName,
-            full_name: this.admin.managementAddForm.leaderName,
-            phone: this.admin.managementAddForm.phone || '',
-            country_id: countryId,
-            max_landlords: Number(this.admin.managementAddForm.maxLandlords || 0),
-            max_properties: Number(this.admin.managementAddForm.maxProperties || 0),
-            max_staff: Number(this.admin.managementAddForm.maxStaff || 0),
-            subscription_status: this.admin.managementAddForm.subscriptionStatus || 'trial',
-            subscription_expires_at: this.admin.managementAddForm.expiresAt || null
-          };
-
-          if (row.accepted && row.id) {
-            const { error: companyError } = await supabaseClient
-              .from('management_companies')
-              .update({
-                company_name: metadata.company_name,
-                phone: metadata.phone,
-                country_id: countryId,
-                max_landlords: metadata.max_landlords,
-                max_properties: metadata.max_properties,
-                max_staff: metadata.max_staff,
-                subscription_status: metadata.subscription_status,
-                subscription_expires_at: metadata.subscription_expires_at
-              })
-              .eq('id', row.id);
-
-            if (companyError) {
-              this.admin.formError = companyError.message;
-              this.admin.saving = false;
-              return;
-            }
-
-            if (row.leader_profile_id) {
-              const { error: profileError } = await supabaseClient
-                .from('profiles')
-                .update({
-                  full_name: metadata.full_name,
-                  email: this.admin.managementAddForm.email,
-                  phone: metadata.phone,
-                  country_id: countryId
-                })
-                .eq('id', row.leader_profile_id)
-                .eq('role', 'management_leader');
-
-              if (profileError) {
-                this.admin.formError = profileError.message;
-                this.admin.saving = false;
+          try {
+            if (!await this.confirmRecentSignIn() || !current()) return;
+            const limits = ipm ? [
+              ['maxLandlords', 'staff_max_landlords', 'Landlord limit'],
+              ['maxPropertiesPerLandlord', 'staff_max_properties_per_landlord', 'Properties per landlord']
+            ] : [
+              ['maxLandlords', 'max_landlords', 'Landlord limit'],
+              ['maxProperties', 'max_properties', 'Property limit'],
+              ['maxStaff', 'max_staff', 'Staff limit']
+            ];
+            const terms = {};
+            const reductions = [];
+            for (const [key, column, label] of limits) {
+              const value = form[key];
+              if (!Number.isSafeInteger(value) || value < 0) {
+                this.admin.formError = 'Enter a whole number of zero or more for each limit.';
                 return;
               }
+              terms[column] = value;
+              if (value < row[column]) {
+                const name = window.MushavoI18n?.t(label) || label;
+                reductions.push(`${name} ${row[column]} → ${value}`);
+              }
             }
-          } else if (row.invite_id) {
-            const { error: inviteError } = await supabaseClient
-              .from('invite_tokens')
-              .update({
-                email: this.admin.managementAddForm.email,
-                country_id: countryId,
-                metadata
-              })
-              .eq('id', row.invite_id);
+            const status = ipm ? 'staff_subscription_status' : 'subscription_status';
+            const expires = ipm ? 'staff_subscription_expires_at' : 'subscription_expires_at';
+            terms[status] = row[status] === 'suspended' || (row[status] && form.planStatus === form.originalPlanStatus)
+              ? row[status] : form.subscriptionStatus;
+            terms[expires] = form.expiresAt || null;
+            const target = row.company_name || row.email || row.full_name;
+            const trial = form.subscriptionStatus === 'trial' && (row[status] !== 'trial' ||
+              form.planStatus !== form.originalPlanStatus || form.expiresAt !== this.toDateInputValue(row[expires]));
+            if (!await this.reviewSubscriptionTerms({
+              target, plan: form.plan, date: form.expiresAt, trial, suspended: row[status] === 'suspended',
+              reduction: reductions.length ? `${target} — ${reductions.join(', ')}` : ''
+            }) || !current()) return;
 
-            if (inviteError) {
-              this.admin.formError = inviteError.message;
-              this.admin.saving = false;
+            const details = editProfile ? { country_id: countryId, phone: form.phone || '' } : {};
+            if (editProfile && ipm) Object.assign(details, { full_name: form.fullName, staff_type: 'freelancer' });
+            if (editProfile && !ipm) details.company_name = form.companyName;
+            if (!editProfile && !ipm) details.notes = form.notes || null;
+            let query;
+            if (invite) {
+              const metadata = { ...row.metadata, ...terms, ...details, country_id: countryId || null };
+              if (ipm) {
+                metadata.staff_type = 'freelancer';
+                if (!editProfile) Object.assign(metadata, { full_name: row.full_name || row.email, phone: row.phone || '' });
+              } else {
+                metadata.full_name = form.leaderName;
+              }
+              const changes = { country_id: metadata.country_id, metadata };
+              if (editProfile) changes.email = form.email;
+              query = supabaseClient.from('invite_tokens').update(changes).eq('id', row.invite_id).eq('used', false);
+            } else if (ipm) {
+              if (editProfile) details.email = form.email;
+              query = supabaseClient.from('profiles').update({ ...details, ...terms })
+                .eq('id', row.id).eq('role', 'staff').eq('staff_type', 'freelancer');
+            } else {
+              query = supabaseClient.from('management_companies').update({ ...details, ...terms }).eq('id', row.id);
+            }
+            // A concurrent increase must not turn an approved change into an unreviewed cut.
+            for (const column of Object.keys(terms)) {
+              if (invite && row.metadata) {
+                const field = 'metadata->>' + column;
+                query = row.metadata[column] == null ? query.is(field, null) : query.eq(field, String(row.metadata[column]));
+              }
+              if (!invite && row[column] != null) query = query.eq(column, row[column]);
+              if (!invite && column === expires && row[column] === null) query = query.is(column, null);
+            }
+            const { data, error } = await query.select('id').single();
+            if (!current()) return;
+            if (error && error.code !== 'PGRST116') throw error;
+            if (!data) {
+              this.admin.formError = 'The subscription changed or is no longer available. Refresh and review it before saving.';
               return;
             }
+            if (!invite && !ipm && editProfile && row.leader_profile_id) {
+              const { error: profileError } = await supabaseClient.from('profiles')
+                .update({ full_name: form.leaderName, email: form.email, phone: details.phone, country_id: countryId })
+                .eq('id', row.leader_profile_id).eq('role', 'management_leader');
+              if (!current()) return;
+              if (profileError) throw profileError;
+            }
+            this.admin.message = ipm
+              ? (editProfile ? 'IPM details updated.' : invite ? 'IPM invite updated.' : 'IPM subscription updated.')
+              : (editProfile ? 'PMC details updated.' : 'PMC subscription updated.');
+            this.closeAdminModal();
+            await this.loadSuperAdminData();
+          } catch (error) {
+            if (current()) this.admin.formError = this.friendlyDatabaseError(error, 'Unable to confirm the save. Refresh and check the subscription before trying again.');
+          } finally {
+            if (form === this.admin[formKey]) this.admin.saving = false;
           }
-
-          this.admin.message = 'PMC details updated.';
-          this.closeAdminModal();
-          await this.loadSuperAdminData();
         },
 
         openManagementLimit(company) {
@@ -11083,6 +11083,9 @@
             maxProperties: Number(company.max_properties || 0),
             maxStaff: Number(company.max_staff || 0),
             planStatus,
+            originalPlanStatus: planStatus,
+            plan: planStatus.split(':')[0],
+            planDrafts: {},
             subscriptionStatus: planStatus.split(':')[1] || 'active',
             expiresAt: this.toDateInputValue(company.subscription_expires_at || ''),
             notes: company.notes || ''
@@ -11091,33 +11094,7 @@
         },
 
         async saveManagementLimit() {
-          if (!this.admin.selectedRow?.id) return;
-          this.admin.formError = '';
-          const row = this.admin.selectedRow;
-          if (!await this.confirmRecentSignIn() || row !== this.admin.selectedRow) return;
-          this.admin.saving = true;
-
-          const { error } = await supabaseClient
-            .from('management_companies')
-            .update({
-              max_landlords: Number(this.admin.managementLimitForm.maxLandlords || 0),
-              max_properties: Number(this.admin.managementLimitForm.maxProperties || 0),
-              max_staff: Number(this.admin.managementLimitForm.maxStaff || 0),
-              subscription_status: this.admin.managementLimitForm.subscriptionStatus || 'trial',
-              subscription_expires_at: this.admin.managementLimitForm.expiresAt || null,
-              notes: this.admin.managementLimitForm.notes || null
-            })
-            .eq('id', this.admin.selectedRow.id);
-
-          if (error) {
-            this.admin.formError = error.message;
-            this.admin.saving = false;
-            return;
-          }
-
-          this.admin.message = 'PMC subscription updated.';
-          this.closeAdminModal();
-          await this.loadSuperAdminData();
+          return this.savePartnerTerms('pmc', 'managementLimitForm');
         },
 
         async suspendManagementCompany(company) {
@@ -11286,6 +11263,9 @@
             maxLandlords: Number(staffRow.staff_max_landlords ?? 2),
             maxPropertiesPerLandlord: Number(staffRow.staff_max_properties_per_landlord ?? 5),
             planStatus,
+            originalPlanStatus: planStatus,
+            plan: planStatus.split(':')[0],
+            planDrafts: {},
             subscriptionStatus: planStatus.split(':')[1] || 'active',
             expiresAt: this.toDateInputValue(staffRow.staff_subscription_expires_at || '')
           };
@@ -11293,65 +11273,7 @@
         },
 
         async saveAdminStaffLimit() {
-          if (!this.admin.selectedRow?.id && !this.admin.selectedRow?.invite_id) return;
-          this.admin.formError = '';
-          const row = this.admin.selectedRow;
-          if (!await this.confirmRecentSignIn() || row !== this.admin.selectedRow) return;
-          this.admin.saving = true;
-
-          if (this.admin.selectedRow?.accepted === false) {
-            const metadata = {
-              ...(this.admin.selectedRow.metadata || {}),
-              staff_type: 'freelancer',
-              full_name: this.admin.selectedRow.full_name || this.admin.selectedRow.email,
-              phone: this.admin.selectedRow.phone || '',
-              country_id: this.admin.selectedRow.country_id || this.admin.selectedRow.primary_country_id || null,
-              staff_max_landlords: Number(this.admin.staffLimitForm.maxLandlords || 0),
-              staff_max_properties_per_landlord: Number(this.admin.staffLimitForm.maxPropertiesPerLandlord ?? 0),
-              staff_subscription_status: this.admin.staffLimitForm.subscriptionStatus,
-              staff_subscription_expires_at: this.admin.staffLimitForm.expiresAt || null
-            };
-
-            const { error } = await supabaseClient
-              .from('invite_tokens')
-              .update({
-                country_id: metadata.country_id,
-                metadata
-              })
-              .eq('id', this.admin.selectedRow.invite_id);
-
-            if (error) {
-              this.admin.formError = error.message;
-              this.admin.saving = false;
-              return;
-            }
-
-            this.admin.message = 'IPM invite updated.';
-            this.closeAdminModal();
-            await this.loadSuperAdminData();
-            return;
-          }
-
-          const { error } = await supabaseClient
-            .from('profiles')
-            .update({
-              staff_max_landlords: Number(this.admin.staffLimitForm.maxLandlords || 0),
-              staff_max_properties_per_landlord: Number(this.admin.staffLimitForm.maxPropertiesPerLandlord ?? 0),
-              staff_subscription_status: this.admin.staffLimitForm.subscriptionStatus,
-              staff_subscription_expires_at: this.admin.staffLimitForm.expiresAt || null
-            })
-            .eq('id', this.admin.selectedRow.id)
-            .eq('role', 'staff');
-
-          if (error) {
-            this.admin.formError = error.message;
-            this.admin.saving = false;
-            return;
-          }
-
-          this.admin.message = 'IPM subscription updated.';
-          this.closeAdminModal();
-          await this.loadSuperAdminData();
+          return this.savePartnerTerms('ipm', 'staffLimitForm');
         },
 
         async suspendAdminStaff(staffRow) {
@@ -11748,18 +11670,21 @@
             }
 
             const [originalPlan, originalStatus] = form.originalPlanStatus.split(':');
+            const dateChanged = form.expiresAt !== this.toDateInputValue(subscription.expires_at);
+            const leavingFree = originalPlan === 'free' && form.plan !== 'free';
+            const reviewTrial = form.status === 'trial' && (form.plan !== originalPlan || originalStatus !== 'trial' || dateChanged);
             if (form.plan !== originalPlan) changes.subscription_plan = form.plan;
             if (form.status !== originalStatus && subscription.status !== 'suspended') changes.status = form.status;
-            if (form.expiresAt !== this.toDateInputValue(subscription.expires_at)) {
+            if (dateChanged) {
               changes.expires_at = `${form.expiresAt}T23:59:59.000Z`;
             }
             if (form.notes !== (subscription.notes || '')) changes.notes = form.notes;
-            if (reductions.length && !await this.requestConfirm({
-              title: 'Reduce subscription limits?',
-              message: `For ${row.email || row.full_name}, this will reduce ${reductions.join(', ')}.`,
-              confirmText: 'Reduce limits and save'
-            })) return;
-            if (!current()) return;
+            const target = row.email || row.full_name;
+            if (!await this.reviewSubscriptionTerms({
+              target, plan: form.plan, date: form.expiresAt, trial: reviewTrial, leavingFree,
+              suspended: subscription.status === 'suspended',
+              reduction: reductions.length ? `For ${target}, this will reduce ${reductions.join(', ')}.` : ''
+            }) || !current()) return;
 
             if (Object.keys(changes).length) {
               const { data, error } = await supabaseClient.from('landlord_subscriptions')
@@ -12447,6 +12372,9 @@
 
         canViewMaintenance() {
           if (this.profile?.role === 'landlord') return true;
+          if (this.profile?.role === 'management_leader' && this.managementContext.relationships.some(grant =>
+            grant.status === 'approved' && grant.can_manage_maintenance && grant.can_create_maintenance &&
+            (grant.all_properties || grant.property_ids?.length))) return true;
           return Boolean(
             this.permissions.can_manage_maintenance
             || this.permissions.can_create_maintenance
@@ -12870,6 +12798,7 @@
             this.closeAiLeaseAssistant();
             this.cancelPropertyEdit();
             this.resetUnitContext();
+            this.resetTenantLeaseContext();
             this.resetLeaseDraft();
             if (this.payments.modal === 'manual') this.closePaymentModal();
             context.activeLandlordId = landlordId;
@@ -12964,7 +12893,12 @@
           this.propertyUnit.filters.search = '';
           this.propertyUnit.filters.sort = 'property';
           this.closePropertyUnits();
-          await this.navigate('properties');
+          const navigation = this.navigate('properties');
+          const token = this.navigationToken;
+          await navigation;
+          if (token !== this.navigationToken || this.currentPage !== 'properties' ||
+              this.currentLandlordId() !== landlordId || this.propertyUnit.selectedPropertyId ||
+              this.propertyUnit.saving || this.propertyUnit.switchingLandlord) return;
           const firstProperty = this.filteredProperties().find(property => property.landlord_id === landlordId);
           if (firstProperty) this.openPropertyUnits(firstProperty.id);
         },
@@ -13308,6 +13242,27 @@
           return 'Assign a tenant with an active lease before creating inspections for this unit.';
         },
 
+        activeInspectionScope() {
+          const lease = this.currentInspectionLease();
+          if (!lease || lease.unit_id !== this.propertyUnit.selectedUnit?.id) return null;
+          return {
+            unit_id: lease.unit_id,
+            lease_id: lease.id,
+            tenant_id: lease.tenant_id || lease.tenantId || lease.tenant?.id || lease.tenants?.id
+          };
+        },
+
+        sameInspectionTenancy(a, b) {
+          return Boolean(a?.unit_id && a.lease_id && a.tenant_id && a.unit_id === b?.unit_id &&
+            a.lease_id === b.lease_id && a.tenant_id === b.tenant_id);
+        },
+
+        inspectionComparisonOptions(form) {
+          if (!form.id && !this.sameInspectionTenancy(form.scope, this.activeInspectionScope())) return [];
+          return this.propertyUnit.inspections.filter(item =>
+            item.id !== form.id && this.sameInspectionTenancy(form.scope, item));
+        },
+
         defaultInspectionForm(type = 'routine') {
           return {
             id: '',
@@ -13340,8 +13295,9 @@
           this.propertyUnit.error = '';
           this.propertyUnit.detailMode = 'inspection';
           const form = this.defaultInspectionForm(type);
+          form.scope = this.activeInspectionScope();
           if (type === 'move_out') {
-            form.comparedToInspectionId = (this.propertyUnit.inspections || [])
+            form.comparedToInspectionId = this.inspectionComparisonOptions(form)
               .find(inspection => inspection.inspection_type === 'move_in')?.id || '';
           }
           this.propertyUnit.inspectionForm = form;
@@ -13354,6 +13310,11 @@
             return;
           }
           const rooms = this.inspectionRoomConditions(inspection);
+          // Revisions retain the original tenancy even after a new tenant moves in.
+          const { unit_id, lease_id, tenant_id } = inspection;
+          const scope = { unit_id, lease_id, tenant_id };
+          const comparison = this.inspectionComparisonOptions({ id: inspection.id, scope })
+            .find(row => row.id === inspection.compared_to_inspection_id);
           this.propertyUnit.error = '';
           this.propertyUnit.detailMode = 'inspection';
           this.propertyUnit.inspectionForm = {
@@ -13365,7 +13326,8 @@
             status: inspection.status || 'completed',
             scheduledFor: this.toDatetimeLocal(inspection.scheduled_for),
             inspectedAt: this.toDatetimeLocal(inspection.inspected_at),
-            comparedToInspectionId: inspection.compared_to_inspection_id || '',
+            scope,
+            comparedToInspectionId: comparison?.id || '',
             meterReadings: this.stringifyInspectionMeterReadings(inspection.meter_readings),
             roomConditions: rooms.length ? rooms.map(room => ({
               room: room.room || '',
@@ -13448,6 +13410,7 @@
         },
 
         toggleTenantInspection(inspectionId) {
+          this.tenant.inspectionSignatureName = '';
           this.tenant.expandedInspectionId = this.tenant.expandedInspectionId === inspectionId ? null : inspectionId;
         },
 
@@ -13484,7 +13447,7 @@
         inspectionCompareLabel(inspection) {
           if (!inspection?.compared_to_inspection_id) return '-';
           const source = [...(this.propertyUnit.inspections || []), ...(this.tenant.inspections || [])];
-          const compared = source.find(item => item.id === inspection.compared_to_inspection_id);
+          const compared = source.find(item => item.id === inspection.compared_to_inspection_id && this.sameInspectionTenancy(inspection, item));
           return compared ? `${this.inspectionTypeLabel(compared.inspection_type)} - ${this.inspectionDateLabel(compared)}` : 'Previous inspection';
         },
 
@@ -13560,6 +13523,15 @@
           const form = this.propertyUnit.inspectionForm;
           if (!(form && form.id) && !this.canCreateInspectionForSelectedUnit()) {
             this.propertyUnit.error = this.inspectionLeaseRequiredMessage();
+            return;
+          }
+          if (!form.id && !this.sameInspectionTenancy(form.scope, this.activeInspectionScope())) {
+            this.propertyUnit.error = 'The tenancy changed. Reopen the inspection for the current tenant.';
+            return;
+          }
+          if (form.comparedToInspectionId && !this.inspectionComparisonOptions(form).some(item => item.id === form.comparedToInspectionId)) {
+            form.comparedToInspectionId = '';
+            this.propertyUnit.error = 'The comparison inspection must belong to the same unit, lease and tenant.';
             return;
           }
           const roomConditions = this.cleanInspectionRoomConditions(form.roomConditions);
@@ -13660,33 +13632,38 @@
         },
 
         async signTenantInspection(inspection) {
-          if (!inspection) return;
-          if (inspection.status !== 'completed' || inspection.tenant_signed_at) {
-            this.tenant.error = 'Only an unsigned completed inspection can be signed.';
+          const tenant = this.tenant;
+          if (!inspection || tenant.loading || tenant.expandedInspectionId !== inspection.id) return;
+          const report = tenant.inspections.find(row => row.id === inspection.id);
+          if (!report?.updated_at || report.updated_at !== inspection.updated_at || report.revision_number !== inspection.revision_number ||
+              report.status !== 'completed' || report.tenant_signed_at || inspection.status !== 'completed' || inspection.tenant_signed_at) {
+            tenant.error = 'Review the latest unsigned inspection before signing.';
             return;
           }
-          const signatureName = String(this.tenant.inspectionSignatureName || this.tenant.tenantRow?.full_name || this.profile?.full_name || '').trim();
+          const signatureName = String(tenant.inspectionSignatureName || '').trim();
           if (!signatureName) {
             this.tenant.error = 'Type your full name before signing the inspection.';
             return;
           }
-          this.tenant.loading = true;
-          this.tenant.error = '';
+          tenant.loading = true;
+          tenant.error = '';
+          tenant.inspectionSignatureName = '';
           try {
             const { error } = await supabaseClient.rpc('sign_inspection_version', {
               p_expected_updated_at: inspection.updated_at,
               p_inspection_id: inspection.id,
               p_signature_name: signatureName
             });
+            if (tenant !== this.tenant) return;
             if (error) throw error;
-            this.tenant.inspectionSignatureName = '';
             await this.loadTenantData();
-            this.successMessage = 'Inspection signed.';
+            if (tenant === this.tenant) this.successMessage = 'Inspection signed.';
           } catch (error) {
+            if (tenant !== this.tenant || tenant.expandedInspectionId !== inspection.id) return;
             console.error('[Mushavo Homes inspections] tenant signature failed', error);
-            this.tenant.error = this.inspectionDatabaseError(error, 'Inspection could not be signed.');
+            tenant.error = this.inspectionDatabaseError(error, 'Inspection could not be signed.');
           } finally {
-            this.tenant.loading = false;
+            tenant.loading = false;
           }
         },
 
@@ -13932,57 +13909,88 @@
           });
           if (!confirmed || !await this.changeUnitOccupancy('archive_property', property.id)) return;
 
-          if (this.propertyUnit.selectedPropertyId === property.id) {
-            this.propertyUnit.selectedPropertyId = '';
-            this.propertyUnit.showAddUnitForm = false;
-          }
-          if (this.propertyUnit.unitForm.propertyId === property.id) this.propertyUnit.unitForm.propertyId = '';
+          delete this.propertyUnit.unitDrafts[property.id];
+          if (this.propertyUnit.selectedPropertyId === property.id) this.closePropertyUnits();
           if (this.propertyUnit.selectedUnit?.property_id === property.id) this.selectUnitDetail();
           await this.loadPropertyUnitData();
           await this.loadDashboardData();
         },
 
-        async addUnit() {
-          this.propertyUnit.error = '';
+        unitDraftScope(propertyId) {
+          const property = this.propertyUnit.properties.find(row => row.id === propertyId && !row.archived_at);
+          if (!property?.landlord_id || !this.profile?.id || (this.user?.id && this.user.id !== this.profile.id)) return '';
+          // An IPM may still have the previous owner's list during refresh.
+          // A company leader can display several owners' properties together.
+          if (this.profile.role !== 'management_leader' && property.landlord_id !== this.currentLandlordId()) return '';
+          if (this.profile.role === 'management_leader' && property.landlord_id !== this.currentLandlordId()) {
+            const grant = this.managementContext.relationships.find(row =>
+              row.landlord_id === property.landlord_id && row.status === 'approved');
+            if (!grant?.can_view_properties || !grant.can_view_units || !grant.can_add_units ||
+                (!grant.all_properties && !grant.property_ids?.includes(propertyId))) return '';
+          }
+          return JSON.stringify([this.profile.id, property.landlord_id, propertyId]);
+        },
+
+        hideAddUnitForm() {
+          this.propertyUnit.showAddUnitForm = false;
+          this.propertyUnit.unitForm = {};
+        },
+
+        toggleAddUnitForm(propertyId) {
+          const state = this.propertyUnit;
+          if (state.saving || state.switchingLandlord || propertyId !== state.selectedPropertyId || !this.canAddUnits()) return;
+          state.error = '';
+          if (state.showAddUnitForm) {
+            delete state.unitDrafts[propertyId];
+            this.hideAddUnitForm();
+            return;
+          }
+          const scope = this.unitDraftScope(propertyId);
+          if (!scope) {
+            state.error = 'Refresh the property list before adding a unit.';
+            return;
+          }
+          if (state.unitDrafts[propertyId]?.scope !== scope) {
+            state.unitDrafts[propertyId] = { scope, unitNumber: '', bedrooms: 1, bathrooms: 1, monthlyRent: 0 };
+          }
+          state.unitForm = state.unitDrafts[propertyId];
+          state.showAddUnitForm = true;
+        },
+
+        async addUnit(propertyId) {
+          const state = this.propertyUnit;
+          if (state.saving || state.switchingLandlord) return;
+          state.error = '';
           if (!this.canAddUnits()) {
-            this.propertyUnit.error = 'You do not have permission to add units.';
+            state.error = 'You do not have permission to add units.';
             return;
           }
-          this.propertyUnit.saving = true;
-          const propertyId = this.propertyUnit.selectedPropertyId || this.propertyUnit.unitForm.propertyId;
-
-          if (!propertyId) {
-            this.propertyUnit.error = 'Open a property before adding a unit.';
-            this.propertyUnit.saving = false;
+          const form = state.unitForm;
+          if (!state.showAddUnitForm || !form.scope || propertyId !== state.selectedPropertyId ||
+              form !== state.unitDrafts[propertyId] || form.scope !== this.unitDraftScope(propertyId)) {
+            state.error = 'Open the original property before saving this unit.';
             return;
           }
-
-          const { error } = await supabaseClient
-            .from('units')
-            .insert({
+          state.saving = true;
+          try {
+            const { error } = await supabaseClient.from('units').insert({
               property_id: propertyId,
-              unit_number: this.propertyUnit.unitForm.unitNumber,
-              bedrooms: Number(this.propertyUnit.unitForm.bedrooms || 0),
-              bathrooms: Number(this.propertyUnit.unitForm.bathrooms || 0),
-              monthly_rent: Number(this.propertyUnit.unitForm.monthlyRent || 0),
+              unit_number: form.unitNumber,
+              bedrooms: Number(form.bedrooms || 0),
+              bathrooms: Number(form.bathrooms || 0),
+              monthly_rent: Number(form.monthlyRent || 0),
               status: 'vacant'
             });
-
-          if (error) {
-            this.propertyUnit.error = error.message;
-            this.propertyUnit.saving = false;
+            if (state.unitForm !== form) return;
+            if (error) throw error;
+          } catch (error) {
+            if (state.unitForm === form) state.error = this.friendlyDatabaseError(error, 'Could not add this unit. Try again.');
             return;
+          } finally {
+            if (state.unitForm === form) state.saving = false;
           }
-
-          this.propertyUnit.unitForm = {
-            propertyId,
-            unitNumber: '',
-            bedrooms: 1,
-            bathrooms: 1,
-            monthlyRent: 0
-          };
-          this.propertyUnit.showAddUnitForm = false;
-          this.propertyUnit.saving = false;
+          delete state.unitDrafts[propertyId];
+          this.hideAddUnitForm();
           await this.loadPropertyUnitData();
           await this.loadDashboardData();
         },
@@ -14064,8 +14072,7 @@
           }
           const isSwitchingProperty = this.propertyUnit.selectedPropertyId !== propertyId;
           this.propertyUnit.selectedPropertyId = propertyId;
-          this.propertyUnit.unitForm.propertyId = propertyId;
-          if (isSwitchingProperty) this.propertyUnit.showAddUnitForm = false;
+          if (isSwitchingProperty) this.hideAddUnitForm();
           if (this.propertyUnit.selectedUnit?.property_id !== propertyId) {
             this.selectUnitDetail();
           }
@@ -14073,6 +14080,7 @@
         },
 
         togglePropertyUnits(propertyId) {
+          if (this.propertyUnit.saving || this.propertyUnit.switchingLandlord) return;
           if (this.propertyUnit.selectedPropertyId === propertyId) {
             this.closePropertyUnits();
             return;
@@ -14082,8 +14090,7 @@
 
         closePropertyUnits() {
           this.propertyUnit.selectedPropertyId = '';
-          this.propertyUnit.unitForm.propertyId = '';
-          this.propertyUnit.showAddUnitForm = false;
+          this.hideAddUnitForm();
           this.selectUnitDetail();
         },
 
@@ -14145,6 +14152,14 @@
         },
 
         resetUnitContext() {
+          // A landlord switch or sign-out invalidates pending repair reads and the original upload form.
+          ++this.maintenance.loadVersion;
+          this.maintenance.saving = false;
+          this.closeMaintenanceModal();
+          Object.assign(this.maintenance, {
+            logForm: {}, error: '', loading: false, requests: [], quotes: [], activity: [],
+            units: [], leases: [], properties: [], staff: [], assignableUnitIds: []
+          });
           const state = this.propertyUnit;
           ++state.listRequest;
           this.closePropertyUnits();
@@ -14180,15 +14195,11 @@
           const lease = this.propertyUnit.currentLease;
           if (!lease) return;
 
+          const selection = this.propertyUnit.selectionVersion;
           await this.navigate('leases');
-          const selectedLease = this.tenantLease.leases.find(row => row.id === lease.id) || {
-            ...lease,
-            unit: {
-              ...this.propertyUnit.selectedUnit,
-              properties: this.propertyUnit.selectedUnit?.property || this.propertyUnit.properties.find(property => property.id === this.propertyUnit.selectedUnit?.property_id) || null
-            }
-          };
-          await this.viewLease(selectedLease);
+          if (selection !== this.propertyUnit.selectionVersion || this.currentPage !== 'leases') return;
+          const selectedLease = this.tenantLease.leases.find(row => row.id === lease.id);
+          if (selectedLease) await this.viewLease(selectedLease);
         },
 
         async loadUnitDetail(unit) {
@@ -14381,81 +14392,118 @@
           };
         },
 
-        async searchTenantForUnitAssignment() {
-          this.propertyUnit.error = '';
-          this.propertyUnit.assignForm.tenantLookup = null;
-          this.propertyUnit.assignForm.tenantInviteLink = '';
+        clearTenantSearch(forUnit) {
+          const form = forUnit ? this.propertyUnit.assignForm : this.tenantLease.lookup;
+          form.searchId = (form.searchId || 0) + 1;
+          form.searching = false;
+          if (forUnit) {
+            form.tenantLookup = null;
+            form.tenantInviteLink = '';
+          } else {
+            form.result = null;
+            this.tenantLease.generatedInviteLink = '';
+            this.tenantLease.showNewTenantForm = false;
+            this.tenantLease.tenantForm = { fullName: '', phone: '', email: '' };
+          }
+        },
 
-          const email = String(this.propertyUnit.assignForm.tenantEmail || '').trim().toLowerCase();
+        tenantSearchMatches(forUnit) {
+          const form = forUnit ? this.propertyUnit.assignForm : this.tenantLease.lookup;
+          const result = forUnit ? form.tenantLookup : form.result;
+          const email = String((forUnit ? form.tenantEmail : form.email) || '').trim().toLowerCase();
+          return Boolean(email && result && result.email === email &&
+            result.lookupActor === this.profile?.id && result.lookupLandlord === this.currentLandlordId() &&
+            (!forUnit || (result.lookupUnit === this.propertyUnit.selectedUnit?.id &&
+              result.selection === this.propertyUnit.selectionVersion)));
+        },
+
+        async findTenantRecipient(forUnit) {
+          const state = forUnit ? this.propertyUnit : this.tenantLease;
+          if (state.saving) return;
+          const form = forUnit ? state.assignForm : state.lookup;
+          this.clearTenantSearch(forUnit);
+          state.error = '';
+          const actor = this.profile?.id;
+          const owner = this.currentLandlordId();
+          const unit = forUnit ? state.selectedUnit?.id : null;
+          const selection = state.selectionVersion;
+          const request = form.searchId;
+          const address = () => String((forUnit ? form.tenantEmail : form.email) || '').trim().toLowerCase();
+          const email = address();
+          if (!actor || !owner || (forUnit ? !unit || !this.canAssignTenantToUnit(state.selectedUnit) ||
+              (form.landlordId && owner !== form.landlordId) : !this.canAddTenants())) {
+            state.error = 'You do not have permission to add tenants.';
+            return;
+          }
           if (!email) {
-            this.propertyUnit.error = 'Enter the tenant email address first.';
+            state.error = 'Enter the tenant email address.';
             return;
           }
-
-          this.propertyUnit.saving = true;
-          const { data, error } = await supabaseClient.rpc('search_tenant_by_email', {
-            p_email: email,
-            p_landlord_id: this.currentLandlordId()
-          });
-          this.propertyUnit.saving = false;
-
-          if (error) {
-            this.propertyUnit.error = this.friendlyDatabaseError(error, 'Tenant search could not be completed. Check your permissions and try again.');
-            return;
+          const current = () => form === (forUnit ? state.assignForm : state.lookup) && request === form.searchId &&
+            email === address() && actor === this.profile?.id && owner === this.currentLandlordId() &&
+            (!forUnit || (unit === state.selectedUnit?.id && selection === state.selectionVersion));
+          form.searching = true;
+          try {
+            const { data, error } = await supabaseClient.rpc('search_tenant_by_email', {
+              p_email: email, p_landlord_id: owner
+            });
+            if (!current()) return;
+            if (error) throw error;
+            const row = Array.isArray(data) ? data[0] : data;
+            if (String(row?.email || '').trim().toLowerCase() !== email || typeof row.account_found !== 'boolean') {
+              state.error = 'Search the tenant email before creating an invite.';
+              return;
+            }
+            const result = { ...row, email, lookupActor: actor, lookupLandlord: owner, lookupUnit: unit, selection };
+            if (forUnit) form.tenantLookup = result;
+            else form.result = result;
+          } catch (error) {
+            if (current()) state.error = this.friendlyDatabaseError(error, 'Tenant search could not be completed. Check your permissions and try again.');
+          } finally {
+            if (request === form.searchId) form.searching = false;
           }
+        },
 
-          const lookup = Array.isArray(data) ? data[0] : data;
-          this.propertyUnit.assignForm.tenantLookup = lookup || {
-            tenant_profile_id: null,
-            full_name: '',
-            email,
-            phone: '',
-            account_found: false
-          };
+        async searchTenantForUnitAssignment() {
+          await this.findTenantRecipient(true);
         },
 
         async createUnitTenantInvite() {
-          this.propertyUnit.error = '';
+          const state = this.propertyUnit;
+          if (state.saving || state.switchingLandlord) return;
+          state.error = '';
           this.successMessage = '';
-
-          const lookup = this.propertyUnit.assignForm.tenantLookup;
-          const email = String(lookup?.email || this.propertyUnit.assignForm.tenantEmail || '').trim().toLowerCase();
-          const landlordId = this.currentLandlordId();
-
-          if (!landlordId) {
-            this.propertyUnit.error = 'Select a landlord before creating a tenant request.';
+          const lookup = state.assignForm.tenantLookup;
+          if (!this.tenantSearchMatches(true) || !this.canAssignTenantToUnit(state.selectedUnit)) {
+            this.clearTenantSearch(true);
+            state.error = 'Search the tenant email before creating an invite.';
             return;
           }
-
-          if (!email) {
-            this.propertyUnit.error = 'Search the tenant email before creating an invite.';
-            return;
-          }
-
-          if (!lookup?.account_found) {
-            this.propertyUnit.assignForm.tenantInviteLink = this.buildPublicSignupLink('tenant-signup.html');
+          if (!lookup.account_found) {
+            state.assignForm.tenantInviteLink = this.buildPublicSignupLink('tenant-signup.html');
             this.successMessage = 'Free tenant signup link ready. Copy and send it to the tenant.';
             return;
           }
 
-          const fallbackName = email.split('@')[0] || 'Tenant';
-          this.propertyUnit.saving = true;
-          const { data, error } = await supabaseClient.rpc('create_tenant_invite', {
-            p_landlord_id: landlordId,
-            p_full_name: lookup?.full_name || fallbackName,
-            p_phone: lookup?.phone || '',
-            p_email: email
-          });
-          this.propertyUnit.saving = false;
-
-          if (error) {
-            this.propertyUnit.error = this.friendlyDatabaseError(error, 'Tenant invite could not be created. Check your plan limits and permissions, then try again.');
+          const current = () => lookup === state.assignForm.tenantLookup && this.tenantSearchMatches(true);
+          state.saving = true;
+          try {
+            const { error } = await supabaseClient.rpc('create_tenant_invite', {
+              p_landlord_id: lookup.lookupLandlord,
+              p_full_name: lookup.full_name || lookup.email.split('@')[0] || 'Tenant',
+              p_phone: lookup.phone || '',
+              p_email: lookup.email
+            });
+            if (!current()) return;
+            if (error) throw error;
+            this.clearTenantSearch(true);
+            this.successMessage = 'Tenant link request sent. The tenant must accept before they can be assigned to a unit.';
+          } catch (error) {
+            if (current()) state.error = this.friendlyDatabaseError(error, 'Tenant invite could not be created. Check your plan limits and permissions, then try again.');
             return;
+          } finally {
+            state.saving = false;
           }
-
-          this.propertyUnit.assignForm.tenantInviteLink = '';
-          this.successMessage = 'Tenant link request sent. The tenant must accept before they can be assigned to a unit.';
-
           await this.loadTenantLeaseData();
           await this.loadPropertyUnitData();
         },
@@ -16281,6 +16329,7 @@
         async loadMaintenanceData() {
           if (!this.canViewMaintenance()) return;
 
+          const version = ++this.maintenance.loadVersion;
           this.beginDataLoad('maintenance', this.maintenance);
           this.maintenance.error = '';
 
@@ -16292,12 +16341,12 @@
               .order('created_at', { ascending: false }),
             supabaseClient
               .from('properties')
-              .select('id, name, address, city')
+              .select('id, landlord_id, name, address, city')
               .is('archived_at', null)
               .order('name', { ascending: true }),
             supabaseClient
               .from('units')
-              .select('id, property_id, unit_number, status, properties(id, name, address, city)')
+              .select('id, property_id, unit_number, status, properties(id, landlord_id, name, address, city)')
               .is('archived_at', null)
               .order('unit_number', { ascending: true }),
             supabaseClient
@@ -16320,6 +16369,7 @@
               .order('created_at', { ascending: false })
           ]);
 
+          if (version !== this.maintenance.loadVersion) return;
           const quoteError = quotesResult.error?.code === '42P01' ? null : quotesResult.error;
           const activityError = activityResult.error?.code === '42P01' ? null : activityResult.error;
           const firstError = requestsResult.error || propertiesResult.error || unitsResult.error || leasesResult.error || staffResult.error || assignableUnitsResult.error || quoteError || activityError;
@@ -16382,6 +16432,16 @@
               || request.assigned_to_staff_id === assignedFilter;
             return statusMatches && priorityMatches && propertyMatches && assignedMatches;
           });
+        },
+
+        maintenanceRequestOwner(unit) {
+          const property = unit?.property || unit?.properties;
+          const owner = property?.landlord_id;
+          if (!owner || !unit.id || property.id !== unit.property_id) return null;
+          if (this.profile?.role !== 'management_leader') return owner === this.currentLandlordId() ? owner : null;
+          const grant = this.managementContext.relationships.find(row => row.landlord_id === owner && row.status === 'approved');
+          return grant?.can_manage_maintenance && grant.can_create_maintenance &&
+            (grant.all_properties || grant.property_ids?.includes(property.id)) ? owner : null;
         },
 
         maintenanceUnitOptionLabel(unit) {
@@ -16483,6 +16543,7 @@
         },
 
         openMaintenanceLogModal() {
+          if (this.maintenance.saving) return;
           this.maintenance.error = '';
           if (!this.canCreateMaintenance()) {
             this.maintenance.error = 'You do not have permission to create maintenance requests.';
@@ -16519,6 +16580,11 @@
         },
 
         closeMaintenanceModal() {
+          if (this.maintenance.modal === 'log' && this.maintenance.saving) return;
+          if (this.maintenance.modal === 'log') {
+            this.maintenance.logForm = {};
+            if (this.$refs?.maintenanceLogPhotoInput) this.$refs.maintenanceLogPhotoInput.value = '';
+          }
           this.maintenance.modal = '';
           this.maintenance.selectedRequest = null;
           this.maintenance.saving = false;
@@ -16534,62 +16600,133 @@
         },
 
         async logMaintenanceRequest() {
-          this.maintenance.error = '';
-          if (!this.canCreateMaintenance()) {
-            this.maintenance.error = 'You do not have permission to create maintenance requests.';
+          const state = this.maintenance;
+          if (state.saving || state.modal !== 'log') return;
+          const form = state.logForm;
+          const { unitId, priority, assignedTo, description, photoFile } = form;
+          const actor = this.profile?.id;
+          state.error = '';
+          if (!actor || !this.canCreateMaintenance()) {
+            state.error = 'You do not have permission to create maintenance requests.';
             return;
           }
-          this.maintenance.saving = true;
-
-          if (this.maintenance.logForm.assignedTo && !this.canAssignMaintenanceForUnit(this.maintenance.logForm.unitId)) {
-            this.maintenance.error = 'You do not have permission to assign maintenance for this unit.';
-            this.maintenance.saving = false;
+          if (assignedTo && !this.canAssignMaintenanceForUnit(unitId)) {
+            state.error = 'You do not have permission to assign maintenance for this unit.';
             return;
           }
-
-          if (!this.maintenanceAssigneeAllowedForUnit(this.maintenance.logForm.assignedTo, this.maintenance.logForm.unitId)) {
-            this.maintenance.error = 'That staff member is not assigned to this landlord and unit.';
-            this.maintenance.saving = false;
-            return;
-          }
-
-          const activeLease = this.activeLeaseForUnit(this.maintenance.logForm.unitId);
-          const photoFile = this.maintenance.logForm.photoFile;
-          const { data: requestRow, error } = await supabaseClient
-            .from('maintenance_requests')
-            .insert({
-              unit_id: this.maintenance.logForm.unitId,
-              lease_id: activeLease?.id || null,
-              landlord_id: this.currentLandlordId(),
-              submitted_by_profile_id: this.profile.id,
-              assigned_to_staff_id: this.canAssignMaintenanceForUnit(this.maintenance.logForm.unitId) ? (this.maintenance.logForm.assignedTo || null) : null,
-              description: this.maintenance.logForm.description,
-              status: 'open',
-              priority: this.maintenance.logForm.priority,
-              resolution_notes: null
-            })
-            .select('id, landlord_id')
-            .single();
-
-          if (error) {
-            this.maintenance.error = this.friendlyDatabaseError(error, 'Maintenance request could not be saved.');
-            this.maintenance.saving = false;
+          if (!this.maintenanceAssigneeAllowedForUnit(assignedTo, unitId)) {
+            state.error = 'That staff member is not assigned to this landlord and unit.';
             return;
           }
 
-          if (photoFile) {
-            try {
-              await this.attachMaintenancePhoto(requestRow, photoFile);
-            } catch (error) {
-              this.maintenance.error = `Request was saved, but the photo upload failed: ${error.message}`;
-              this.maintenance.saving = false;
+          const owner = this.maintenanceRequestOwner(state.units.find(unit => unit.id === unitId));
+          const lease = this.activeLeaseForUnit(unitId);
+          if (!owner || (lease && (!lease.id || lease.landlord_id !== owner))) {
+            state.error = 'Refresh the unit and check its landlord and lease before saving.';
+            return;
+          }
+          const current = () => state.logForm === form && state.modal === 'log' && this.profile?.id === actor &&
+            (!this.user?.id || this.user.id === actor);
+          state.saving = true;
+          let saved = false;
+          try {
+            // Reuse the key after an interrupted insert. A pending filename survives page reloads.
+            form.requestId ||= window.crypto.randomUUID();
+            const payload = {
+              id: form.requestId, unit_id: unitId, lease_id: lease?.id || null, landlord_id: owner,
+              submitted_by_profile_id: actor, assigned_to_staff_id: assignedTo || null,
+              description, priority, status: 'open', resolution_notes: null, photo_name: photoFile?.name || null
+            };
+            const { data, error } = await supabaseClient.from('maintenance_requests').insert(payload)
+              .select('id, unit_id, lease_id, landlord_id, submitted_by_profile_id').single();
+            if (!current()) return;
+            if (error?.code === '23505') {
+              await this.loadMaintenanceData();
+              saved = state.requests.some(row => row.id === form.requestId && row.submitted_by_profile_id === actor);
+              if (saved && current()) state.error = 'This request was already saved. Check the saved request and photo.';
+              if (saved) return;
+            }
+            if (error) throw error;
+            if (data?.id !== payload.id || data.unit_id !== unitId || data.landlord_id !== owner ||
+                data.lease_id !== payload.lease_id || data.submitted_by_profile_id !== actor) {
+              throw new Error('Refresh your requests to confirm the save before trying again.');
+            }
+            saved = true;
+            if (!state.requests.some(row => row.id === data.id)) state.requests.unshift({ ...payload, ...data });
+            await this.finishMaintenancePhoto(data, photoFile, current);
+          } catch (error) {
+            if (current()) state.error = saved ? 'Request saved. Check the photo on the saved request.' :
+              this.friendlyDatabaseError(error, 'Maintenance request could not be saved.');
+          } finally {
+            if (state.logForm === form) {
+              state.saving = false;
+              if (saved) this.closeMaintenanceModal();
+            }
+          }
+        },
+
+        canSupplyMaintenancePhoto(row) {
+          if (!row?.id || !row.landlord_id || !this.profile?.id || row.submitted_by_profile_id !== this.profile.id) return false;
+          const unit = this.maintenance.units.find(unit => unit.id === row.unit_id);
+          if (this.maintenanceRequestOwner(unit) !== row.landlord_id) return false;
+          // A company leader's active permissions describe only the selected portfolio.
+          // The other owner's grant and property scope were checked above.
+          return (this.profile.role === 'management_leader' && row.landlord_id !== this.currentLandlordId()) ||
+            this.canCreateMaintenance();
+        },
+
+        canRetryMaintenancePhoto(row) {
+          return this.tenantEvidenceMissing('maintenance', row) && this.canSupplyMaintenancePhoto(row);
+        },
+
+        async retryMaintenancePhoto(request, form) {
+          const state = this.maintenance;
+          const file = form.elements.evidence.files[0];
+          if (state.saving || !file || !this.canRetryMaintenancePhoto(request)) return;
+          const draft = state.logForm;
+          const current = () => state.logForm === draft && this.profile?.id === request.submitted_by_profile_id &&
+            (!this.user?.id || this.user.id === request.submitted_by_profile_id);
+          state.error = '';
+          state.saving = true;
+          try {
+            // Another tab may already have attached the photo.
+            const {data, error} = await supabaseClient.from('maintenance_requests')
+              .select('id, unit_id, landlord_id, submitted_by_profile_id, photo_name, photo_path, photo_url')
+              .eq('id', request.id).is('archived_at', null).maybeSingle();
+            if (!current()) return;
+            if (error) throw error;
+            if (data?.id !== request.id || data.unit_id !== request.unit_id || data.landlord_id !== request.landlord_id ||
+                !this.canRetryMaintenancePhoto(data)) {
               await this.loadMaintenanceData();
               return;
             }
+            await this.finishMaintenancePhoto(data, file, current);
+          } catch (error) {
+            if (current()) state.error = 'Request saved. Check the photo on the saved request.';
+          } finally {
+            if (state.logForm === draft) state.saving = false;
           }
+        },
 
-          this.closeMaintenanceModal();
+        async finishMaintenancePhoto(row, file, current) {
+          const canUpload = () => current() && this.canSupplyMaintenancePhoto(row);
+          let failed = false;
+          if (file) {
+            try {
+              if (canUpload()) await this.attachMaintenancePhoto(row, file, canUpload);
+              else failed = true;
+            } catch {
+              failed = true;
+            }
+          }
+          if (!current()) return;
+          // Reload before reporting an upload failure. The registration response may have been lost.
           await this.loadMaintenanceData();
+          if (!current()) return;
+          const saved = this.maintenance.requests.find(request => request.id === row.id);
+          if (failed && !saved?.photo_path && !saved?.photo_url) {
+            this.maintenance.error = 'Request saved. Retry the photo upload on the saved request.';
+          }
           if (this.propertyUnit.selectedUnit) await this.loadUnitDetail(this.propertyUnit.selectedUnit);
         },
 
@@ -16859,14 +16996,13 @@
           return (scope?.property_ids || []).length;
         },
 
-        scopeWithinManagementGrant(scope) {
-          const activeRelationship = this.managementContext.relationships.find(row => row.landlord_id === this.managementContext.activeLandlordId) || null;
-          if (!activeRelationship) return false;
-          if (activeRelationship.all_properties) return true;
-          if (scope.all_properties) return false;
+        scopeWithinManagementGrant(scope, member) {
+          const grant = this.staffFormGrant(member);
+          if (!grant) return false;
+          if (scope.all_properties) return Boolean(grant.all_properties);
 
-          const allowedPropertyIds = new Set(activeRelationship.property_ids || []);
-          return (scope.property_ids || []).every(propertyId => allowedPropertyIds.has(propertyId));
+          const allowed = new Set(this.staffFormProperties(member).map(property => property.id));
+          return scope.property_ids.length > 0 && scope.property_ids.every(id => allowed.has(id));
         },
 
         externalAssignmentConflict(scope) {
@@ -16897,12 +17033,15 @@
         },
 
         staffAssignmentValidationError(member, permissions) {
+          if (this.profile?.role === 'management_leader' && (!member.accepted || !member.permission_id)) {
+            return 'PMC staff invite permissions can be edited after the account is accepted.';
+          }
           const scope = this.staffScopeFromPermissions(permissions);
           if (!scope.all_properties && scope.property_ids.length === 0) {
             return 'Select at least one property, or choose All properties.';
           }
 
-          if (this.profile?.role === 'management_leader' && !this.scopeWithinManagementGrant(scope)) {
+          if (this.profile?.role === 'management_leader' && !this.scopeWithinManagementGrant(scope, member)) {
             return 'This staff member can only be assigned within the properties the landlord granted to this PMC.';
           }
 
@@ -16934,13 +17073,13 @@
           this.beginDataLoad('staff', this.staff);
           this.staff.error = '';
 
-          const permissionSelect = 'id, landlord_id, staff_profile_id, all_properties, property_ids, can_view_properties, can_add_properties, can_edit_properties, can_archive_properties, can_view_units, can_add_units, can_edit_units, can_archive_units, can_mark_units_vacant, can_view_tenants, can_add_tenants, can_edit_tenants, can_archive_tenants, can_view_leases, can_create_leases, can_edit_leases, can_terminate_leases, can_view_lease_documents, can_upload_lease_documents, can_manage_maintenance, can_create_maintenance, can_assign_maintenance, can_add_resolution_notes, can_view_payments, can_log_payments, can_reject_payments, can_view_payment_proofs, can_verify_payments, can_manage_leases, can_manage_staff, can_publish_listings, can_manage_leads, can_schedule_viewings, can_view_finance, invited_at, accepted_at, status, staff_profile:profiles!staff_permissions_staff_profile_id_fkey(id, full_name, phone, email, role, staff_type, staff_max_properties_per_landlord, created_at)';
+          const permissionSelect = 'id, landlord_id, staff_profile_id, all_properties, property_ids, can_view_properties, can_add_properties, can_edit_properties, can_archive_properties, can_view_units, can_add_units, can_edit_units, can_archive_units, can_mark_units_vacant, can_view_tenants, can_add_tenants, can_edit_tenants, can_archive_tenants, can_view_leases, can_create_leases, can_edit_leases, can_terminate_leases, can_view_lease_documents, can_upload_lease_documents, can_manage_maintenance, can_create_maintenance, can_assign_maintenance, can_add_resolution_notes, can_view_payments, can_log_payments, can_reject_payments, can_view_payment_proofs, can_verify_payments, can_manage_leases, can_manage_staff, can_publish_listings, can_manage_leads, can_schedule_viewings, can_view_finance, invited_at, accepted_at, status, staff_profile:profiles!staff_permissions_staff_profile_id_fkey(id, full_name, phone, email, role, staff_type, staff_max_properties_per_landlord, created_at, archived_at)';
           const managementPermissionSelect = 'id, management_company_id, leader_profile_id, landlord_id, all_properties, property_ids, can_view_properties, can_add_properties, can_edit_properties, can_archive_properties, can_view_units, can_add_units, can_edit_units, can_archive_units, can_mark_units_vacant, can_view_tenants, can_add_tenants, can_edit_tenants, can_archive_tenants, can_view_leases, can_create_leases, can_edit_leases, can_terminate_leases, can_view_lease_documents, can_upload_lease_documents, can_manage_maintenance, can_create_maintenance, can_assign_maintenance, can_add_resolution_notes, can_view_payments, can_log_payments, can_reject_payments, can_view_payment_proofs, can_verify_payments, can_manage_leases, can_manage_staff, can_publish_listings, can_manage_leads, can_schedule_viewings, can_view_finance, status, accepted_at, company:management_companies!management_landlord_permissions_management_company_id_fkey(id, company_name, phone), leader:profiles!management_landlord_permissions_leader_profile_id_fkey(id, full_name, email, phone)';
           const [propertiesResult, permissionsResult, requestsResult, inviteTokensResult, managementPermissionsResult, managementRequestsResult] = await Promise.all([
             supabaseClient.from('properties').select('id, name, address, city').is('archived_at', null).order('name', { ascending: true }),
             supabaseClient.from('staff_permissions').select(permissionSelect).eq('landlord_id', this.currentLandlordId()).order('accepted_at', { ascending: false }),
             supabaseClient.from('staff_landlord_requests').select('id, staff_profile_id, landlord_id, landlord_code, status, requested_at, reviewed_at, staff_profile:profiles!staff_landlord_requests_staff_profile_id_fkey(id, full_name, phone, email, staff_type, staff_max_properties_per_landlord, created_at)').eq('landlord_id', this.currentLandlordId()).eq('status', 'pending').order('requested_at', { ascending: false }),
-            supabaseClient.from('invite_tokens').select('id, token, email, role, metadata, created_at, expires_at').eq('landlord_id', this.currentLandlordId()).eq('role', 'staff').eq('used', false).order('created_at', { ascending: false }),
+            supabaseClient.from('invite_tokens').select('id, token, email, role, metadata, created_at, expires_at').eq('landlord_id', this.currentLandlordId()).eq('role', 'staff').eq('used', false).gt('expires_at', 'now').order('created_at', { ascending: false }),
             supabaseClient.from('management_landlord_permissions').select(managementPermissionSelect).eq('landlord_id', this.currentLandlordId()).eq('status', 'approved').order('accepted_at', { ascending: false }),
             supabaseClient.from('management_landlord_requests').select('id, management_company_id, leader_profile_id, landlord_id, landlord_code, status, requested_at, reviewed_at, company:management_companies!management_landlord_requests_management_company_id_fkey(id, company_name, phone), leader:profiles!management_landlord_requests_leader_profile_id_fkey(id, full_name, email, phone)').eq('landlord_id', this.currentLandlordId()).eq('status', 'pending').order('requested_at', { ascending: false })
           ]);
@@ -16966,6 +17105,7 @@
               email: profile.email,
               phone: profile.phone || '',
               staff_type: profile.staff_type || 'landlord',
+              archived_at: profile.archived_at,
               staff_max_properties_per_landlord: Number(profile.staff_max_properties_per_landlord ?? 0),
               created_at: profile.created_at,
               invited_at: permission.invited_at || profile.created_at,
@@ -17064,8 +17204,6 @@
             if (propertiesResult.error || tenantsResult.error || leasesResult.error || staffResult.error || inviteTokensResult.error) {
               this.managementContext.error = propertiesResult.error?.message || tenantsResult.error?.message || leasesResult.error?.message || staffResult.error?.message || inviteTokensResult.error?.message;
             } else {
-              const activeRelationship = this.managementContext.relationships.find(row => row.landlord_id === this.managementContext.activeLandlordId) || null;
-              const allowedPropertyIds = new Set(activeRelationship?.property_ids || []);
               const visibleProperties = propertiesResult.data || [];
               this.propertyUnit.properties = visibleProperties;
               this.tenantLease.tenants = tenantsResult.data || [];
@@ -17074,10 +17212,8 @@
                 tenant: lease.tenants || null,
                 unit: lease.units || null
               }));
-              this.staff.properties = visibleProperties.filter(property => {
-                if (!activeRelationship) return false;
-                return activeRelationship.all_properties || allowedPropertyIds.has(property.id);
-              });
+              // The employee list spans all of the company's approved landlords.
+              this.staff.properties = visibleProperties;
               const unusedInviteRows = [...(inviteTokensResult.data || [])];
               const acceptedMembers = (staffResult.data || []).map(permission => {
                 const profile = permission.staff_profile || {};
@@ -17135,23 +17271,26 @@
           return this.profile?.role === 'management_leader' && this.staff.modal === 'invite';
         },
 
-        staffInviteGrant() {
+        staffFormGrant(member = this.staff.selectedMember) {
+          const companyId = this.managementContext.company?.id;
+          if (!companyId || (member && member.management_company_id !== companyId)) return null;
+          const landlordId = member ? member.staff_profile?.landlord_id : this.staff.inviteLandlordId;
+          if (!landlordId) return null;
           return this.managementContext.relationships.find(row =>
-            row.landlord_id === this.staff.inviteLandlordId && row.status === 'approved'
-            && row.management_company_id === this.managementContext.company?.id
+            row.landlord_id === landlordId && row.status === 'approved' && row.management_company_id === companyId
           );
         },
 
         selectStaffInviteLandlord(landlordId, opening = false) {
           this.staff.inviteLandlordId = landlordId || '';
           this.staff.form.propertyIds = [];
-          this.staff.form.allProperties = opening && Boolean(this.staffInviteGrant()?.all_properties);
+          this.staff.form.allProperties = opening && Boolean(this.staffFormGrant()?.all_properties);
           this.staff.error = '';
         },
 
-        staffFormProperties() {
-          if (!this.isManagementStaffInvite()) return this.staff.properties;
-          const grant = this.staffInviteGrant();
+        staffFormProperties(member = this.staff.selectedMember) {
+          if (this.profile?.role !== 'management_leader') return this.staff.properties;
+          const grant = this.staffFormGrant(member);
           if (!grant) return [];
           const allowed = new Set(grant.property_ids || []);
           return this.managementLandlordProperties(grant.landlord_id).filter(property =>
@@ -17184,6 +17323,15 @@
           this.staff.selectedMember = member;
           this.staff.form = this.staffFormFromMember(member);
           this.staff.modal = 'edit';
+          if (this.profile?.role === 'management_leader' && member.accepted) {
+            const form = this.staff.form;
+            if (!this.staffFormGrant()?.all_properties) form.allProperties = false;
+            const allowed = new Set(this.staffFormProperties().map(property => property.id));
+            form.propertyIds = form.propertyIds.filter(id => allowed.has(id));
+            if (member.all_properties !== form.allProperties || form.propertyIds.length !== (member.property_ids || []).length) {
+              this.staff.error = 'This staff member can only be assigned within the properties the landlord granted to this PMC.';
+            }
+          }
         },
 
         openManagementPermissionsModal(target, mode = 'request') {
@@ -17209,10 +17357,9 @@
 
         personalStaffUsageCount() {
           return (this.staff.members || []).filter(member => {
-            const staffType = member.staff_type || 'landlord';
-            return staffType === 'landlord'
-              && (member.accepted || member.invite_id)
-              && !member.archived_at;
+            if ((member.staff_type || 'landlord') !== 'landlord' || member.archived_at) return false;
+            if (member.accepted) return (member.status || 'approved') === 'approved';
+            return member.invite_id && !member.used && Date.parse(member.expires_at) > Date.now();
           }).length;
         },
 
@@ -17249,11 +17396,7 @@
           const landlordId = isLeader ? (this.staff.inviteLandlordId || null) : this.currentLandlordId();
           const permissions = this.staffFormPayload();
           if (isLeader && (landlordId || this.managementContext.relationships.length)) {
-            const grant = this.staffInviteGrant();
-            const allowed = new Set(this.staffFormProperties().map(property => property.id));
-            if (!grant || (permissions.all_properties
-              ? !grant.all_properties
-              : !permissions.property_ids.length || permissions.property_ids.some(id => !allowed.has(id)))) {
+            if (!this.scopeWithinManagementGrant(permissions, null)) {
               this.staff.error = 'Choose a landlord and select only properties that landlord has granted to your company.';
               this.staff.saving = false;
               return;
@@ -17363,22 +17506,23 @@
           }
 
           if (this.profile?.role === 'management_leader') {
-            if (!member.accepted || !member.permission_id) {
-              this.staff.error = 'PMC staff invite permissions can be edited after the account is accepted.';
-              this.staff.saving = false;
+            if (!await this.confirmRecentSignIn() || this.staff.selectedMember !== member) return;
+            if (!this.scopeWithinManagementGrant(permissions, member)) {
+              this.staff.error = 'This staff member can only be assigned within the properties the landlord granted to this PMC.';
               return;
             }
-
-            if (!await this.confirmRecentSignIn()) return;
             this.staff.saving = true;
-            const { error } = await supabaseClient
+            const { data, error } = await supabaseClient
               .from('management_staff_permissions')
               .update(permissions)
               .eq('id', member.permission_id)
-              .eq('management_company_id', this.managementContext.company?.id);
+              .eq('staff_profile_id', member.profile_id)
+              .eq('management_company_id', member.management_company_id)
+              .eq('status', 'approved')
+              .select('id');
 
-            if (error) {
-              this.staff.error = error.message;
+            if (error || !data?.length) {
+              this.staff.error = error?.message || 'Staff permissions could not be saved. Check property limits and permissions, then try again.';
               this.staff.saving = false;
               return;
             }
@@ -17610,8 +17754,10 @@
 
         staffPropertyScopeLabel(member) {
           if (member.all_properties) return 'All properties';
+          const properties = this.profile?.role === 'management_leader' && member.accepted
+            ? this.staffFormProperties(member) : this.staff.properties;
           const names = (member.property_ids || [])
-            .map(propertyId => this.staff.properties.find(property => property.id === propertyId)?.name)
+            .map(propertyId => properties.find(property => property.id === propertyId)?.name)
             .filter(Boolean);
           return names.length ? names.join(', ') : 'No properties';
         },
@@ -17828,10 +17974,15 @@
           for (const [id, draft] of Object.entries(tenant.drafts)) {
             if (!stillActive(draft.lease)) delete tenant.drafts[id];
           }
+          const reviewed = tenant.inspections.find(row => row.id === tenant.expandedInspectionId);
+          const refreshed = snapshot.inspections.find(row => row.id === tenant.expandedInspectionId);
+          if (changed || !reviewed || !refreshed || reviewed.updated_at !== refreshed.updated_at ||
+              reviewed.revision_number !== refreshed.revision_number || reviewed.tenant_signed_at !== refreshed.tenant_signed_at ||
+              reviewed.status !== refreshed.status) {
+            this.toggleTenantInspection(null);
+          }
           Object.assign(tenant, snapshot);
           if (!changed) return;
-          tenant.expandedInspectionId = null;
-          tenant.inspectionSignatureName = '';
           const saved = tenant.drafts[next?.id];
           if (saved) {
             tenant.paymentForm = saved.paymentForm;
@@ -18043,7 +18194,39 @@
           }
         },
 
+        beginTenantLeaseRead(key) {
+          const state = this.tenantLease;
+          const request = ++state[key];
+          const actor = this.profile?.id;
+          const landlord = this.currentLandlordId();
+          return () => request === state[key] && actor === this.profile?.id &&
+            (!this.user?.id || actor === this.user.id) && landlord === this.currentLandlordId();
+        },
+
+        clearTenantDetail() {
+          const state = this.tenantLease;
+          ++state.tenantRequest;
+          this.cancelTenantEdit();
+          Object.assign(state, { selectedTenant: null, selectedTenantLeases: [], selectedTenantPayments: [] });
+        },
+
+        clearLeaseDetail() {
+          ++this.tenantLease.leaseRequest;
+          this.tenantLease.selectedLease = null;
+          this.resetSelectedLeaseLifecycleState();
+        },
+
+        resetTenantLeaseContext() {
+          const state = this.tenantLease;
+          ++state.listRequest;
+          this.clearLeaseDetail();
+          this.clearTenantDetail();
+          this.closeTenantInvitePanel();
+          Object.assign(state, { loading: false, error: '', properties: [], units: [], tenants: [], leases: [] });
+        },
+
         async loadTenantLeaseData() {
+          const current = this.beginTenantLeaseRead('listRequest');
           this.beginDataLoad('tenantLease', this.tenantLease);
           this.tenantLease.error = '';
 
@@ -18066,6 +18249,7 @@
               : Promise.resolve({ data: [], error: null })
           ]);
 
+          if (!current()) return;
           const [propertiesResult, unitsResult, tenantsResult, leasesResult] = results;
           const firstError = propertiesResult.error || unitsResult.error || tenantsResult.error || leasesResult.error;
           if (firstError) this.tenantLease.error = firstError.message;
@@ -18084,27 +18268,32 @@
 
           if (this.aiLease.open && !this.selectedAiLeaseRecord()) this.closeAiLeaseAssistant();
 
-          if (this.tenantLease.selectedTenant) {
-            const refreshedTenant = this.tenantLease.tenants.find(tenant => tenant.id === this.tenantLease.selectedTenant.id);
-            if (refreshedTenant) await this.viewTenant(refreshedTenant);
+          const state = this.tenantLease;
+          const refreshes = [];
+          if (state.selectedTenant) {
+            const tenant = state.tenants.find(row => row.id === state.selectedTenant.id);
+            if (tenant) refreshes.push(this.viewTenant(tenant));
+            else this.clearTenantDetail();
+          }
+          if (state.selectedLease) {
+            const lease = state.leases.find(row => row.id === state.selectedLease.id);
+            if (lease) refreshes.push(this.viewLease(lease));
+            else this.clearLeaseDetail();
           }
 
-          if (this.tenantLease.selectedLease) {
-            const refreshedLease = this.tenantLease.leases.find(lease => lease.id === this.tenantLease.selectedLease.id);
-            if (refreshedLease) await this.viewLease(refreshedLease);
-          }
-
-          this.finishDataLoad('tenantLease', this.tenantLease);
+          await Promise.all(refreshes);
+          if (current()) this.finishDataLoad('tenantLease', state);
         },
 
         async addTenantInvite() {
+          if (this.tenantLease.saving || this.propertyUnit.switchingLandlord) return;
           this.tenantLease.error = '';
           if (!this.canAddTenants()) {
             this.tenantLease.error = 'You do not have permission to add tenants.';
             return;
           }
           const lookupResult = this.tenantLease.lookup.result;
-          const normalizedLookupEmail = String(lookupResult?.email || this.tenantLease.lookup.email || '').trim().toLowerCase();
+          const normalizedLookupEmail = this.tenantSearchMatches(false) ? lookupResult.email : '';
           const normalizedFormEmail = String(this.tenantLease.tenantForm.email || '').trim().toLowerCase();
           const canInviteExistingTenant = Boolean(lookupResult?.account_found && normalizedLookupEmail && normalizedFormEmail === normalizedLookupEmail);
           const canAddNewTenant = Boolean(!lookupResult?.account_found && this.tenantLease.showNewTenantForm && normalizedLookupEmail && normalizedFormEmail === normalizedLookupEmail);
@@ -18122,26 +18311,24 @@
             return;
           }
 
-          const { data: inviteData, error: tenantError } = await supabaseClient.rpc('create_tenant_invite', {
-            p_landlord_id: this.currentLandlordId(),
-            p_full_name: this.tenantLease.tenantForm.fullName,
-            p_phone: this.tenantLease.tenantForm.phone || null,
-            p_email: this.tenantLease.tenantForm.email
-          });
-
-          if (tenantError) {
-            this.tenantLease.error = this.friendlyDatabaseError(tenantError, 'Tenant request could not be sent.');
-            this.tenantLease.saving = false;
-            return;
-          }
-
-          if (canInviteExistingTenant) {
-            this.tenantLease.generatedInviteLink = '';
+          const current = () => lookupResult === this.tenantLease.lookup.result && this.tenantSearchMatches(false);
+          try {
+            const { error } = await supabaseClient.rpc('create_tenant_invite', {
+              p_landlord_id: lookupResult.lookupLandlord,
+              p_full_name: this.tenantLease.tenantForm.fullName,
+              p_phone: this.tenantLease.tenantForm.phone || null,
+              p_email: normalizedLookupEmail
+            });
+            if (!current()) return;
+            if (error) throw error;
+            this.clearTenantSearch(false);
             this.successMessage = 'Tenant link request sent. The tenant must accept before they appear in your accepted tenants list.';
+          } catch (error) {
+            if (current()) this.tenantLease.error = this.friendlyDatabaseError(error, 'Tenant request could not be sent.');
+            return;
+          } finally {
+            this.tenantLease.saving = false;
           }
-          this.tenantLease.tenantForm = { fullName: '', phone: '', email: '' };
-          this.tenantLease.showNewTenantForm = false;
-          this.tenantLease.saving = false;
           await this.loadTenantLeaseData();
         },
 
@@ -18154,42 +18341,12 @@
         },
 
         async searchTenantByEmail() {
-          this.tenantLease.error = '';
-          this.tenantLease.generatedInviteLink = '';
-          this.tenantLease.lookup.result = null;
-          this.tenantLease.showNewTenantForm = false;
-          if (!this.canAddTenants()) {
-            this.tenantLease.error = 'You do not have permission to add tenants.';
-            return;
-          }
-          if (!this.tenantLease.lookup.email) {
-            this.tenantLease.error = 'Enter the tenant email address.';
-            return;
-          }
-
-          const { data, error } = await supabaseClient.rpc('search_tenant_by_email', {
-            p_email: this.tenantLease.lookup.email,
-            p_landlord_id: this.currentLandlordId()
-          });
-
-          if (error) {
-            this.tenantLease.error = error.message;
-            return;
-          }
-
-          this.tenantLease.lookup.result = Array.isArray(data) ? data[0] : data;
-          if (this.tenantLease.lookup.result && !this.tenantLease.lookup.result.account_found) {
-            this.tenantLease.tenantForm = {
-              fullName: '',
-              phone: '',
-              email: this.tenantLease.lookup.result.email || this.tenantLease.lookup.email
-            };
-          }
+          await this.findTenantRecipient(false);
         },
 
         prepareNewTenantInvite() {
           const result = this.tenantLease.lookup.result;
-          if (!result || result.account_found) return;
+          if (!this.tenantSearchMatches(false) || result.account_found) return;
           this.tenantLease.error = '';
           this.tenantLease.generatedInviteLink = '';
           this.tenantLease.tenantForm = {
@@ -18202,7 +18359,7 @@
 
         async inviteFoundTenant() {
           const result = this.tenantLease.lookup.result;
-          if (!result?.account_found) return;
+          if (!this.tenantSearchMatches(false) || !result.account_found) return;
 
           this.tenantLease.showNewTenantForm = false;
           this.tenantLease.tenantForm = {
@@ -18559,6 +18716,9 @@
         },
 
         resetSelectedLeaseLifecycleState() {
+          ++this.tenantLease.lifecycleRequest;
+          if (this.$refs?.selectedLeaseDocumentInput) this.$refs.selectedLeaseDocumentInput.value = '';
+          if (this.$refs?.tenantDocumentInput) this.$refs.tenantDocumentInput.value = '';
           this.tenantLease.selectedLeasePayments = [];
           this.tenantLease.selectedLeaseLifecycleItems = [];
           this.tenantLease.selectedLeaseDocuments = [];
@@ -18622,6 +18782,7 @@
         },
 
         async loadSelectedLeaseLifecycleData() {
+          const current = this.beginTenantLeaseRead('lifecycleRequest');
           const lease = this.tenantLease.selectedLease;
           if (!lease?.id) return;
 
@@ -18650,6 +18811,7 @@
               .order('requested_at', { ascending: false })
           ]);
 
+          if (!current() || this.tenantLease.selectedLease?.id !== lease.id) return;
           const error = itemsResult.error || documentsResult.error || settlementResult.error || referencesResult.error;
           if (error) {
             this.tenantLease.error = error.message;
@@ -18993,6 +19155,7 @@
         handleImageSelection(event, target, fieldName, draftId) {
           const targetConfig = this.imageFormTarget(target);
           if (!targetConfig) return;
+          if (target === 'maintenanceLog' && (event.target.isConnected === false || this.maintenance.saving || this.maintenance.modal !== 'log')) return;
           if (target === 'unitPayment' && (event.target.isConnected === false || targetConfig.form.saving
               || targetConfig.form.attempt || targetConfig.form.saved || !this.unitPaymentIsCurrent(targetConfig.form))) return;
           if (target === 'manualPayment') {
@@ -19122,11 +19285,12 @@
           }
         },
 
-        async attachMaintenancePhoto(request, file) {
+        async attachMaintenancePhoto(request, file, canUpload = null) {
           if (!file || !request?.id) return;
 
           this.validateImageFile(file);
-          const objectPath = await this.uploadPrivateFile(MAINTENANCE_PHOTO_BUCKET, request.landlord_id, request.id, file);
+          const objectPath = await this.uploadPrivateFile(MAINTENANCE_PHOTO_BUCKET, request.landlord_id, request.id, file, canUpload);
+          if (canUpload && !canUpload()) return;
           const { error, status } = await supabaseClient.rpc('attach_maintenance_photo', {
             p_request_id: request.id,
             p_path: objectPath,
@@ -19146,14 +19310,14 @@
             this.tenantLease.error = 'You do not have permission to view tenants.';
             return;
           }
+          if (!tenant?.id || !this.tenantLease.tenants.some(row => row.id === tenant.id)) return;
+          const current = this.beginTenantLeaseRead('tenantRequest');
           this.tenantLease.selectedTenant = tenant;
+          this.tenantLease.selectedTenantPayments = [];
           this.tenantLease.selectedTenantLeases = this.tenantLease.leases.filter(lease => lease.tenant_id === tenant.id);
           const leaseIds = this.tenantLease.selectedTenantLeases.map(lease => lease.id);
 
-          if (leaseIds.length === 0 || !this.canViewFinancials()) {
-            this.tenantLease.selectedTenantPayments = [];
-            return;
-          }
+          if (leaseIds.length === 0 || !this.canViewFinancials()) return;
 
           const { data, error } = await supabaseClient
             .from('payments')
@@ -19161,6 +19325,7 @@
             .in('lease_id', leaseIds)
             .order('payment_date', { ascending: false });
 
+          if (!current() || this.tenantLease.selectedTenant?.id !== tenant.id || !this.canViewFinancials()) return;
           if (error) {
             this.tenantLease.error = error.message;
             return;
@@ -19455,19 +19620,20 @@
         },
 
         async viewLease(lease) {
+          if (!lease?.id || !this.tenantLease.leases.some(row => row.id === lease.id)) return;
+          const current = this.beginTenantLeaseRead('leaseRequest');
           if (this.aiLease.open && this.aiLease.form.leaseId !== lease.id) this.closeAiLeaseAssistant();
           this.tenantLease.error = '';
           this.resetSelectedLeaseLifecycleState();
           this.tenantLease.selectedLease = lease;
-          this.tenantLease.selectedLeaseDocumentFile = null;
-          if (this.$refs.selectedLeaseDocumentInput) this.$refs.selectedLeaseDocumentInput.value = '';
-          if (this.$refs.tenantDocumentInput) this.$refs.tenantDocumentInput.value = '';
+          if (!this.canViewFinancials()) return this.loadSelectedLeaseLifecycleData();
           const { data, error } = await supabaseClient
             .from('payments')
             .select('id, lease_id, amount_paid, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, created_at')
             .eq('lease_id', lease.id)
             .order('payment_date', { ascending: false });
 
+          if (!current() || this.tenantLease.selectedLease?.id !== lease.id || !this.canViewFinancials()) return;
           if (error) {
             this.tenantLease.error = error.message;
             return;
@@ -19701,29 +19867,59 @@
           const loadId = this.notifications.loadId = (this.notifications.loadId || 0) + 1;
           const current = () => this.profile?.id === profileId && this.notifications.loadId === loadId;
           try {
-            const { data, error } = await supabaseClient
-              .from('notifications')
-              .select('id, profile_id, landlord_id, type, message, related_id, response_status, is_read, created_at')
+            const tenant = this.profile.role === 'tenant';
+            const fields = 'id, profile_id, landlord_id, type, message, related_id, response_status, is_read, created_at';
+            const pageSize = 80;
+            const { data, error, count } = await supabaseClient.from('notifications')
+              .select(fields, tenant ? { count: 'exact' } : {})
               .eq('profile_id', profileId)
               .order('created_at', { ascending: false })
-              .limit(80);
+              .order('id', { ascending: false })
+              .limit(pageSize);
             if (!current()) return;
             if (error) throw error;
 
             const items = data || [];
-            const ids = items.filter(item => item.type === 'tenant_reference_request' && item.related_id)
-              .map(item => item.related_id);
-            if (this.profile.role === 'tenant' && ids.length) {
-              // Fetch consent details from the scoped record, never from a push message.
-              const result = await supabaseClient.from('tenant_reference_requests')
-                .select('id, landlord_id, requester_name, requester_email, purpose, consent_status').in('id', ids);
-              if (!current()) return;
-              const requests = new Map((result.error ? [] : result.data || []).map(row => [row.id, row]));
+            if (tenant) {
+              const types = ['tenant_link_request', 'tenant_reference_request'];
+              // Read receipts do not resolve a decision. Retrieve older pending requests independently.
+              if (count > items.length || items.length === pageSize) {
+                const seen = new Set(items.map(item => item.id));
+                let offset = 0;
+                while (true) {
+                  const page = await supabaseClient.from('notifications').select(fields, { count: 'exact' })
+                    .eq('profile_id', profileId).in('type', types).eq('response_status', 'pending')
+                    .order('created_at', { ascending: false }).order('id', { ascending: false })
+                    .range(offset, offset + pageSize - 1);
+                  if (!current()) return;
+                  if (page.error) throw page.error;
+                  const rows = page.data || [];
+                  for (const row of rows) {
+                    if (seen.has(row.id)) continue;
+                    seen.add(row.id);
+                    items.push(row);
+                  }
+                  offset += rows.length;
+                  if (!rows.length || (page.count != null ? offset >= page.count : rows.length < pageSize)) break;
+                }
+              }
+              // Keep reference URLs bounded and fetch consent details from the scoped request.
+              const ids = [...new Set(items.filter(row => row.type === 'tenant_reference_request' && row.related_id)
+                .map(row => row.related_id))];
+              const requests = new Map();
+              for (let i = 0; i < ids.length; i += 50) {
+                const result = await supabaseClient.from('tenant_reference_requests')
+                  .select('id, landlord_id, requester_name, requester_email, purpose, consent_status').in('id', ids.slice(i, i + 50));
+                if (!current()) return;
+                if (!result.error) for (const row of result.data || []) requests.set(row.id, row);
+              }
               for (const item of items) {
                 if (item.type !== 'tenant_reference_request') continue;
                 const request = requests.get(item.related_id);
                 if (request && request.landlord_id === item.landlord_id) item.reference = request;
               }
+              const pending = row => types.includes(row.type) && (row.response_status || 'pending') === 'pending';
+              items.sort((a, b) => Number(pending(b)) - Number(pending(a)));
             }
             this.notifications.items = items;
           } catch (error) {
@@ -20955,7 +21151,7 @@
 
           const { data: landlordPermission, error: landlordError } = await supabaseClient
             .from('management_landlord_permissions')
-            .select('id, management_company_id, leader_profile_id, landlord_id, all_properties, property_ids, can_edit_units, can_view_finance, can_view_payments, can_view_payment_proofs, can_view_lease_documents, can_upload_lease_documents, can_manage_leases, can_manage_maintenance, can_verify_payments, can_reject_payments, status, landlord:profiles!management_landlord_permissions_landlord_id_fkey(id, full_name, email, landlord_code)')
+            .select('id, management_company_id, leader_profile_id, landlord_id, all_properties, property_ids, can_view_properties, can_add_properties, can_edit_properties, can_archive_properties, can_view_units, can_add_units, can_edit_units, can_archive_units, can_mark_units_vacant, can_view_finance, can_view_payments, can_view_payment_proofs, can_view_lease_documents, can_upload_lease_documents, can_manage_leases, can_manage_maintenance, can_verify_payments, can_reject_payments, status, landlord:profiles!management_landlord_permissions_landlord_id_fkey(id, full_name, email, landlord_code)')
             .eq('management_company_id', staffPermission.management_company_id)
             .eq('landlord_id', this.profile.landlord_id)
             .eq('status', 'approved')
@@ -20972,9 +21168,16 @@
 
           this.managementContext.relationships = [landlordPermission];
           this.managementContext.activeLandlordId = this.profile.landlord_id;
-          this.permissions = this.permissionStateFromRow(staffPermission);
-          this.permissions.can_view_payment_proofs = Boolean(this.permissions.can_view_payment_proofs
+          const effective = this.permissionStateFromRow(staffPermission);
+          // Property and unit actions require both grants, including every parent view.
+          for (const key of ['can_view_properties', 'can_add_properties', 'can_edit_properties', 'can_archive_properties',
+            'can_view_units', 'can_add_units', 'can_edit_units', 'can_archive_units', 'can_mark_units_vacant']) {
+            effective[key] = Boolean(effective[key] && landlordPermission[key] &&
+              PERMISSION_MATRIX[key].parents.every(parent => effective[parent]));
+          }
+          effective.can_view_payment_proofs = Boolean(effective.can_view_payment_proofs
             && landlordPermission.can_view_payments && landlordPermission.can_view_payment_proofs);
+          this.permissions = effective;
           return true;
         },
 
@@ -21866,6 +22069,9 @@
           this.closePaymentModal();
           this.propertyUnit.paymentForm = {};
           this.resetUnitContext();
+          this.propertyUnit.unitDrafts = {};
+          this.propertyUnit.saving = false;
+          this.resetTenantLeaseContext();
           this.clearStoredPage();
           if (this.profile?.role === 'tenant') {
             try { window.sessionStorage.removeItem(this.scopedStateKey('selected_lease')); } catch {}

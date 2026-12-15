@@ -16,9 +16,9 @@ This file summarizes what Mushavo is expected to do. Use it before making change
 ## Tenant Relationship Flow
 
 1. Tenant can create their own account from `tenant-signup.html` in enabled markets. Registration uses verified sign-in, name, phone and country. Signup, invitations, lists and profile changes omit national ID numbers. See [Phase 2](PHASE_TWO_REVIEW.md) for restrictions on legacy records and private files.
-2. Landlord/IPM/PMC searches tenant by email.
+2. A landlord or manager searches for a tenant by email. Editing the address clears the match and requires a new search.
 3. If tenant exists, send a tenant-link request.
-4. Tenant accepts or rejects from notifications.
+4. The tenant accepts or rejects the request in Notifications. Pending links and references stay above the latest 80 alerts, even after Mark all as read.
 5. Only accepted tenants appear in the accepted tenant list.
 6. Assignment to a unit and lease creation happen after acceptance.
 7. If tenant rejects, the pending request should disappear.
@@ -28,8 +28,11 @@ This file summarizes what Mushavo is expected to do. Use it before making change
 ## Occupancy and property access
 
 - A property draft stays with its original landlord. A portfolio manager must finish it or confirm discarding it before switching. A failed switch keeps the draft and original landlord.
+- Add Unit keeps an unfinished draft per property and account in memory. Reopen the original property to resume. Save or Cancel clears that draft. Reloading or signing out clears all drafts.
+- Changing portfolios clears the previous tenant and lease details, payment history and document selection. A cancelled or failed change preserves the existing view.
 - Add Lease keeps the draft and PDF with the current user and landlord. Cancelling a landlord switch or a failed switch keeps the draft. Confirming a successful switch clears it. If the lease was created but the upload failed, open that lease and use Save PDF to retry.
-- A company staff invitation can cover only buildings granted by the selected landlord. Changing landlords clears the building selection.
+- A company staff invitation can cover only buildings granted by the selected landlord. Changing landlords clears the building selection. For accepted employees, the property list follows the employee’s landlord and the company’s grant. Company staff need both grants to act on properties and units.
+- Accepted personal staff and unexpired, unused personal invitations count toward the staff limit. Editing an existing pending invite does not consume another slot.
 - Edit Unit preserves the current rent when changing the unit number or room counts. Changing rent requires unit editing and financial access for that landlord. If someone else changes the rent first, refresh and review their change before retrying.
 - Mark Vacant identifies any visible active lease and asks before ending it. The database checks access and applies the lease and occupancy changes in one transaction. A hidden or changed active lease blocks the action.
 - Change Tenant on an occupied unit requires permission to create and terminate leases. After confirmation, the database ends only the reviewed lease and creates the replacement together. If either step fails, the current tenancy remains intact. Vacant units only need lease creation rights.
@@ -40,6 +43,11 @@ This file summarizes what Mushavo is expected to do. Use it before making change
 - Select a lease to see its landlord, unit, balance, payment periods and repairs. This tab remembers the selected lease and checks access again on reload. Unsubmitted text and files stay in memory per lease through background refreshes and switches. Reloading or signing out clears these drafts.
 - If a chosen payment proof or repair photo fails to upload, select the file again on the saved entry. Approval waits for an outstanding payment proof. Repairs remain open while a missing photo is flagged.
 - A tenant can review the requester, email and purpose before approving or rejecting a reference. The linked request and alert update together. A repeated response cannot reverse a decision.
+
+## Admin account changes
+
+- Save country assignments and the admin staff profile together. Refresh and review the countries if another administrator changed them first.
+- Changing a partner’s status within a custom plan preserves its negotiated limits. A reduction requires confirmation. Check the trial end date before saving a new trial.
 
 ## Landlord Signup And Free Plan
 
@@ -101,12 +109,16 @@ Maintenance should separate:
 
 Staff assignment must only show staff who belong to the relevant landlord, PMC, or allowed IPM/PMC scope.
 
+Internal repairs use the owner of the selected unit. Any linked lease must be current and belong to that unit and owner. If the photo fails, reopen Maintenance, choose the file on the saved request and use Retry photo upload. The request stays open and its original ID is reused.
+
 ## Inspections
 
 Inspections include move-in, routine, and move-out records, photos/videos, meter readings, room conditions, signatures, locking records, comparisons, and deposit deduction evidence.
 
 Inspection actions should require the correct property/unit/tenant/lease context. Do not allow inspection workflows to create implicit leases.
 
+- A move-out comparison must use the same unit, lease and tenant. If there is no matching move-in inspection, leave the comparison blank.
+- Tenants type their name separately for each report or revision. Changing reports clears the name.
 - A tenant signature seals the reviewed content and its evidence immediately, even before management uses Lock Record.
 - To correct a signed inspection, management uses **Create revision** on the latest signed version. This opens one unsigned draft for the original tenant and lease; it never assigns the replacement occupant. An ended lease is eligible while the original relationship remains available. The previous signed record and files remain viewable.
 - Save the revised record as completed for a fresh tenant review and signature. A stale review or edit must be refreshed. Evidence is uploaded while the record is a draft, before it is submitted for signing.

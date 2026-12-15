@@ -106,6 +106,164 @@ test('PMC invitation owner and building selection stay paired across portfolio c
   assert.deepEqual(writes[0].metadata.property_ids, [id(22)]);
 });
 
+function companyEditor() {
+  const updates = [];
+  const app = client({
+    from(table) {
+      const filters = {};
+      return {
+        update(values) { updates.push({table,values,filters}); return this; },
+        eq(k,v) { filters[k] = v; return this; },
+        select() { return {data:[{id:filters.id}]}; }
+      };
+    }
+  }, 'management_leader');
+  app.confirmRecentSignIn = async () => true;
+  app.propertyUnit.properties = [
+    {id:id(21), landlord_id:id(1), name:'Building A'},
+    {id:id(22), landlord_id:id(2), name:'Building B'},
+    {id:id(23), landlord_id:id(2), name:'Unassigned'},
+    {id:id(24), landlord_id:id(1), name:'Archived', archived_at:'2026-01-01'}
+  ];
+  const member = {
+    accepted:true, permission_id:id(41), profile_id:id(4), management_company_id:id(10),
+    staff_profile:{id:id(4),landlord_id:id(2)}, all_properties:false, property_ids:[id(22)]
+  };
+  return {app,updates,member};
+}
+
+test('accepted company employee keeps the same limited scope from either active portfolio', async () => {
+  const {app,updates,member} = companyEditor();
+  for (const owner of [1,2]) {
+    app.managementContext.activeLandlordId = id(owner);
+    app.openStaffPermissionsModal(member);
+    assert.deepEqual(Array.from(app.staffFormProperties(), row => row.id), [id(22)]);
+    assert.equal(app.staffPropertyScopeLabel(member),'Building B');
+    for (const invalid of [[id(21)], [id(23)], []]) {
+      app.staff.form.propertyIds = invalid;
+      await app.saveStaffPermissions();
+      assert.ok(app.staff.error);
+    }
+    app.staff.form.allProperties = true;
+    await app.saveStaffPermissions();
+    assert.ok(app.staff.error);
+    app.staff.form.allProperties = false;
+    app.staff.form.propertyIds = [id(22)];
+    await app.saveStaffPermissions();
+    assert.equal(app.staff.error,'');
+  }
+  assert.equal(updates.length,2);
+  for (const {values,filters,table} of updates) {
+    assert.equal(table,'management_staff_permissions');
+    assert.deepEqual(Array.from(values.property_ids),[id(22)]);
+    assert.deepEqual(filters,{id:id(41),management_company_id:id(10),staff_profile_id:id(4),status:'approved'});
+  }
+});
+
+test('all properties stays within the accepted employee’s owner, even when the active portfolio is limited',async () => {
+  const {app,updates,member} = companyEditor();
+  app.managementContext.activeLandlordId = id(2);
+  member.staff_profile.landlord_id = id(1);
+  member.all_properties = true;
+  member.property_ids = [];
+  app.openStaffPermissionsModal(member);
+  assert.deepEqual(Array.from(app.staffFormProperties(), row => row.id), [id(21)]);
+  app.staff.form.allProperties = false;
+  for (const invalid of [[id(22)], [id(24)]]) {
+    app.staff.form.propertyIds = invalid;
+    await app.saveStaffPermissions();
+    assert.equal(updates.length,0);
+  }
+  app.staff.form.allProperties = true;
+  await app.saveStaffPermissions();
+  assert.equal(updates.length,1);
+  assert.equal(updates[0].values.all_properties,true);
+});
+
+test('only a current, approved company grant permits an accepted employee update', async () => {
+  for (const change of [
+    (app,m) => { m.staff_profile = null; },
+    (app,m) => { m.management_company_id = id(11); },
+    app => { app.managementContext.relationships[1].status = 'suspended'; }
+  ]) {
+    const {app,updates,member} = companyEditor();
+    change(app,member);
+    app.openStaffPermissionsModal(member);
+    assert.equal(app.staffFormProperties().length,0);
+    app.staff.form.propertyIds = [id(22)];
+    await app.saveStaffPermissions();
+    assert.equal(updates.length,0);
+  }
+  const {app,updates,member} = companyEditor();
+  app.openStaffPermissionsModal(member);
+  app.confirmRecentSignIn = async () => { app.managementContext.relationships = []; return true; };
+  await app.saveStaffPermissions();
+  assert.equal(updates.length,0);
+  assert.match(app.staff.error,/landlord/);
+});
+
+test('company staff property and unit controls require both grants and their parent views', async () => {
+  const flags = {can_view_properties:true, can_add_properties:true, can_edit_properties:true,
+    can_archive_properties:true, can_view_units:true, can_add_units:true, can_edit_units:true,
+    can_archive_units:true, can_mark_units_vacant:true};
+  const company = {id:id(10),subscription_status:'active'};
+  const grants = {
+    management_staff_permissions:{...flags,management_company_id:id(10),company},
+    management_landlord_permissions:{...flags,management_company_id:id(10),landlord_id:id(1),status:'approved'}
+  };
+  const app = client({from(table) {
+    return {
+      select(fields) { this.fields = fields.split(', '); return this; }, eq() { return this; },
+      maybeSingle() {
+        const data = {...grants[table]};
+        for (const key of Object.keys(flags)) if (!this.fields.includes(key)) delete data[key];
+        return {data};
+      }
+    };
+  }},'management_staff');
+  const rights = async () => {
+    assert.equal(await app.loadManagementStaffPermissions(app.profile.id),true);
+    return [app.canViewProperties(),app.canAddProperties(),app.canEditProperties(),app.canArchiveProperties(),
+      app.canViewUnits(),app.canAddUnits(),app.canEditUnits(),app.canArchiveUnits(),app.canMarkUnitsVacant()];
+  };
+  assert.deepEqual(await rights(),Array(9).fill(true));
+  for (const row of Object.values(grants)) {
+    Object.assign(row, {can_add_properties:false,can_edit_properties:false,can_archive_properties:false,can_view_units:false});
+    assert.deepEqual(await rights(),[true,...Array(8).fill(false)]);
+    app.startAddProperty();
+    assert.equal(app.propertyUnit.showPropertyForm,false);
+    row.can_edit_properties = true;
+    assert.deepEqual(await rights(),[true,false,true,...Array(6).fill(false)]);
+    Object.assign(row,flags,{can_view_properties:false});
+    assert.deepEqual(await rights(),Array(9).fill(false));
+    Object.assign(row,flags);
+  }
+});
+
+test('personal staff capacity is rechecked at submission and after a loaded invitation expires', async () => {
+  const writes = [];
+  const app = client({from() { return {insert(row) { writes.push(row); return {}; }}; }},'landlord');
+  app.subscription = {personal_staff_limit:1};
+  const expired = {invite_id:id(51),expires_at:'2001-01-01T00:00:00Z'};
+  const live = {invite_id:id(52),expires_at:'2099-01-01T00:00:00Z'};
+  app.staff.members = [expired, {invite_id:id(53)}, {invite_id:id(54),expires_at:'invalid'}, {...live,used:true},
+    {accepted:true,staff_type:'freelancer'}, {accepted:true,status:'suspended'}, {accepted:true,archived_at:'2025-01-01'}];
+  assert.equal(app.personalStaffUsageCount(),0);
+  app.openStaffInviteModal();
+  assert.equal(app.staff.modal,'invite');
+  app.staff.members.push(live);
+  await app.createStaffInvite();
+  assert.match(app.staff.error,/limit/);
+  assert.equal(writes.length,0);
+  live.expires_at = expired.expires_at;
+  await app.createStaffInvite();
+  assert.equal(writes.length,1);
+  app.staff.members.push({accepted:true,staff_type:'landlord',status:'approved'});
+  app.openStaffInviteModal();
+  assert.match(app.staff.error,/limit/);
+  assert.equal(app.personalStaffUsageCount(),1);
+});
+
 test('database enforces invitation scope, repeat acceptance and IPM property ownership', async () => {
   const db = new PGlite({extensions:{pgcrypto}});
   const sql = stmt => db.exec(stmt.replace(/#(\d+)/g, (_, n) => "'" + id(n) + "'"));
@@ -154,6 +312,18 @@ test('database enforces invitation scope, repeat acceptance and IPM property own
     for (let i = 0; i < 2; i++) await db.query("select accept_profile_invitation('fixture-token','Employee')");
     assert.deepEqual((await db.query('select property_ids from management_staff_permissions')).rows, [{property_ids: [id(21)]}]);
     assert.deepEqual((await db.query('select id,landlord_id from properties')).rows, [{id: id(21),landlord_id: id(1)}]);
+    // Accepted employees are still bound to their landlord. An employer grant alone
+    // cannot make a view-only owner grant editable.
+    await as(3);
+    await assert.rejects(sql("update management_staff_permissions set property_ids=array[#22::uuid] where staff_profile_id=#4"), /only be assigned/);
+    await sql("update management_staff_permissions set can_edit_properties=true, can_add_properties=true where staff_profile_id=#4");
+    await as(4);
+    assert.deepEqual((await db.query("update properties set name='Denied' where id=$1 returning id",[id(21)])).rows,[]);
+    await assert.rejects(sql("insert into properties(landlord_id,name,city,address) values (#1,'Denied','City','Road')"), /row-level security/);
+    await as(1);
+    await sql("update management_landlord_permissions set can_edit_properties=true where landlord_id=#1");
+    await as(4);
+    assert.deepEqual((await db.query("update properties set name='Allowed' where id=$1 returning id",[id(21)])).rows,[{id:id(21)}]);
     await as(5);
     const ipm = client({
       rpc: (name, parameters) => db.query('select switch_staff_landlord($1)', [parameters.p_landlord_id]),
