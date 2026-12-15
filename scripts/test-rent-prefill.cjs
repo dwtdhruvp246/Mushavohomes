@@ -7,14 +7,14 @@ const vm = require('node:vm');
 const html = fs.readFileSync(path.join(__dirname, '..', 'client.html'), 'utf8');
 const source = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
   .map(m => m[1]).find(s => s.includes('function mushavoApp()'));
-const lease = {id:'A', status:'active', monthly_rent:950, deposit_amount:85, deposit_paid:false,
+const lease = {id:'A', landlord_id:'fixture', status:'active', monthly_rent:950, deposit_amount:85, deposit_paid:false,
   verified_deposit_total:20, pending_deposit_total:15};
 const row = {lease_id:'A', period_start:'2020-01-01', due_date:'2020-01-02', charged:'700.70', verified_paid:'300.25', submitted:'0'};
 function fixture(rows = [row]) {
   const app = vm.runInNewContext(source + '\nmushavoApp()', {
     window:{supabase:{createClient:() => ({})}}, sessionStorage:{setItem(){}}
   });
-  Object.assign(app, {$refs:{}, profile:{id:'fixture'}, currentPage:'tenant-payments', canVerifyPayments:() => true});
+  Object.assign(app, {$refs:{}, profile:{id:'fixture',role:'landlord'}, currentPage:'tenant-payments', canVerifyPayments:() => true});
   app.propertyUnit.currentLease = lease;
   app.tenant.activeLease = lease;
   app.payments.leases = [lease];
@@ -102,8 +102,9 @@ test('lease switch discards the old result; user edits made during loading survi
   await app.handleManualPaymentLeaseChange(); assert.equal(form.amount,850); release([row]); await first;
   assert.equal(form.rentSchedule.leaseId,'B'); assert.equal(form.amount,850);
   app.rentPeriods = () => new Promise(resolve => {release=resolve});
+  form.leaseId = 'A';
   const second = app.handleManualPaymentLeaseChange(); form.rentPeriodKey='other'; form.amount=123;
-  release([{...row,lease_id:'B'}]); await second; assert.equal(form.rentPeriodKey,'other'); assert.equal(form.amount,123);
+  release([row]); await second; assert.equal(form.rentSchedule.leaseId,'A'); assert.equal(form.rentPeriodKey,'other'); assert.equal(form.amount,123);
 });
 test('no scoped RPC or form options for an ended tenant lease', async () => {
   const app = fixture(); app.tenant.activeLease = {...lease,status:'ended'};
