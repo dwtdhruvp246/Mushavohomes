@@ -1511,8 +1511,15 @@ test('Change tenant keeps the current lease and draft after cancellation or a re
   assert.equal(writes().length,0);
   assert.equal(await picker.inputValue(),tenants[1].id);
   await button('Assign').click();
+  const denied = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === replace);
   await dialog.getByRole('button',{name:'End lease and change tenant',exact:true}).click();
-  await page.locator('[x-text="propertyUnit.error"]').first().waitFor();
+  assert.equal((await denied).status(),400);
+  const warning = page.getByRole('alert').filter({hasText:'The active lease changed.'});
+  await warning.waitFor();
+  const refreshed = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/rest/v1/rpc/unit_assigned_staff');
+  await button('Refresh').first().click();
+  await refreshed;
+  await warning.waitFor();
   assert.deepEqual(writes().map(c => [c.method,c.path,c.body.p_unit_id,c.body.p_expected_lease_id,c.body.p_tenant_id]),
     [['POST',replace,unit.id,lease.id,tenants[1].id]]);
   await page.getByText(tenants[0].full_name,{exact:true}).waitFor();
