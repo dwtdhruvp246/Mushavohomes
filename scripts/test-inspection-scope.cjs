@@ -163,3 +163,54 @@ test('a pending signature cannot send twice or consume the next report’s input
   assert.equal(requests,1);
   assert.equal(tenant.inspectionSignatureName,'Second');
 });
+
+test('inspection appointments round trip through local midnight and date-only history stays untimed', async t => {
+  const zone = process.env.TZ;
+  t.after(() => { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone; });
+  for (const [tz, local, instant] of [
+    ['Africa/Johannesburg','2027-01-12T00:30','2027-01-11T22:30:00.000Z'],
+    ['Asia/Kuala_Lumpur','2027-01-12T14:30','2027-01-12T06:30:00.000Z'],
+    ['America/New_York','2027-01-12T23:30','2027-01-13T04:30:00.000Z']
+  ]) {
+    process.env.TZ = tz;
+    const {app,unit,calls,active} = fixture('landlord');
+    app.prepareInspection();
+    unit.inspectionForm.scheduledFor = local;
+    await app.saveInspection();
+    assert.equal(calls[0].args.p_scheduled_for,instant);
+    assert.equal(calls[0].args.p_scheduled_date,'2027-01-12');
+    app.editInspection({...active,scheduled_at:instant,scheduled_for:'2027-01-12'});
+    assert.equal(unit.inspectionForm.scheduledFor,local);
+    unit.inspectionForm.scheduledFor = '';
+    await app.saveInspection();
+    assert.equal(calls[1].args.p_scheduled_for,null);
+    assert.equal(calls[1].args.p_scheduled_date,null);
+    for (const value of ['2027-01-12','2027-01-12T00:00:00+00:00','2027-01-11T16:00:00-08:00','2027-01-12T00:00:00+08:00']) {
+      const legacy = {...active,scheduled_for:value};
+      app.editInspection(legacy);
+      assert.equal(unit.inspectionForm.scheduledFor,'');
+      assert.equal(unit.inspectionForm.scheduledDateOnly,'2027-01-12');
+      assert.equal(app.inspectionAppointmentLabel(legacy),app.formatDate(new Date(2027,0,12)));
+      await app.saveInspection();
+      assert.equal(calls.at(-1).args.p_scheduled_for,null);
+      assert.equal(calls.at(-1).args.p_scheduled_date,'2027-01-12');
+    }
+  }
+});
+
+test('a repeated local hour keeps the original instant and a skipped hour cannot silently shift', async t => {
+  const zone = process.env.TZ;
+  t.after(() => { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone; });
+  process.env.TZ = 'America/New_York';
+  const {app,unit,calls,active} = fixture('landlord');
+  const later = '2027-11-07T06:30:00.000Z';
+  app.editInspection({...active,scheduled_for:'2027-11-07',scheduled_at:later});
+  assert.equal(unit.inspectionForm.scheduledFor,'2027-11-07T01:30');
+  await app.saveInspection();
+  assert.equal(calls[0].args.p_scheduled_for,later);
+  app.prepareInspection();
+  unit.inspectionForm.scheduledFor = '2027-03-14T02:30';
+  await app.saveInspection();
+  assert.equal(calls.length,1);
+  assert.match(unit.error,/valid appointment time/);
+});

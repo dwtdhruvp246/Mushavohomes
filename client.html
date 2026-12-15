@@ -500,9 +500,10 @@
               <path d="M12 8v5m0 3.5h.01M10.29 3.86 2.82 17a2 2 0 0 0 1.74 3h14.88a2 2 0 0 0 1.74-3L13.71 3.86a2 2 0 0 0-3.42 0Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"></path>
             </svg>
           </div>
-          <button class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50" type="button" @click="openMonthlyBilling()">Monthly billing</button>
+          <button x-show="!accessCheckUnavailable" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50" type="button" @click="openMonthlyBilling()">Monthly billing</button>
           <h1 class="text-xl font-bold text-slate-900" x-text="suspendedTitle"></h1>
           <p class="mt-3 whitespace-pre-line text-sm leading-6 text-slate-600" x-text="suspendedMessage"></p>
+          <button x-show="accessCheckUnavailable" class="mt-3 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800" type="button" @click="window.location.reload()">Retry</button>
           <button class="mt-3 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50" type="button" @click="showDevices">Manage sessions</button>
           <div class="mt-7 flex flex-col gap-3 sm:flex-row sm:justify-center">
             <a
@@ -2300,8 +2301,8 @@
 
           <div class="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft"><p class="text-sm text-slate-500">New Leads</p><p class="mt-2 text-3xl font-bold text-amber-700" x-text="leadStats().new"></p></div>
-            <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft"><p class="text-sm text-slate-500">Viewing Requests</p><p class="mt-2 text-3xl font-bold text-slate-900" x-text="leadStats().viewing"></p></div>
-            <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft"><p class="text-sm text-slate-500">Follow Ups</p><p class="mt-2 text-3xl font-bold text-orange-700" x-text="leadStats().followUps"></p></div>
+            <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft"><p class="text-sm text-slate-500">Viewing Requests</p><p class="mt-2 text-3xl font-bold text-slate-900" x-text="leadStats().viewing_requested"></p></div>
+            <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft"><p class="text-sm text-slate-500">Follow Ups</p><p class="mt-2 text-3xl font-bold text-orange-700" x-text="leadStats().follow_up"></p></div>
             <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft"><p class="text-sm text-slate-500">Converted</p><p class="mt-2 text-3xl font-bold text-emerald-700" x-text="leadStats().converted"></p></div>
           </div>
 
@@ -2323,7 +2324,8 @@
                   <tr><th class="px-4 py-3 font-semibold">Lead</th><th class="px-4 py-3 font-semibold">Listing</th><th class="px-4 py-3 font-semibold">Country</th><th class="px-4 py-3 font-semibold">Status</th><th class="px-4 py-3 font-semibold">Viewing</th><th class="px-4 py-3 font-semibold">Follow Up</th><th class="px-4 py-3 font-semibold">Actions</th></tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200">
-                  <template x-if="!leads.loading && leads.items.length === 0">
+                  <template x-if="leads.loading && !leads.items.length"><tr><td class="px-4 py-8 text-center text-sm text-slate-500" colspan="7" role="status">Loading...</td></tr></template>
+                  <template x-if="!leads.loading && leads.loadedStatus === leads.filterStatus && !leads.items.length">
                     <tr><td class="px-4 py-8 text-center text-sm text-slate-500" colspan="7">No listing leads yet.</td></tr>
                   </template>
                   <template x-for="lead in leads.items" :key="lead.lead_id">
@@ -3537,13 +3539,19 @@
                             </select>
                           </label>
                           <label class="block">
-                            <span class="mb-2 block text-sm font-medium text-slate-700">Scheduled for</span>
+                            <span class="mb-2 block text-sm font-medium text-slate-700">Scheduled for (local time)</span>
                             <input class="w-full rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="datetime-local" x-model="propertyUnit.inspectionForm.scheduledFor">
                           </label>
                           <label class="block">
                             <span class="mb-2 block text-sm font-medium text-slate-700">Inspected at</span>
                             <input class="w-full rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="datetime-local" x-model="propertyUnit.inspectionForm.inspectedAt">
                           </label>
+                        </div>
+
+                        <div x-show="propertyUnit.inspectionForm.scheduledDateOnly && !propertyUnit.inspectionForm.scheduledFor" class="flex flex-wrap items-center gap-2 text-sm text-slate-700">
+                          <span>Saved date without a time</span>
+                          <span x-text="propertyUnit.inspectionForm.scheduledDateOnly"></span>
+                          <button type="button" @click="propertyUnit.inspectionForm.scheduledDateOnly = ''" class="font-semibold text-emerald-700 underline">Clear saved date</button>
                         </div>
 
                         <label class="block">
@@ -3654,6 +3662,9 @@
                               <div>
                                 <p class="text-sm font-semibold text-slate-900" x-text="inspectionTypeLabel(inspection.inspection_type)"></p>
                                 <p class="mt-1 text-xs text-slate-500" x-text="inspectionDateLabel(inspection)"></p>
+                                <p x-show="inspection.scheduled_at || inspection.scheduled_for" class="mt-1 text-xs text-slate-700">
+                                  <span>Scheduled for</span> <span x-text="inspectionAppointmentLabel(inspection)"></span>
+                                </p>
                               </div>
                               <span class="self-start rounded-full px-2 py-1 text-[11px] font-semibold" :class="inspectionStatusBadgeClass(inspection)" x-text="inspectionStatusLabel(inspection.status)"></span>
                             </div>
@@ -5222,8 +5233,8 @@
 
                   <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft"><p class="text-sm text-slate-500">New Leads</p><p class="mt-2 text-3xl font-bold text-amber-700" x-text="leadStats().new"></p></div>
-                    <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft"><p class="text-sm text-slate-500">Viewing Requests</p><p class="mt-2 text-3xl font-bold text-slate-900" x-text="leadStats().viewing"></p></div>
-                    <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft"><p class="text-sm text-slate-500">Follow Ups</p><p class="mt-2 text-3xl font-bold text-orange-700" x-text="leadStats().followUps"></p></div>
+                    <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft"><p class="text-sm text-slate-500">Viewing Requests</p><p class="mt-2 text-3xl font-bold text-slate-900" x-text="leadStats().viewing_requested"></p></div>
+                    <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft"><p class="text-sm text-slate-500">Follow Ups</p><p class="mt-2 text-3xl font-bold text-orange-700" x-text="leadStats().follow_up"></p></div>
                     <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft"><p class="text-sm text-slate-500">Converted</p><p class="mt-2 text-3xl font-bold text-emerald-700" x-text="leadStats().converted"></p></div>
                   </div>
 
@@ -5243,7 +5254,8 @@
                           <tr><th class="px-4 py-3 font-semibold">Lead</th><th class="px-4 py-3 font-semibold">Listing</th><th class="px-4 py-3 font-semibold">Status</th><th class="px-4 py-3 font-semibold">Viewing</th><th class="px-4 py-3 font-semibold">Follow Up</th><th class="px-4 py-3 font-semibold">Actions</th></tr>
                         </thead>
                         <tbody class="divide-y divide-slate-200">
-                          <template x-if="!leads.loading && leads.items.length === 0"><tr><td class="px-4 py-8 text-center text-sm text-slate-500" colspan="6">No listing leads yet.</td></tr></template>
+                          <template x-if="leads.loading && !leads.items.length"><tr><td class="px-4 py-8 text-center text-sm text-slate-500" colspan="6" role="status">Loading...</td></tr></template>
+                          <template x-if="!leads.loading && leads.loadedStatus === leads.filterStatus && !leads.items.length"><tr><td class="px-4 py-8 text-center text-sm text-slate-500" colspan="6">No listing leads yet.</td></tr></template>
                           <template x-for="lead in leads.items" :key="lead.lead_id">
                             <tr class="odd:bg-white even:bg-slate-50/60 align-top">
                               <td class="px-4 py-3"><p class="font-semibold text-slate-900" x-text="lead.lead_name"></p><p class="text-xs text-slate-500" x-text="lead.lead_email"></p><p class="text-xs text-slate-500" x-text="lead.lead_phone || '-'"></p></td>
@@ -6175,8 +6187,9 @@
                           <span class="mb-2 block text-sm font-medium text-slate-700">Email</span>
                           <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm text-slate-500 outline-none" type="email" x-model="settings.profileForm.email" readonly>
                         </label>
-                        <div class="flex justify-end">
-                          <button class="rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="settings.savingProfile">Save Profile</button>
+                        <div class="flex flex-wrap justify-end gap-2">
+                          <button x-show="profileHasChanges()" class="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60" type="button" @click="cancelProfileChanges" :disabled="settings.savingProfile">Cancel</button>
+                          <button class="rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="settings.savingProfile || !profileHasChanges()">Save Profile</button>
                         </div>
                       </form>
                     </article>
@@ -6466,6 +6479,9 @@
                         <div>
                           <p class="text-sm font-semibold text-slate-900" x-text="inspectionTypeLabel(inspection.inspection_type)"></p>
                           <p class="mt-1 text-xs text-slate-500" x-text="inspectionDateLabel(inspection)"></p>
+                          <p x-show="inspection.scheduled_at || inspection.scheduled_for" class="mt-1 text-xs text-slate-700">
+                            <span>Scheduled for</span> <span x-text="inspectionAppointmentLabel(inspection)"></span>
+                          </p>
                         </div>
                         <div class="flex flex-wrap items-center gap-2">
                           <span class="rounded-full px-2 py-1 text-[11px] font-semibold" :class="inspectionStatusBadgeClass(inspection)" x-text="inspectionStatusLabel(inspection.status)"></span>
@@ -6798,7 +6814,8 @@
                 <form class="mt-4 space-y-4" @submit.prevent="saveProfileSettings">
                   <label class="block"><span class="mb-2 block text-sm font-medium text-slate-700">Full name</span><input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" x-model.trim="settings.profileForm.fullName" required></label>
                   <label class="block"><span class="mb-2 block text-sm font-medium text-slate-700">Phone</span><input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="tel" x-model.trim="settings.profileForm.phone"></label>
-                  <button class="w-full rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="settings.savingProfile">Save Profile</button>
+                  <button class="w-full rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="settings.savingProfile || !profileHasChanges()">Save Profile</button>
+                  <button x-show="profileHasChanges()" class="w-full rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60" type="button" @click="cancelProfileChanges" :disabled="settings.savingProfile">Cancel</button>
                 </form>
               </section>
               <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
@@ -7067,6 +7084,7 @@
         navigationToken: 0,
         pageTitle: 'Dashboard',
         accessPaused: false,
+        accessCheckUnavailable: false,
         suspendedTitle: 'Subscription Expired',
         suspendedMessage: 'Your Mushavo Homes subscription has expired, and your account access is currently paused. Your data is still safely stored.\n\nPlease contact support to renew your subscription and restore access.',
         user: null,
@@ -7645,6 +7663,9 @@
           }
         },
         leads: {
+          request: 0,
+          scope: '',
+          loadedStatus: null,
           loading: false,
           saving: false,
           listingFormOpen: false,
@@ -7692,6 +7713,7 @@
           error: '',
           message: '',
           tenantLandlords: [],
+          profileSource: null,
           profileForm: {
             fullName: '',
             phone: '',
@@ -13232,19 +13254,33 @@
             return Boolean(profile?.access_suspended_at) || statusValues.includes('suspended');
           },
 
-          markSubscriptionPaused() {
-            this.accessPaused = true;
-            this.suspendedTitle = 'Subscription Expired';
-            this.suspendedMessage = this.subscriptionExpiredMessage();
-          },
+        markAccessCheckUnavailable() {
+          // Portfolio managers also refresh the relationship list inside the app.
+          if (!this.booting && this.profile?.staff_type === 'freelancer') return false;
+          this.subscription = null;
+          this.accessPaused = true;
+          this.accessCheckUnavailable = true;
+          this.suspendedTitle = 'Account check unavailable';
+          this.suspendedMessage = 'We could not verify your access. Check your connection and retry. If this continues, contact support.';
+          return false;
+        },
+
+        markSubscriptionPaused() {
+          this.accessCheckUnavailable = false;
+          this.accessPaused = true;
+          this.suspendedTitle = 'Subscription Expired';
+          this.suspendedMessage = this.subscriptionExpiredMessage();
+        },
 
         markAccountSuspended() {
+          this.accessCheckUnavailable = false;
           this.accessPaused = true;
           this.suspendedTitle = 'Account Suspended';
           this.suspendedMessage = this.accountSuspendedMessage();
         },
 
         clearSubscriptionPause() {
+          this.accessCheckUnavailable = false;
           this.accessPaused = false;
           this.suspendedTitle = 'Subscription Expired';
           this.suspendedMessage = this.subscriptionExpiredMessage();
@@ -13500,6 +13536,8 @@
             type,
             status: 'completed',
             scheduledFor: '',
+            scheduledDateOnly: '',
+            scheduledInstant: null,
             inspectedAt: this.toDatetimeLocal(new Date()),
             comparedToInspectionId: '',
             meterReadings: '',
@@ -13555,7 +13593,9 @@
             revisionNumber: inspection.revision_number || 1,
             type: inspection.inspection_type || 'routine',
             status: inspection.status || 'completed',
-            scheduledFor: this.toDatetimeLocal(inspection.scheduled_for),
+            scheduledFor: this.toDatetimeLocal(inspection.scheduled_at),
+            scheduledDateOnly: inspection.scheduled_at ? '' : this.inspectionCalendarDay(inspection.scheduled_for),
+            scheduledInstant: inspection.scheduled_at || null,
             inspectedAt: this.toDatetimeLocal(inspection.inspected_at),
             scope,
             comparedToInspectionId: comparison?.id || '',
@@ -13614,8 +13654,21 @@
           return 'bg-amber-100 text-amber-700';
         },
 
+        inspectionCalendarDay(value) {
+          // A legacy date can also arrive as midnight UTC with an explicit offset.
+          if (!value) return '';
+          const raw = String(value);
+          if (/^\d{4}-\d{2}-\d{2}(?:$|[T ]00:00)/.test(raw)) return raw.slice(0, 10);
+          return this.datetimeInputToIso(raw)?.slice(0, 10) || '';
+        },
+
         inspectionDateLabel(inspection) {
-          return this.formatDate(inspection?.inspected_at || inspection?.scheduled_for || inspection?.created_at);
+          return this.formatDate(inspection?.inspected_at || inspection?.scheduled_at || this.dateOnly(this.inspectionCalendarDay(inspection?.scheduled_for)) || inspection?.created_at);
+        },
+
+        inspectionAppointmentLabel(inspection) {
+          if (!inspection?.scheduled_at) return this.formatDate(this.dateOnly(this.inspectionCalendarDay(inspection?.scheduled_for)));
+          return this.formatDateTime(inspection.scheduled_at);
         },
 
         toDatetimeLocal(value) {
@@ -13765,6 +13818,15 @@
             this.propertyUnit.error = 'The comparison inspection must belong to the same unit, lease and tenant.';
             return;
           }
+          // Preserve the exact instant on an unchanged edit, including a repeated daylight-saving hour.
+          let scheduled = this.datetimeInputToIso(form.scheduledFor);
+          if (form.scheduledFor) {
+            if (!scheduled || this.toDatetimeLocal(scheduled) !== form.scheduledFor) {
+              this.propertyUnit.error = 'Choose a valid appointment time in your local time zone.';
+              return;
+            }
+            if (this.toDatetimeLocal(form.scheduledInstant) === form.scheduledFor) scheduled = form.scheduledInstant;
+          }
           const roomConditions = this.cleanInspectionRoomConditions(form.roomConditions);
           if (!roomConditions.length) {
             this.propertyUnit.error = 'Add at least one room condition before saving an inspection.';
@@ -13789,7 +13851,8 @@
               p_unit_id: this.propertyUnit.selectedUnit.id,
               p_inspection_type: form.type,
               p_status: form.evidenceFile ? 'draft' : form.status,
-              p_scheduled_for: form.scheduledFor ? String(form.scheduledFor).slice(0, 10) : null,
+              p_scheduled_for: scheduled,
+              p_scheduled_date: scheduled ? this.toIsoDate(new Date(scheduled)) : form.scheduledDateOnly || null,
               p_inspected_at: this.datetimeInputToIso(form.inspectedAt) || new Date().toISOString(),
               p_compared_to_inspection_id: form.comparedToInspectionId || null,
               p_meter_readings: this.parseInspectionMeterReadings(form.meterReadings),
@@ -13805,6 +13868,8 @@
             if (!savedInspection?.id) throw new Error('Inspection record was saved without a usable response.');
             form.id = savedInspection?.id || form.id;
             form.expectedUpdatedAt = savedInspection.updated_at;
+            form.scheduledInstant = scheduled;
+            if (scheduled) form.scheduledDateOnly = '';
 
             savePhase = 'evidence';
             if (form.evidenceFile) {
@@ -13973,8 +14038,21 @@
           if (current()) this.finishDataLoad('propertyUnit', state);
         },
 
+        propertyCreationLimitError() {
+          // Personal staff load the landlord's subscription. Partner plans have their own limits.
+          const personal = this.profile?.role === 'staff' && this.profile.staff_type === 'landlord';
+          if (this.profile?.role !== 'landlord' && !personal) return '';
+          const limit = Number(this.subscription?.property_limit ?? 1);
+          if (limit === 0) return 'Property limit reached. The current plan allows 0 properties.';
+          const owner = this.currentLandlordId();
+          const active = this.propertyUnit.properties.filter(p => p.landlord_id === owner && !p.archived_at);
+          return active.length >= limit ? `Property limit reached. The current plan allows ${limit} ${limit === 1 ? 'property' : 'properties'}.` : '';
+        },
+
         startAddProperty() {
           if (!this.canAddProperties() || this.propertyUnit.switchingLandlord || this.propertyUnit.saving || this.propertyUnit.showPropertyForm) return;
+          this.propertyUnit.error = this.propertyCreationLimitError();
+          if (this.propertyUnit.error) return;
           this.propertyUnit.draftLandlordId = this.currentLandlordId();
           this.propertyUnit.showPropertyForm = true;
         },
@@ -13997,23 +14075,14 @@
         },
 
         async addProperty() {
-          if (!this.propertyDraftReady()) return;
-          this.propertyUnit.error = '';
+          if (!this.propertyUnit.showPropertyForm || !this.propertyDraftReady()) return;
           if (!this.canAddProperties()) {
             this.propertyUnit.error = 'You do not have permission to add properties.';
             return;
           }
+          this.propertyUnit.error = this.propertyCreationLimitError();
+          if (this.propertyUnit.error) return;
           this.propertyUnit.saving = true;
-
-          if (this.profile?.role === 'landlord') {
-            const propertyLimit = Number(this.subscription?.property_limit || 5);
-            const activeCount = this.propertyUnit.properties.filter(property => property.landlord_id === this.currentLandlordId()).length;
-            if (activeCount >= propertyLimit) {
-              this.propertyUnit.error = `Property limit reached. Your current subscription allows ${propertyLimit} properties.`;
-              this.propertyUnit.saving = false;
-              return;
-            }
-          }
 
           const { error } = await supabaseClient
             .from('properties')
@@ -14450,7 +14519,7 @@
           state.error = '';
           state.detailLoading = true;
           try {
-            const inspectionSelect = 'id, revises_inspection_id, revision_number, landlord_id, property_id, unit_id, lease_id, tenant_id, maintenance_request_id, inspection_type, status, scheduled_for, inspected_at, inspector_profile_id, tenant_signature_name, tenant_signed_at, meter_readings, room_conditions, summary_notes, deposit_deduction_amount, deposit_deduction_notes, compared_to_inspection_id, locked_at, locked_by, created_by, updated_by, created_at, updated_at';
+            const inspectionSelect = 'id, revises_inspection_id, revision_number, landlord_id, property_id, unit_id, lease_id, tenant_id, maintenance_request_id, inspection_type, status, scheduled_for, scheduled_at, inspected_at, inspector_profile_id, tenant_signature_name, tenant_signed_at, meter_readings, room_conditions, summary_notes, deposit_deduction_amount, deposit_deduction_notes, compared_to_inspection_id, locked_at, locked_by, created_by, updated_by, created_at, updated_at';
             const [paymentsResult, maintenanceResult, assignedStaffResult, inspectionsResult] = await Promise.all([
               activeLease && this.canViewFinancials()
                 ? supabaseClient.from('payments').select('id, lease_id, amount_paid, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, proof_file_path, proof_file_name, proof_file_size, proof_file_uploaded_by, proof_file_uploaded_at, recorded_by, created_at, payment_submissions(id, proof_image_url, proof_image_path, proof_image_name, proof_image_size)').eq('lease_id', activeLease.id).order('payment_date', { ascending: false })
@@ -17376,6 +17445,12 @@
             return 'Select at least one property, or choose All properties.';
           }
 
+          if (this.profile?.role === 'landlord' && !member?.accepted && !member?.request_id && !scope.all_properties) {
+            const active = this.activeStaffPropertyIds();
+            if (!Array.isArray(scope.property_ids) || scope.property_ids.some(id => !active.has(id))) {
+              return 'Select active properties belonging to this landlord.';
+            }
+          }
           if (this.profile?.role === 'management_leader' && !this.scopeWithinManagementGrant(scope, member)) {
             return 'This staff member can only be assigned within the properties the landlord granted to this PMC.';
           }
@@ -17422,7 +17497,7 @@
             return;
           }
           this.beginDataLoad('staff', this.staff);
-          this.staff.error = '';
+          if (!this.staff.modal) this.staff.error = '';
 
           const permissionSelect = 'id, landlord_id, staff_profile_id, all_properties, property_ids, can_view_properties, can_add_properties, can_edit_properties, can_archive_properties, can_view_units, can_add_units, can_edit_units, can_archive_units, can_mark_units_vacant, can_view_tenants, can_add_tenants, can_edit_tenants, can_archive_tenants, can_view_leases, can_create_leases, can_edit_leases, can_terminate_leases, can_view_lease_documents, can_upload_lease_documents, can_manage_maintenance, can_create_maintenance, can_assign_maintenance, can_add_resolution_notes, can_view_payments, can_log_payments, can_reject_payments, can_view_payment_proofs, can_verify_payments, can_manage_leases, can_manage_staff, can_publish_listings, can_manage_leads, can_schedule_viewings, can_view_finance, invited_at, accepted_at, status, staff_profile:profiles!staff_permissions_staff_profile_id_fkey(id, full_name, phone, email, role, staff_type, staff_max_properties_per_landlord, created_at, archived_at)';
           const managementPermissionSelect = 'id, management_company_id, leader_profile_id, landlord_id, all_properties, property_ids, can_view_properties, can_add_properties, can_edit_properties, can_archive_properties, can_view_units, can_add_units, can_edit_units, can_archive_units, can_mark_units_vacant, can_view_tenants, can_add_tenants, can_edit_tenants, can_archive_tenants, can_view_leases, can_create_leases, can_edit_leases, can_terminate_leases, can_view_lease_documents, can_upload_lease_documents, can_manage_maintenance, can_create_maintenance, can_assign_maintenance, can_add_resolution_notes, can_view_payments, can_log_payments, can_reject_payments, can_view_payment_proofs, can_verify_payments, can_manage_leases, can_manage_staff, can_publish_listings, can_manage_leads, can_schedule_viewings, can_view_finance, status, accepted_at, company:management_companies!management_landlord_permissions_management_company_id_fkey(id, company_name, phone), leader:profiles!management_landlord_permissions_leader_profile_id_fkey(id, full_name, email, phone)';
@@ -17649,6 +17724,10 @@
           );
         },
 
+        activeStaffPropertyIds() {
+          return new Set(this.staffFormProperties().filter(p => !p.archived_at).map(p => p.id));
+        },
+
         openStaffInviteModal() {
           if (!this.canManageStaffDirectory()) return;
           this.staff.error = '';
@@ -17667,6 +17746,7 @@
           this.staff.form = this.defaultStaffForm();
           this.staff.modal = 'invite';
           if (this.isManagementStaffInvite()) this.selectStaffInviteLandlord(this.currentLandlordId(), true);
+          else this.staff.form.allProperties = false;
         },
 
         openStaffPermissionsModal(member) {
@@ -17676,6 +17756,15 @@
           this.staff.selectedMember = member;
           this.staff.form = this.staffFormFromMember(member);
           this.staff.modal = 'edit';
+          if (this.profile?.role === 'landlord' && member.invite_id && !member.accepted && !this.staff.form.allProperties) {
+            // An archived property has no checkbox. Let the landlord review the draft before saving.
+            const active = this.activeStaffPropertyIds();
+            const saved = this.staff.form.propertyIds;
+            this.staff.form.propertyIds = saved.filter(id => active.has(id));
+            if (this.staff.form.propertyIds.length !== saved.length) {
+              this.staff.error = 'Some properties are no longer available. Review the selection before saving.';
+            }
+          }
           if (this.profile?.role === 'management_leader' && member.accepted) {
             const form = this.staff.form;
             if (!this.staffFormGrant()?.all_properties) form.allProperties = false;
@@ -17746,22 +17835,29 @@
             }
           }
 
-          const token = this.generateSecureToken();
           const isLeader = this.profile?.role === 'management_leader';
           const landlordId = isLeader ? (this.staff.inviteLandlordId || null) : this.currentLandlordId();
           const permissions = this.staffFormPayload();
-          if (isLeader && (landlordId || this.managementContext.relationships.length)) {
+          if (!isLeader) {
+            const error = this.staffAssignmentValidationError(null, permissions);
+            if (error) {
+              this.staff.error = error;
+              this.staff.saving = false;
+              return;
+            }
+          } else if (landlordId || this.managementContext.relationships.length) {
             if (!this.scopeWithinManagementGrant(permissions, null)) {
               this.staff.error = 'Choose a landlord and select only properties that landlord has granted to your company.';
               this.staff.saving = false;
               return;
             }
-          } else if (isLeader) {
+          } else {
             permissions.all_properties = false;
             permissions.property_ids = [];
             permissions.can_view_properties = false;
             permissions.can_view_units = false;
           }
+          const token = this.generateSecureToken();
           const metadata = {
             full_name: this.staff.form.fullName,
             phone: this.staff.form.phone || '',
@@ -20089,16 +20185,48 @@
           return plan === 'free' && status === 'active' && !subscription?.access_suspended_at;
         },
 
+        profileHasChanges() {
+          const { profileForm, profileSource } = this.settings;
+          return Boolean(profileSource?.id && profileSource.id === this.profile?.id && profileSource.role === this.profile.role
+            && (profileForm.fullName !== profileSource.fullName || profileForm.phone !== profileSource.phone));
+        },
+
+        cancelProfileChanges() {
+          if (this.settings.savingProfile || !this.profileHasChanges()) return;
+          this.settings.error = '';
+          this.settings.message = '';
+          this.syncProfileForm(true);
+        },
+
+        syncProfileForm(discard = false) {
+          const settings = this.settings;
+          const previous = settings.profileSource;
+          const next = {
+            id: this.profile?.id, role: this.profile?.role,
+            fullName: this.profile?.full_name || '', phone: this.profile?.phone || ''
+          };
+          const changedAccount = !next.id || previous?.id !== next.id || previous.role !== next.role;
+          if (changedAccount) {
+            settings.profileForm = {};
+            settings.savingProfile = false;
+            settings.tenantLandlords = [];
+          }
+          // Only replace fields the user has left untouched since the last profile read.
+          for (const key of ['fullName', 'phone']) {
+            if (changedAccount || discard || settings.profileForm[key] === previous[key]) settings.profileForm[key] = next[key];
+          }
+          settings.profileForm.email = this.profile?.email || '';
+          settings.profileSource = next;
+        },
+
         loadSettingsData() {
           this.settings.error = '';
           this.settings.message = '';
-          this.settings.profileForm = {
-            fullName: this.profile?.full_name || '',
-            phone: this.profile?.phone || '',
-            email: this.profile?.email || ''
-          };
+          const previous = this.settings.profileSource;
+          this.syncProfileForm();
           // A background reconnect must not erase an in-progress password change or its result.
-          if (!this.realtimeRefreshInProgress || !['settings', 'tenant-settings'].includes(this.currentPage)) {
+          if (!this.realtimeRefreshInProgress || !['settings', 'tenant-settings'].includes(this.currentPage)
+              || (previous && (previous.id !== this.profile?.id || previous.role !== this.profile?.role))) {
             this.settings.passwordFeedback = { error: '', message: '' };
             this.settings.passwordForm = {
               currentPassword: '',
@@ -20114,8 +20242,13 @@
         },
 
         async loadTenantSettingsLandlords() {
-          this.settings.error = '';
+          const settings = this.settings;
+          const owner = this.profile?.id;
+          const request = settings.landlordRequest = (settings.landlordRequest || 0) + 1;
+          settings.error = '';
           const { data, error } = await supabaseClient.rpc('tenant_landlord_relationships');
+          if (settings !== this.settings || request !== settings.landlordRequest || this.profile?.id !== owner
+              || this.profile?.role !== 'tenant') return;
           if (error) {
             this.settings.error = this.friendlyDatabaseError(error, 'Accepted landlords could not be loaded.');
             this.settings.tenantLandlords = [];
@@ -20153,34 +20286,45 @@
         },
 
         async saveProfileSettings() {
-          if (!this.profile?.id) return;
+          const settings = this.settings;
+          const { profileSource: source, profileForm: form } = settings;
+          if (settings.savingProfile || !this.profileHasChanges()) return;
+          const current = () => settings === this.settings && settings.profileForm === form
+            && this.user?.id === source.id && this.profile?.id === source.id && this.profile.role === source.role;
+          if (!current()) return;
+          const submitted = { fullName: form.fullName, phone: form.phone };
+          // Do not overwrite an untouched field another device has changed.
+          const changes = {};
+          if (submitted.fullName !== source.fullName) changes.full_name = submitted.fullName;
+          if (submitted.phone !== source.phone) changes.phone = submitted.phone || null;
+          settings.error = '';
+          settings.message = '';
+          settings.savingProfile = true;
+          try {
+            if (!await this.confirmRecentSignIn() || !current()) return;
+            const { data, error } = await supabaseClient.from('profiles')
+              .update(changes).eq('id', source.id).select('id, full_name, phone').single();
+            if (!current()) return;
+            if (error || data?.id !== source.id) {
+              settings.error = error?.message || 'Profile could not be updated. Please try again.';
+              return;
+            }
 
-          this.settings.error = '';
-          this.settings.message = '';
-          if (this.settings.savingProfile) return;
-          const owner = this.profile.id;
-          if (!await this.confirmRecentSignIn() || this.profile?.id !== owner) return;
-          this.settings.savingProfile = true;
-
-          const { data, error } = await supabaseClient
-            .from('profiles')
-            .update({
-              full_name: this.settings.profileForm.fullName,
-              phone: this.settings.profileForm.phone || null
-            })
-            .eq('id', this.profile.id)
-            .select('*')
-            .single();
-
-          if (error) {
-            this.settings.error = error.message;
-            this.settings.savingProfile = false;
-            return;
+            // A later keystroke belongs to the next edit, even if the first save succeeded.
+            for (const [key, column] of [['fullName', 'full_name'], ['phone', 'phone']]) {
+              if (!(column in changes)) continue;
+              this.profile[column] = data[column];
+              settings.profileSaves ||= {};
+              settings.profileSaves[column] = (settings.profileSaves[column] || 0) + 1;
+              settings.profileSource[key] = data[column] || '';
+              if (form[key] === submitted[key]) form[key] = settings.profileSource[key];
+            }
+            if (!this.profileHasChanges()) settings.message = 'Profile updated.';
+          } catch {
+            if (current()) settings.error = 'Profile could not be updated. Please try again.';
+          } finally {
+            if (settings.profileForm === form) settings.savingProfile = false;
           }
-
-          this.profile = data;
-          this.settings.message = 'Profile updated.';
-          this.settings.savingProfile = false;
         },
 
         async changePassword() {
@@ -20771,6 +20915,8 @@
           if (!this.user?.id || ['login', 'invite'].includes(this.currentShell)) return false;
           const userId = this.user.id;
           const snapshot = this.captureViewState();
+          const settings = this.settings;
+          const saves = { ...settings.profileSaves };
           // A new permission set can invalidate cached details on other pages.
           // Reload from an empty shell instead of restoring a previous selection.
           const accessScope = () => JSON.stringify([
@@ -20797,6 +20943,13 @@
           }
           if (profile.role === 'admin_staff') profile = await this.attachAdminStaffCountries(profile);
 
+          if (settings !== this.settings || userId !== this.user?.id) return false;
+          // Apply access changes even when the profile read predates a successful edit.
+          if (profile.id === this.profile?.id) {
+            for (const key of ['full_name', 'phone']) {
+              if (saves[key] !== settings.profileSaves?.[key]) profile[key] = this.profile[key];
+            }
+          }
           this.profile = profile;
           this.clearSubscriptionPause();
 
@@ -21180,11 +21333,8 @@
           }
 
           if (profile.role === 'landlord') {
-            const hasAccess = await this.withTimeout(
-              this.checkLandlordSubscription(profile.id),
-              12000,
-              'Subscription check is taking too long. Please refresh once.'
-            );
+            const hasAccess = await this.checkLandlordSubscription(profile.id);
+            if (this.user?.id !== authUser.id) return;
             if (!hasAccess) {
               this.currentShell = 'suspended';
               this.booting = false;
@@ -21207,11 +21357,8 @@
           }
 
           if (profile.role === 'staff') {
-            const hasStaffAccess = await this.withTimeout(
-              this.loadStaffPermissions(profile.id),
-              12000,
-              'Staff permissions are taking too long. Please refresh once.'
-            );
+            const hasStaffAccess = await this.loadStaffPermissions(profile.id);
+            if (this.user?.id !== authUser.id) return;
             if (!hasStaffAccess) {
               if (this.accessPaused) {
                 this.currentShell = 'suspended';
@@ -21327,27 +21474,37 @@
         },
 
         async checkLandlordSubscription(landlordId) {
-          const { data, error } = await supabaseClient
+          // Time out the read itself. A late result must never change the account state.
+          const actor = this.user?.id;
+          const result = await this.withTimeout(supabaseClient
             .from('landlord_subscriptions')
             .select('status, expires_at, access_suspended_at, access_suspended_by, notes, subscription_plan, property_limit, unit_limit, personal_staff_limit, partner_connection_limit')
             .eq('landlord_id', landlordId)
-            .maybeSingle();
-
-          if (error || !data) {
-            this.subscription = null;
-            this.markSubscriptionPaused();
+            .maybeSingle(), 12000, 'Subscription check timed out.').catch(() => null);
+          if (actor !== this.user?.id || landlordId !== this.currentLandlordId()) return false;
+          if (window.MushavoSessionSecurity.expiredResponse(result)) {
+            await window.MushavoSessionSecurity.expired();
             return false;
           }
 
+          const data = result?.data;
+          if (result?.error || !data) return this.markAccessCheckUnavailable();
           this.subscription = data;
           if (this.isSubscriptionAccessSuspended(data)) {
             this.markAccountSuspended();
             return false;
           }
-          const activeStatus = data.status === 'active' || data.status === 'trial';
-          const hasAccess = activeStatus && !this.isSubscriptionExpired(data);
-          if (!hasAccess) this.markSubscriptionPaused();
-          return hasAccess;
+          // Only an active free plan is exempt from the database's UTC expiry check.
+          const unlimited = data.status === 'active' && data.subscription_plan === 'free';
+          if (!data.subscription_plan || !['active','trial'].includes(data.status)
+              || (!unlimited && !Number.isFinite(this.subscriptionDaysUntil(data.expires_at)))) {
+            return this.markAccessCheckUnavailable();
+          }
+          if (this.isSubscriptionExpired(data)) {
+            this.markSubscriptionPaused();
+            return false;
+          }
+          return true;
         },
 
         async loadStaffPermissions(staffProfileId) {
@@ -21364,7 +21521,7 @@
             }
           }
 
-          const [permissionsResult, requestsResult] = await Promise.all([
+          const results = await this.withTimeout(Promise.all([
             supabaseClient
               .from('staff_permissions')
               .select('*, landlord:profiles!staff_permissions_landlord_id_fkey(id, full_name, email, phone, landlord_code)')
@@ -21377,9 +21534,10 @@
               .eq('staff_profile_id', staffProfileId)
               .eq('status', 'pending')
               .order('requested_at', { ascending: false })
-          ]);
-
-          if (permissionsResult.error || requestsResult.error) return false;
+          ]), 12000, 'Staff permissions timed out.').catch(() => null);
+          if (staffProfileId !== this.user?.id) return false;
+          if (!results || results.some(row => row.error)) return this.markAccessCheckUnavailable();
+          const [permissionsResult, requestsResult] = results;
 
           this.staffContext.relationships = permissionsResult.data || [];
           this.staffContext.requests = requestsResult.data || [];
@@ -21396,10 +21554,11 @@
           let activeLandlordId = this.profile?.landlord_id || '';
           if (!this.staffContext.relationships.some(row => row.landlord_id === activeLandlordId)) {
             activeLandlordId = this.staffContext.relationships[0].landlord_id;
-            const { error: switchError } = await supabaseClient.rpc('switch_staff_landlord', {
+            const switched = await this.withTimeout(supabaseClient.rpc('switch_staff_landlord', {
               p_landlord_id: activeLandlordId
-            });
-            if (switchError) return false;
+            }), 12000, 'Landlord selection timed out.').catch(() => null);
+            if (staffProfileId !== this.user?.id) return false;
+            if (!switched || switched.error) return this.markAccessCheckUnavailable();
             this.profile.landlord_id = activeLandlordId;
           }
 
@@ -21590,6 +21749,9 @@
         },
 
         leadStats() {
+          if (!this.leads.items.length && this.leads.loadedStatus !== this.leads.filterStatus) {
+            return { new: '–', viewing_requested: '–', follow_up: '–', converted: '–' };
+          }
           const stats = { new: 0, viewing_requested: 0, viewing_scheduled: 0, follow_up: 0, converted: 0, lost: 0 };
           (this.leads.items || []).forEach((lead) => {
             const key = lead.status || 'new';
@@ -21772,7 +21934,7 @@
             photoFiles: [],
             removedPhotoPaths: []
           };
-          if (this.$refs.listingPhotoInput) this.$refs.listingPhotoInput.value = '';
+          if (this.$refs?.listingPhotoInput) this.$refs.listingPhotoInput.value = '';
         },
 
         toggleListingForm() {
@@ -21808,26 +21970,60 @@
           if (this.$refs.listingPhotoInput) this.$refs.listingPhotoInput.value = '';
         },
 
+        leadReadScope() {
+          const profile = this.profile;
+          return JSON.stringify([
+            this.user?.id, profile?.id, profile?.role, profile?.management_company_id, this.currentLandlordId(),
+            profile?.country_id, profile?.country_ids, this.permissions.all_properties, this.permissions.property_ids,
+            this.canPublishListings(), this.canManageLeads(), this.canScheduleViewings()
+          ]);
+        },
+
+        clearLeadResults() {
+          const state = this.leads;
+          state.request++;
+          Object.assign(state, { scope: '', loadedStatus: null, loading: false, items: [], units: [], error: '', message: '' });
+        },
+
         async loadLeadsPage() {
-          this.leads.loading = true;
-          this.leads.error = '';
+          if (!this.profile?.id || (this.user?.id && this.user.id !== this.profile.id)) return this.clearLeadResults();
+          const state = this.leads;
+          const scope = this.leadReadScope();
+          const status = state.filterStatus;
+          const { currentPage, currentShell, navigationToken } = this;
+          if (scope !== state.scope) this.clearLeadResults();
+          const request = ++state.request;
+          const current = () => state === this.leads && request === state.request && status === state.filterStatus
+            && currentPage === this.currentPage && currentShell === this.currentShell
+            && navigationToken === this.navigationToken && scope === this.leadReadScope();
+
+          // Keep a matching snapshot during refresh, never show rows under another filter.
+          if (status !== state.loadedStatus) {
+            state.items = [];
+            state.loadedStatus = null;
+          }
+          state.scope = scope;
+          state.loading = true;
+          state.error = '';
           try {
             const [leadResult, unitResult] = await Promise.all([
-              supabaseClient.rpc('get_listing_leads', { p_status: this.leads.filterStatus || null }),
+              supabaseClient.rpc('get_listing_leads', { p_status: status || null }),
               this.canPublishListings()
                 ? supabaseClient.rpc('get_manageable_listing_units')
                 : Promise.resolve({ data: [], error: null })
             ]);
 
+            if (!current()) return;
             if (leadResult.error) throw leadResult.error;
             if (unitResult.error) throw unitResult.error;
-
-            this.leads.items = leadResult.data || [];
-            this.leads.units = unitResult.data || [];
+            state.items = leadResult.data || [];
+            state.units = unitResult.data || [];
+            state.loadedStatus = status;
           } catch (error) {
-            this.leads.error = this.friendlyDatabaseError(error, 'Listing leads could not be loaded.');
+            if (current()) state.error = this.friendlyDatabaseError(error, 'Listing leads could not be loaded.');
           } finally {
-            this.leads.loading = false;
+            if (current()) state.loading = false;
+            else if (state === this.leads && request === state.request) this.clearLeadResults();
           }
         },
 
@@ -22281,6 +22477,7 @@
           const shellAtNavigationStart = this.currentShell;
           const navToken = (this.navigationToken || 0) + 1;
           this.navigationToken = navToken;
+          if (targetPage !== this.currentPage && ['leads','admin-leads'].includes(this.currentPage)) this.clearLeadResults();
 
           this.currentPage = targetPage;
           this.pageTitle = this.titleForPage(targetPage);
@@ -22317,7 +22514,8 @@
             if ((targetPage === 'admin-dashboard' || targetPage === 'admin-finance' || targetPage === 'admin-pricing' || targetPage === 'landlord-management' || targetPage === 'admin-tenants' || targetPage === 'admin-enquiries' || targetPage === 'admin-leads' || targetPage === 'admin-notes' || targetPage === 'admin-audit' || targetPage === 'admin-automation' || targetPage === 'admin-team' || targetPage === 'admin-staff' || targetPage === 'admin-management') && this.currentShell === 'super_admin') {
               if (!this.admin.financeForm.paidAt) this.resetAdminFinanceForm();
               await this.loadSuperAdminData();
-              if (targetPage === 'admin-leads') await this.loadLeadsPage();
+              if (targetPage === 'admin-leads' && this.navigationToken === navToken && this.currentPage === targetPage
+                  && this.currentShell === shellAtNavigationStart) await this.loadLeadsPage();
               if (targetPage === 'admin-audit') await this.loadAuditLogs();
               if (targetPage === 'admin-automation') await this.loadAutomationData();
             }
@@ -22463,6 +22661,10 @@
           };
           this.unreadCount = 0;
           this.notifications.items = [];
+          this.clearLeadResults();
+          this.leads.filterStatus = '';
+          this.leads.listingFormOpen = false;
+          this.resetListingForm();
           this.dashboard.stats = {
             properties: 0,
             units: 0,
@@ -22518,6 +22720,8 @@
             savingPassword: false,
             error: '',
             message: '',
+            tenantLandlords: [],
+            profileSource: null,
             profileForm: {
               fullName: '',
               phone: '',

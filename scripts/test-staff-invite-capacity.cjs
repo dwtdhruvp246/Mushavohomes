@@ -19,6 +19,9 @@ test('a full personal staff plan allows only permission edits to its existing pe
   assert.ok(migration && schema.includes(migration) && read('existing_database_patch.sql').includes(migration));
   await install(db, schema);
   await install(db, migration);
+  const scope = read('supabase/migrations/20261215192000_personal_staff_invitation_scope.sql').trim();
+  assert.ok(scope && schema.includes(scope) && read('existing_database_patch.sql').includes(scope));
+  await install(db, scope);
 
   const rows = async (statement, args) => (await db.query(sql(statement), args)).rows;
   const as = async n => {
@@ -42,6 +45,8 @@ test('a full personal staff plan allows only permission edits to its existing pe
       values (#1,'starter',5,5,1),(#2,'growth',5,5,2);
     insert into properties(id,landlord_id,name,city,address) values
       (#21,#1,'Building A','City','Street 1'),(#22,#1,'Building B','City','Street 2'),(#23,#2,'Other','City','Street 3');
+    insert into properties(id,landlord_id,name,city,address,archived_at)
+      values (#24,#1,'Archived','City','Street 4',now());
     insert into invite_tokens(id,token,email,role,landlord_id,metadata,expires_at)
       values (#30,'expired','old@example.invalid','staff',#1,'{"staff_type":"landlord"}',now()-interval '1 day');
   `));
@@ -62,6 +67,14 @@ test('a full personal staff plan allows only permission edits to its existing pe
 
   await as(1);
   assert.equal(await canInvite(), true);
+  for (const selection of [{}, {all_properties:false, property_ids:[]},
+    {all_properties:'true'}, {property_ids:null}, {property_ids:[null]}, {property_ids:id(21)},
+    {property_ids:[id(21),id(23)]}, {property_ids:[id(24)]}]) {
+    await assert.rejects(invite(39, 'invalid@example.invalid', {staff_type:'landlord',...selection}), {code:'23514'});
+  }
+  assert.equal(await canInvite(), true, 'invalid invitations do not occupy a slot');
+  assert.deepEqual(await invite(39, 'all@example.invalid', {...original,all_properties:true,property_ids:[]}), [{id:id(39)}]);
+  assert.deepEqual(await rows('delete from invite_tokens where id=#39 returning id'), [{id:id(39)}]);
   assert.deepEqual(await invite(31, 'staff@example.invalid', original), [{id:id(31)}]);
   assert.equal(await canInvite(), false);
   assert.deepEqual(await edit(31, edited), [{id:id(31), metadata:edited}]);
