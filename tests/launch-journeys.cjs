@@ -1465,3 +1465,58 @@ test('payment proof controls require their own permission even for a payment rev
   assert.deepEqual(flags,[false,false,true]);
   assert.equal(files.length,0);
 });
+
+test('Change tenant keeps the current lease and draft after cancellation or a rejected replacement', async t => {
+  const property = {id:randomUUID(),landlord_id:user.id,name:'North House'};
+  const unit = {id:randomUUID(),property_id:property.id,properties:property,unit_number:'A2',
+    status:'occupied',bedrooms:2,bathrooms:1,monthly_rent:750};
+  const tenants = ['Current Resident','Next Resident'].map(full_name => ({
+    id:randomUUID(),profile_id:randomUUID(),landlord_id:user.id,invite_accepted:true,full_name
+  }));
+  const lease = {id:randomUUID(),landlord_id:user.id,unit_id:unit.id,tenant_id:tenants[0].id,
+    status:'active',start_date:'2026-01-01',end_date:'2026-12-31',monthly_rent:750,
+    deposit_amount:0,tenants:tenants[0],units:unit};
+  const replace = '/rest/v1/rpc/replace_unit_tenant';
+  const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
+    if (call.path === replace) return healthy({code:'23514',message:'The active lease changed.'},400);
+    if (call.path.endsWith('/rpc/unit_assigned_staff')) return healthy([]);
+    if (call.method === 'GET') {
+      if (call.path === '/rest/v1/properties') return healthy([property]);
+      if (call.path === '/rest/v1/units') return healthy([unit]);
+      if (call.path === '/rest/v1/tenants') return healthy(tenants);
+      if (call.path === '/rest/v1/leases') return healthy([lease]);
+    }
+    return accountReads(call,'landlord');
+  }});
+  const writes = () => calls.filter(c => !['GET','HEAD'].includes(c.method) &&
+    [replace,'/rest/v1/leases','/rest/v1/units','/rest/v1/rpc/change_unit_occupancy'].includes(c.path));
+  const button = name => page.getByRole('button',{name,exact:true});
+  await page.setViewportSize({width:1366,height:900});
+  await visit('client.html');
+  await button('Properties').first().click();
+  await button('Open Units').click();
+  await page.getByRole('row').filter({hasText:'A2'}).getByRole('button',{name:'View',exact:true}).click();
+  await button('Change Tenant').click();
+  const form = page.locator('form').filter({has:button('Assign')});
+  const picker = form.getByRole('combobox');
+  await picker.selectOption(tenants[1].id);
+  await form.getByLabel('Start date').fill('2027-01-01');
+  await form.getByLabel('End date').fill('2027-12-31');
+  await form.getByLabel('Monthly rent').fill('820.5');
+  const dialog = page.getByRole('dialog',{name:'Change tenant',exact:true});
+  await button('Assign').click();
+  await dialog.waitFor();
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({state:'hidden'});
+  assert.equal(writes().length,0);
+  assert.equal(await picker.inputValue(),tenants[1].id);
+  await button('Assign').click();
+  await dialog.getByRole('button',{name:'End lease and change tenant',exact:true}).click();
+  await page.locator('[x-text="propertyUnit.error"]').first().waitFor();
+  assert.deepEqual(writes().map(c => [c.method,c.path,c.body.p_unit_id,c.body.p_expected_lease_id,c.body.p_tenant_id]),
+    [['POST',replace,unit.id,lease.id,tenants[1].id]]);
+  await page.getByText(tenants[0].full_name,{exact:true}).waitFor();
+  assert.equal(await picker.inputValue(),tenants[1].id);
+  assert.equal(await form.getByLabel('Monthly rent').inputValue(),'820.5');
+  assert.equal(await button('Assign').isEnabled(),true);
+});
