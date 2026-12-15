@@ -29,7 +29,7 @@ Tenant signup and invitations use contact details. No app role, including super 
 
 Admin staff may help manage assigned countries but should not:
 
-- See audit logs.
+- Open the Pricing editor or see audit logs.
 - Delete landlords, IPMs, or PMCs.
 - Archive landlords, IPMs, or PMCs.
 - Edit or delete payment history.
@@ -53,6 +53,10 @@ Examples:
 ## UI And Backend Must Match
 
 If a button is hidden because permission is missing, the backend must also reject the same action. If the backend rejects an action, show a friendly message instead of raw Supabase text.
+
+Only landlords manage their personal staff directory. Only PMC leaders manage their company directory. A delegated Manage staff flag does not transfer these powers. A personal staff member with View finance can see the access explanation. Private rental income reports remain with the landlord.
+
+Manual rent entries credit the lease immediately. Delegated staff need View payments and Verify payments for that property to record them. Log payments alone does not permit direct credits. Partner fee records use their own permissions.
 
 Payment review: the owning landlord may approve or reject a pending submission. Delegated reviewers need view-payments access plus the specific Verify (approve) or Reject permission for that lease's landlord and property. For PMC staff, both company and staff grants must allow the action. A submitted decision cannot replace an earlier decision.
 

@@ -266,7 +266,7 @@ test('staff can record a unit payment only while verification access remains act
   const {app,state,writes,save} = await fixture();
   app.user = {id:'staff'};
   app.profile = {id:'staff',role:'staff',staff_type:'landlord',landlord_id:'owner'};
-  Object.assign(app.permissions,{can_view_payments:true,can_verify_payments:true});
+  Object.assign(app.permissions,{all_properties:true,can_view_payments:true,can_verify_payments:true});
   await app.prepareUnitPayment();
   assert.equal(state.detailMode,'payment');
   state.paymentForm.amount = 100;

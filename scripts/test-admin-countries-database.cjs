@@ -52,6 +52,17 @@ test('admin staff profiles and their country access commit together', async t =>
   const before = await state();
   assert.deepEqual(before.map(r=>r.country_id),[id(11),id(12)]);
 
+  await t.test('admin staff can read plan options but cannot post a price change', async () => {
+    const change = 'update public.pricing_plans set monthly_amount=monthly_amount where id=$1 returning id';
+    const {id:planId} = (await db.query('select id from public.pricing_plans limit 1')).rows[0];
+    assert.equal((await db.query(change,[planId])).rows.length,1);
+    await login(2);
+    assert.equal((await db.query('select id from public.pricing_plans where id=$1',[planId])).rows.length,1);
+    assert.equal((await db.query(change,[planId])).rows.length,0);
+    assert.equal((await db.query('delete from public.pricing_plans where id=$1 returning id',[planId])).rows.length,0);
+    await login(1);
+  });
+
   await t.test('requires an active super administrator and recent password sign-in', async () => {
     await db.exec('reset role; set role anon');
     await assert.rejects(save(), {code:'42501'});

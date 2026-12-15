@@ -23,6 +23,7 @@ function fixture(role = 'super_admin') {
     landlord_id: 'owner', invite_id: 'invitation', subscription: { id: 'plan' },
   };
   Object.assign(app, {
+    currentShell: ['super_admin','admin_staff'].includes(role) ? 'super_admin' : 'app',
     profile: { id: 'actor', role },
     requestConfirm: async () => { calls.push('decision'); return true; },
     confirmRecentSignIn: async () => { calls.push('identity'); return false; },
