@@ -27,6 +27,9 @@ This file summarizes what Mushavo is expected to do. Use it before making change
 
 ## Occupancy and property access
 
+- Each property has a country. The Properties page shows the location on each card and offers a country filter when the portfolio spans multiple countries. Profile registration stays separate.
+- A free landlord can use only their registered country for new properties. Hover, focus or tap the locked country control for the upgrade message. An active paid landlord can choose any available country and optionally override the currency for each property. The same owner rules apply to staff and managers acting for the owner.
+- The upgrade starts existing properties in their owner’s registered country when known. A paid owner can correct the location after review. Missing registrations require review before a free account can add a property.
 - A property draft stays with its original landlord. A portfolio manager must finish it or confirm discarding it before switching. A failed switch keeps the draft and original landlord.
 - Add Unit keeps an unfinished draft per property and account in memory. Reopen the original property to resume. Save or Cancel clears that draft. Reloading or signing out clears all drafts.
 - Changing portfolios clears the previous tenant and lease details, payment history and document selection. A cancelled or failed change preserves the existing view.
@@ -81,7 +84,10 @@ New landlords created directly or invited by IPM/PMC should default to:
 ## Finance
 
 - Settings → Operating currency sets one default across the landlord account, IPM or PMC. USD is the initial value. Only the account owner or company leader may change it. Staff inherit the relevant account setting.
-- New rental agreements and asking rents use the landlord’s currency even if a manager records them. Existing leases retain their original currency for rent, proofs and deposits. New repair requests capture the landlord’s currency for subsequent quotes. New management fees and statements use the IPM or company currency.
+- Free landlords choose a single default in Settings. New asking rents, leases and repair requests use the property currency when an active paid plan permits an override. Otherwise they use the owner’s default. An existing lease fixes the currency of its rent, proofs and deposits. Quotes follow the recorded repair currency.
+- On downgrade the original property locations and saved preferences remain intact. New properties are restricted to the account country, overrides stop applying to new amounts and the converter becomes unavailable. Existing agreements and financial history keep their original currencies.
+- Active IPMs and PMCs can choose a currency per fee or statement. A deliberate switch clears amounts so they can be entered in the selected currency. Company employees still need the relevant payment or statement permission.
+- Finance offers active paid landlords, IPMs and PMC leaders a currency converter. Select a target for filtered revenue or choose a source currency to enter a separate amount. The estimate uses one dated snapshot, excludes deposits and never writes to the ledger. An unknown currency or unavailable rate blocks a combined estimate. Reports and exports retain recorded amounts.
 - Changing the default never converts or relabels historical amounts. Finance and pending rent separate totals by recorded currency. Records with no currency remain visible outside those totals.
 - New Mushavo subscription pricing, offers, renewals and receipts require USD regardless of the operating currency. Historical receipts and associated refunds retain the original currency.
 
@@ -138,7 +144,7 @@ Inspection actions should require the correct property/unit/tenant/lease context
 Public listing flow is enquiry/viewing first, not full document application.
 
 - Public users see only published listings.
-- Public asking rents display the recorded unit currency. Older listings without a recorded code keep the original market fallback. Missing currencies are labelled explicitly. The landlord’s registration country still determines the listing market.
+- Public asking rents display the recorded unit currency. Older listings without a recorded code keep the original market fallback. Missing currencies are labelled explicitly. Listings, enquiries and viewings follow the property country. Select a rent currency to apply a price range when a market contains several currencies.
 - Exact address stays hidden.
 - Listing leads are separate from general contact enquiries.
 - Converted leads create tenant-link requests first, not automatic leases.

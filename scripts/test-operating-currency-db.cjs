@@ -28,7 +28,7 @@ test('operating currencies are scoped to the owner and preserved on each transac
   const denied = {code:'42501'}, mismatch = {code:'23514'};
 
   await providerFixture(db);
-  await install(db,schema.replace(migration,''));
+  await install(db,schema.slice(0,schema.indexOf(migration)));
   await db.exec(sql(`
     insert into auth.users(id,email,email_confirmed_at) values
       (#1,'owner@example.invalid',now()),(#2,'ipm@example.invalid',now()),(#3,'leader@example.invalid',now()),

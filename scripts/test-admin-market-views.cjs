@@ -134,3 +134,40 @@ for (const role of ['super_admin','admin_staff']) {
     }
   });
 }
+
+for (const role of ['super_admin','admin_staff']) {
+  test(role + ' groups properties by location independently of the landlord and Finance market', async () => {
+    const {app,admin,tables} = fixture(role);
+    tables.countries = [{id:'zw',name:'Zimbabwe'},{id:'my',name:'Malaysia'},{id:'za',name:'South Africa'}];
+    tables.profiles = [{id:'owner',role:'landlord',country_id:'zw',email:'owner@example.invalid'}];
+    tables.properties = [
+      {id:'a',landlord_id:'owner',country_id:'my'},
+      {id:'b',landlord_id:'owner',country_id:'my'},
+      {id:'c',landlord_id:'owner',country_id:'za'},
+      {id:'archived',landlord_id:'owner',country_id:'zw',archived_at:'2026-01-10'}
+    ];
+    tables.tenants = [{id:'tenant',landlord_id:'owner'}];
+    tables.leases = [{tenant_id:'tenant',landlord_id:'owner',status:'active',
+      units:{unit_number:'12',properties:{name:'Willow',country_id:'my'}}}];
+    await app.loadSuperAdminData();
+    app.selectAdminCountry('zw');
+    assert.equal(app.selectedAdminLandlords()[0].country_id,'zw');
+    assert.equal(app.selectedAdminTenants()[0].country_name,'Zimbabwe');
+    assert.equal(app.selectedAdminTenants()[0].property_country,'Malaysia');
+    const markets = () => Array.from(app.adminPropertyMarkets(), row => [row.name,row.count]);
+    const expected = role === 'admin_staff' ? [['Malaysia',2]] : [['Malaysia',2],['South Africa',1]];
+    assert.deepEqual(markets(),expected);
+    app.selectAdminCountry('my');
+    assert.equal(app.selectedAdminLandlords().length,0);
+    assert.deepEqual(markets(),expected);
+    if (role === 'admin_staff') {
+      app.profile.country_ids = ['zw'];
+      assert.deepEqual(markets(),[]);
+      await app.loadSuperAdminData();
+      assert.equal(admin.tenants[0].property_name,'-');
+      assert.equal(admin.tenants[0].unit_number,'');
+    }
+    app.profile.id = 'different-viewer';
+    assert.deepEqual(markets(),[]);
+  });
+}

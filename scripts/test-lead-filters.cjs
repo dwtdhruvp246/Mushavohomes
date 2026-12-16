@@ -142,3 +142,20 @@ test('signing out cancels a delayed read even if the same account signs back in'
   await read.pending;
   assert.equal(app.leads.items.length+app.leads.units.length,0);
 });
+
+test('listing labels follow the building location, rents keep their recorded currency and staff see only assigned markets', async () => {
+  const {app,start} = fixture('admin_staff');
+  Object.assign(app.profile, {country_id:'zw',country_ids:['my']});
+  app.publicCountries = [{id:'zw',name:'Zimbabwe',currency_code:'USD'},{id:'my',name:'Malaysia',currency_code:'MYR'}];
+  const unit = {unit_id:'unit',country_id:'my',property_name:'Court',unit_number:'1',monthly_rent:20,currency_code:'ZAR'};
+  const read = start('');
+  read.unit.resolve({data:[unit,{...unit,unit_id:'other',country_id:'zw'}]});
+  read.list.resolve({data:[{...unit,lead_id:'lead',status:'new'},{country_id:'zw',status:'new'}]});
+  await read.pending;
+  assert.equal(app.leads.units.length,1);
+  assert.equal(app.leadStats().new,1);
+  assert.equal(app.listingUnitLabel(app.leads.units[0]),'Court / Unit 1 · Malaysia');
+  assert.equal(app.listingUnitLabel(app.leads.items[0]),'Court / Unit 1 · Malaysia');
+  assert.equal(app.listingAskingRent(unit),'ZAR 20.00');
+  assert.match(app.listingAskingRent({...unit,currency_code:'XXX'}),/currency unrecorded/);
+});

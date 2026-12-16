@@ -241,3 +241,102 @@ for (const role of ['staff','management_leader','management_staff']) {
     assert.equal(app.finance.reconciliationForm.currencyCode,null);
   });
 }
+
+const activePlan = {status:'active',subscription_plan:'growth',expires_at:'2099-12-31'};
+const quote = rates => ({data:{base:'USD',asOf:new Date().toISOString(),rates}});
+
+test('the converter is limited to paid owners and active IPM and PMC leaders', async () => {
+  for (const role of ['landlord','staff','management_leader','management_staff','tenant']) {
+    const {app,db} = fixture(role);
+    let calls = 0;
+    db.functions = {invoke() { calls++; return quote({USD:1,ZAR:18}); }};
+    Object.assign(app.finance.conversion,{source:'USD',target:'ZAR',amount:50});
+    app.subscription = {...activePlan,subscription_plan:'free'};
+    app.profile.staff_subscription_status = app.managementContext.company.subscription_status = 'trial';
+    await app.convertRevenue();
+    assert.equal(calls,0);
+    app.subscription = activePlan;
+    app.profile.staff_subscription_status = app.managementContext.company.subscription_status = 'active';
+    await app.convertRevenue();
+    assert.equal(calls,['landlord','staff','management_leader'].includes(role) ? 1 : 0);
+    app.profile.access_suspended_at = date;
+    assert.equal(app.multiCurrencyAccount(),false);
+  }
+});
+
+test('estimates use cross rates, honor filters, exclude deposits and never change amounts',async () => {
+  const {app,db,rows} = fixture();
+  app.subscription = activePlan;
+  rows.payments[1].currency_code = 'EUR';
+  rows.payments.push({...rows.payments[0],payment_purpose:'deposit',amount_paid:120});
+  const calls = [];
+  db.functions = {invoke(name,{body}) {
+    calls.push([name,JSON.parse(JSON.stringify(body))]);
+    return quote({USD:1,EUR:0.8,ZAR:16,GBP:0.75});
+  }};
+  await app.loadFinanceData();
+  const recorded = JSON.stringify(app.finance.payments);
+  const state = app.finance.conversion;
+  state.target = 'GBP';
+  await app.convertRevenue();
+  assert.equal(app.currentEstimate().label,'GBP 679.69');
+  assert.deepEqual(calls,[['currency-rates',{currencies:['EUR','ZAR','GBP']}]]);
+  app.finance.filters.property = first;
+  assert.equal(app.currentEstimate(),null);
+  state.target = 'ZAR';
+  await app.convertRevenue();
+  assert.equal(app.currentEstimate().label,'ZAR 500.00');
+  assert.equal(calls.length,1);
+  Object.assign(state,{source:'ZAR',amount:80,target:'EUR'});
+  await app.convertRevenue();
+  assert.equal(app.currentEstimate().label,'EUR 4.00');
+  assert.equal(JSON.stringify(app.finance.payments),recorded);
+  assert.deepEqual(db.writes,[]);
+});
+
+test('a partial or outdated quote, unrecorded currency or late response cannot produce a misleading total',async () => {
+  const {app,db,rows} = fixture();
+  app.subscription = activePlan;
+  rows.payments[0].currency_code = null;
+  await app.loadFinanceData();
+  await app.convertRevenue();
+  assert.match(app.finance.conversion.error,/no recorded currency/);
+  app.finance.filters.property = second;
+  for (const response of [quote({USD:1}),quote({USD:1,ZAR:0}),{error:{}},
+      {data:{base:'USD',asOf:'2020-01-01',rates:{USD:1,ZAR:17}}}]) {
+    db.functions = {invoke:async()=>response};
+    await app.convertRevenue();
+    assert.equal(app.currentEstimate(),null);
+    assert.match(app.finance.conversion.error,/unavailable/);
+  }
+  const release = Promise.withResolvers();
+  db.functions = {invoke:()=>release.promise};
+  const pending = app.convertRevenue();
+  app.finance.filters.property = first;
+  release.resolve(quote({USD:1,ZAR:17}));
+  await pending;
+  assert.equal(app.currentEstimate(),null);
+  assert.equal(app.finance.conversion.busy,false);
+});
+
+for (const role of ['staff','management_leader','management_staff']) {
+  test(role+' can explicitly choose a fee and statement currency without reusing prior amounts',async () => {
+    const {app,db} = fixture(role);
+    app.profile.staff_subscription_status = app.managementContext.company.subscription_status = 'active';
+    app.permissions.can_log_payments = true;
+    await app.loadFinanceData();
+    const fee = app.finance.partnerPaymentForm, statement = app.finance.reconciliationForm;
+    Object.assign(fee,{landlordId:first,amount:100});
+    app.selectPartnerCurrency(fee,'ZAR');
+    assert.equal(fee.amount,'');
+    Object.assign(statement,{landlordId:first,periodStart:date,periodEnd:date,grossCollected:300,managementFee:40,expenses:30});
+    app.selectPartnerCurrency(statement,'GBP');
+    assert.deepEqual([statement.grossCollected,statement.managementFee,statement.expenses],['','','']);
+    fee.amount=125;
+    statement.grossCollected=210;
+    await app.savePartnerPayment();
+    await app.saveOwnerStatement();
+    assert.deepEqual(db.writes.map(({row})=>[row.currency_code,row.currency_override]),[['ZAR',true],['GBP',true]]);
+    assert.equal(app.operatingCurrency(),'USD');
+  });
+}

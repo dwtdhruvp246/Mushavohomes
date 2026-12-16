@@ -723,6 +723,18 @@
             </template>
           </div>
 
+          <section x-show="adminPropertyMarkets().length" class="mt-4 rounded-2xl border border-white/70 bg-white/75 p-3 shadow-soft sm:mt-6 sm:p-5">
+            <h2 class="text-base font-bold text-slate-900">Properties by country</h2>
+            <dl class="mt-3 flex flex-wrap gap-3">
+              <template x-for="market in adminPropertyMarkets()" :key="market.id">
+                <div class="flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm">
+                  <dt class="text-slate-700" x-text="market.name"></dt>
+                  <dd class="font-bold text-emerald-700" x-text="market.count"></dd>
+                </div>
+              </template>
+            </dl>
+          </section>
+
           <div class="mt-4 grid gap-4 sm:mt-6 sm:gap-6 xl:grid-cols-2">
             <section class="rounded-2xl border border-white/70 bg-white/75 shadow-soft backdrop-blur-xl">
               <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-3 py-3 sm:px-5 sm:py-4">
@@ -1002,7 +1014,7 @@
                 <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                   <tr>
                     <th class="px-4 py-3 font-semibold">Name</th>
-                    <th class="px-4 py-3 font-semibold">Country</th>
+                    <th class="px-4 py-3 font-semibold">Registered country</th>
                     <th class="px-4 py-3 font-semibold">Email</th>
                     <th class="px-4 py-3 font-semibold">Phone</th>
                     <th class="px-4 py-3 font-semibold">Properties</th>
@@ -2636,7 +2648,7 @@
                 <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                   <tr>
                     <th class="px-4 py-3 font-semibold">Tenant</th>
-                    <th class="px-4 py-3 font-semibold">Country</th>
+                    <th class="px-4 py-3 font-semibold">Landlord country</th>
                     <th class="px-4 py-3 font-semibold">Landlord</th>
                     <th class="px-4 py-3 font-semibold">Property / Unit</th>
                     <th class="px-4 py-3 font-semibold">Invite</th>
@@ -2654,7 +2666,7 @@
                       <td class="px-4 py-3"><p class="font-semibold text-slate-900" x-text="tenantRow.full_name || '-'"></p><p class="mt-1 text-xs text-slate-500" x-text="tenantRow.email || '-'"></p></td>
                       <td class="px-4 py-3 text-slate-700" x-text="tenantRow.country_name || adminCountryName(tenantRow.country_id)"></td>
                       <td class="px-4 py-3"><p class="font-semibold text-slate-900" x-text="tenantRow.landlord?.full_name || '-'"></p><p class="mt-1 text-xs text-slate-500" x-text="tenantRow.landlord?.email || ''"></p></td>
-                      <td class="px-4 py-3 text-slate-700"><p x-text="tenantRow.property_name || '-'"></p><p class="mt-1 text-xs text-slate-500" x-text="tenantRow.unit_number ? `Unit ${tenantRow.unit_number}` : '-'"></p></td>
+                      <td class="px-4 py-3 text-slate-700"><p x-text="[tenantRow.property_name, tenantRow.property_country].filter(Boolean).join(' · ')"></p><p class="mt-1 text-xs text-slate-500" x-text="tenantRow.unit_number ? `Unit ${tenantRow.unit_number}` : '-'"></p></td>
                       <td class="px-4 py-3"><span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="tenantLinkStatus(tenantRow) === 'accepted' ? 'bg-emerald-100 text-emerald-700' : tenantLinkStatus(tenantRow) === 'pending' ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-700'" x-text="tenantLinkStatus(tenantRow) === 'accepted' ? 'Accepted' : tenantLinkStatus(tenantRow) === 'pending' ? 'Pending' : 'Rejected'"></span></td>
                       <td class="px-4 py-3"><span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="tenantRow.archived_at ? 'bg-slate-100 text-slate-700' : 'bg-emerald-100 text-emerald-700'" x-text="tenantRow.archived_at ? 'Archived' : 'Active'"></span></td>
                       <td class="px-4 py-3 text-slate-700" x-text="formatDate(tenantRow.created_at)"></td>
@@ -3283,7 +3295,7 @@
                       <div class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" x-text="propertyUnit.error"></div>
                     </template>
 
-                    <form data-property-form x-show="(canAddProperties() && propertyUnit.showPropertyForm) || (propertyUnit.editPropertyId && canEditProperties())" x-transition class="grid gap-3 md:grid-cols-[1fr_1fr_1fr_auto]" @submit.prevent="submitPropertyForm">
+                    <form data-property-form x-show="(canAddProperties() && propertyUnit.showPropertyForm) || (propertyUnit.editPropertyId && canEditProperties())" x-transition class="grid gap-3 md:grid-cols-3" @submit.prevent="submitPropertyForm">
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Property name</span>
                         <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" :disabled="propertyUnit.switchingLandlord || propertyUnit.saving" x-model.trim="propertyUnit.propertyForm.name" required>
@@ -3296,11 +3308,63 @@
                         <span class="mb-2 block text-sm font-medium text-slate-700">City</span>
                         <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" :disabled="propertyUnit.switchingLandlord || propertyUnit.saving" x-model.trim="propertyUnit.propertyForm.city" required>
                       </label>
+                      <div class="min-w-0">
+                        <label class="mb-2 block text-sm font-medium text-slate-700" for="property-country">Property country</label>
+                        <div data-country-lock class="relative rounded-lg focus:ring-2 focus:ring-emerald-500/20"
+                             :tabindex="propertyUnit.market && !propertyUnit.market.multi_country ? 0 : null"
+                             :aria-describedby="propertyUnit.market && !propertyUnit.market.multi_country ? 'property-country-tip' : null"
+                             @mouseenter="propertyUnit.countryHint = true" @mouseleave="propertyUnit.countryHint = false"
+                             @focus="propertyUnit.countryHint = true" @blur="propertyUnit.countryHint = false"
+                             @click="propertyUnit.countryHint = true" @click.outside="propertyUnit.countryHint = false"
+                             @keydown.escape="propertyUnit.countryHint = false">
+                          <select data-property-country id="property-country" required class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm text-slate-900"
+                                  :class="!propertyUnit.market?.multi_country ? 'pointer-events-none' : ''"
+                                  :disabled="!propertyUnit.market?.multi_country || propertyUnit.saving || propertyUnit.switchingLandlord"
+                                  x-model="propertyUnit.propertyForm.countryId" x-effect="$nextTick(() => { $el.value = propertyUnit.propertyForm.countryId || '' })">
+                            <option value="">Select country</option>
+                            <template x-for="country in publicCountries" :key="country.id">
+                              <option :value="country.id" :selected="country.id === propertyUnit.propertyForm.countryId" x-text="country.name"></option>
+                            </template>
+                          </select>
+                          <div id="property-country-tip" role="tooltip" class="absolute z-10 mt-1 w-full rounded-lg bg-slate-900 px-3 py-2 text-sm text-white shadow-soft"
+                               x-show="propertyUnit.market && !propertyUnit.market.multi_country && propertyUnit.countryHint">Upgrade to use multiple countries.</div>
+                        </div>
+                      </div>
+                      <div class="min-w-0">
+                        <template x-if="propertyUnit.market?.multi_country">
+                          <label class="block">
+                            <span class="mb-2 block text-sm font-medium text-slate-700">Property currency</span>
+                            <select data-property-currency class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm"
+                                    x-model="propertyUnit.propertyForm.currencyCode" :disabled="propertyUnit.saving || propertyUnit.switchingLandlord"
+                                    x-effect="$nextTick(() => { $el.value = propertyUnit.propertyForm.currencyCode || '' })">
+                              <option value="" x-text="'Account default (' + propertyUnit.market?.default_currency_code + ')'"></option>
+                              <template x-for="code in operatingCurrencyOptions()" :key="code">
+                                <option :value="code" :selected="propertyUnit.propertyForm.currencyCode === code" x-text="code"></option>
+                              </template>
+                            </select>
+                          </label>
+                        </template>
+                        <p class="text-sm text-slate-600" x-show="propertyUnit.market && !propertyUnit.market.multi_country">
+                          <span>Account currency</span> <strong x-text="propertyUnit.market?.default_currency_code"></strong>
+                        </p>
+                        <p class="mt-1 text-xs text-slate-500" x-show="propertyUnit.market?.multi_country">Existing agreements and payments keep their currency.</p>
+                      </div>
                       <div class="flex flex-col gap-2 self-end sm:flex-row md:flex-col xl:flex-row">
-                        <button class="rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="propertyUnit.saving || propertyUnit.switchingLandlord" x-text="propertyUnit.editPropertyId ? 'Save Changes' : 'Add Property'"></button>
+                        <button class="rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="!propertyUnit.market || propertyUnit.saving || propertyUnit.switchingLandlord" x-text="propertyUnit.editPropertyId ? 'Save Changes' : 'Add Property'"></button>
                         <button x-show="propertyUnit.editPropertyId || propertyUnit.showPropertyForm" class="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" :disabled="propertyUnit.switchingLandlord || propertyUnit.saving" @click="cancelPropertyEdit">Cancel</button>
                       </div>
                     </form>
+
+                    <label class="mt-5 block max-w-sm" x-show="propertyCountries().length > 1">
+                      <span class="mb-2 block text-sm font-medium text-slate-700">Filter by property country</span>
+                      <select data-property-country-filter class="w-full rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm"
+                              x-model="propertyUnit.countryFilter" @change="closePropertyUnits()">
+                        <option value="">All countries</option>
+                        <template x-for="country in propertyCountries()" :key="country.id">
+                          <option :value="country.id" :selected="propertyUnit.countryFilter === country.id" x-text="country.name"></option>
+                        </template>
+                      </select>
+                    </label>
 
                     <div x-show="profile?.role === 'management_leader'" class="mt-5 grid gap-3 md:grid-cols-[1fr_220px_auto]">
                       <label class="block">
@@ -3331,7 +3395,7 @@
                               <h2 class="text-base font-bold text-slate-900" x-text="property.name"></h2>
                               <p x-show="profile?.role === 'management_leader'" class="mt-1 text-xs font-semibold uppercase tracking-wide text-emerald-700" x-text="landlordNameForId(property.landlord_id)"></p>
                               <p class="mt-2 text-sm leading-6 text-slate-600" x-text="property.address"></p>
-                              <p class="text-sm text-slate-500" x-text="[property.city, landlordCurrency(property.landlord_id)].filter(Boolean).join(' · ')"></p>
+                              <p class="text-sm text-slate-500" x-text="[property.city, propertyCountryName(property.country_id), propertyCurrency(property.id, property.landlord_id)].filter(Boolean).join(' · ')"></p>
                             </div>
                             <span x-show="canViewUnits()" class="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700" x-text="`${unitCountForProperty(property.id)} units`"></span>
                           </div>
@@ -4901,9 +4965,18 @@
                       <div>
                         <label class="block">
                           <span class="mb-2 block text-sm font-medium text-slate-700">Currency code</span>
-                          <input class="w-full rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700" :value="finance.partnerPaymentForm.currencyCode" readonly>
+                          <template x-if="partnerFinanceMode() && multiCurrencyAccount(true)">
+                            <select data-fee-currency class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm"
+                                    :disabled="finance.partnerPaymentSaving" @change="selectPartnerCurrency(finance.partnerPaymentForm, $event.target.value)"
+                                    x-effect="$nextTick(() => { $el.value = finance.partnerPaymentForm.currencyCode || '' })">
+                              <template x-for="code in operatingCurrencyOptions()" :key="code">
+                                <option :value="code" :selected="finance.partnerPaymentForm.currencyCode === code" x-text="code"></option>
+                              </template>
+                            </select>
+                          </template>
+                          <input x-show="!multiCurrencyAccount(true)" class="w-full rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700" :value="finance.partnerPaymentForm.currencyCode" readonly>
                         </label>
-                        <div class="mt-2 text-sm text-amber-800" x-show="finance.partnerPaymentForm.currencyCode && finance.partnerPaymentForm.currencyCode !== operatingCurrency()">
+                        <div class="mt-2 text-sm text-amber-800" x-show="finance.partnerPaymentForm.currencyCode && !financeCurrencyReady(finance.partnerPaymentForm)">
                           <p>The account currency changed. Review the amounts before continuing.</p>
                           <button type="button" class="mt-1 font-semibold underline" @click="reviewFinanceCurrency(finance.partnerPaymentForm)" :disabled="finance.partnerPaymentSaving">
                             <span>Use current currency</span> <span x-text="operatingCurrency()"></span>
@@ -4931,7 +5004,7 @@
                         <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" x-model.trim="finance.partnerPaymentForm.notes" placeholder="Optional payment notes">
                       </label>
                       <div class="flex items-end">
-                        <button class="w-full rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="finance.partnerPaymentForm.currencyCode !== operatingCurrency() || finance.partnerPaymentSaving || !canRecordPartnerPayment()">Record Payment</button>
+                        <button class="w-full rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="!financeCurrencyReady(finance.partnerPaymentForm) || finance.partnerPaymentSaving || !canRecordPartnerPayment()">Record Payment</button>
                       </div>
                     </form>
                   </section>
@@ -4959,6 +5032,46 @@
                     </article>
                   </section>
 
+                  <template x-if="multiCurrencyAccount()">
+                    <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
+                      <h2 class="text-lg font-bold text-slate-900">Currency converter</h2>
+                      <p class="mt-1 text-sm text-slate-600">Estimate filtered revenue or convert an amount at the latest available rates. Original records stay unchanged.</p>
+                      <form class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" @submit.prevent="convertRevenue" @input="finance.conversion.error = ''">
+                        <label class="block min-w-0">
+                          <span class="mb-2 block text-sm font-medium text-slate-700">Convert from</span>
+                          <select data-finance-source class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm" x-model="finance.conversion.source" :disabled="finance.conversion.busy">
+                            <option value="">Filtered revenue</option>
+                            <template x-for="code in operatingCurrencyOptions()" :key="code">
+                              <option :value="code" :selected="finance.conversion.source === code" x-text="code"></option>
+                            </template>
+                          </select>
+                        </label>
+                        <label class="block min-w-0" x-show="finance.conversion.source">
+                          <span class="mb-2 block text-sm font-medium text-slate-700">Amount</span>
+                          <input data-finance-amount class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm" type="number" min="0.01" step="0.01" x-model.number="finance.conversion.amount" :disabled="finance.conversion.busy || !finance.conversion.source" required>
+                        </label>
+                        <label class="block min-w-0">
+                          <span class="mb-2 block text-sm font-medium text-slate-700">Convert to</span>
+                          <select data-finance-target class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm" x-model="finance.conversion.target" :disabled="finance.conversion.busy" required>
+                            <template x-for="code in operatingCurrencyOptions()" :key="code">
+                              <option :value="code" :selected="finance.conversion.target === code" x-text="code"></option>
+                            </template>
+                          </select>
+                        </label>
+                        <button data-convert-revenue class="self-end rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="finance.loading || finance.conversion.busy">Convert</button>
+                      </form>
+                      <div role="status" class="mt-3 text-sm text-slate-600">
+                        <span x-show="finance.conversion.busy">Checking rates…</span>
+                        <span class="text-amber-800" x-text="finance.conversion.error"></span>
+                        <div x-show="currentEstimate()">
+                          <span>Estimated value</span>
+                          <strong data-estimated-revenue class="text-lg text-emerald-700" x-text="currentEstimate()?.label"></strong>
+                          <p x-show="currentEstimate()?.asOf"><span>Rates as of</span> <span x-text="currentEstimate()?.asOf"></span> · currencyapi.com</p>
+                        </div>
+                      </div>
+                    </section>
+                  </template>
+
                   <section x-show="canManageOwnerStatements() || finance.reconciliations.length > 0" class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
                     <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                       <div>
@@ -4980,9 +5093,18 @@
                       <div>
                         <label class="block">
                           <span class="mb-2 block text-sm font-medium text-slate-700">Currency code</span>
-                          <input class="w-full rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700" :value="finance.reconciliationForm.currencyCode" readonly>
+                          <template x-if="partnerFinanceMode() && multiCurrencyAccount(true)">
+                            <select data-statement-currency class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm"
+                                    :disabled="finance.reconciliationSaving" @change="selectPartnerCurrency(finance.reconciliationForm, $event.target.value)"
+                                    x-effect="$nextTick(() => { $el.value = finance.reconciliationForm.currencyCode || '' })">
+                              <template x-for="code in operatingCurrencyOptions()" :key="code">
+                                <option :value="code" :selected="finance.reconciliationForm.currencyCode === code" x-text="code"></option>
+                              </template>
+                            </select>
+                          </template>
+                          <input x-show="!multiCurrencyAccount(true)" class="w-full rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700" :value="finance.reconciliationForm.currencyCode" readonly>
                         </label>
-                        <div class="mt-2 text-sm text-amber-800" x-show="finance.reconciliationForm.currencyCode && finance.reconciliationForm.currencyCode !== operatingCurrency()">
+                        <div class="mt-2 text-sm text-amber-800" x-show="finance.reconciliationForm.currencyCode && !financeCurrencyReady(finance.reconciliationForm)">
                           <p>The account currency changed. Review the amounts before continuing.</p>
                           <button type="button" class="mt-1 font-semibold underline" @click="reviewFinanceCurrency(finance.reconciliationForm)" :disabled="finance.reconciliationSaving">
                             <span>Use current currency</span> <span x-text="operatingCurrency()"></span>
@@ -5014,7 +5136,7 @@
                         <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" x-model.trim="finance.reconciliationForm.notes" placeholder="Optional statement notes">
                       </label>
                       <div class="flex items-end">
-                        <button class="w-full rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="finance.reconciliationForm.currencyCode !== operatingCurrency() || finance.reconciliationSaving">Send Statement</button>
+                        <button class="w-full rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="!financeCurrencyReady(finance.reconciliationForm) || finance.reconciliationSaving">Send Statement</button>
                       </div>
                     </form>
 
@@ -5147,7 +5269,7 @@
                         <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="leads.listingForm.unitId" @change="syncListingFormUnit" x-effect='$nextTick(() => { $el.value = leads.listingForm.unitId ?? "" })'>
                           <option value="">Select unit</option>
                           <template x-for="unit in leads.units" :key="unit.unit_id">
-                            <option :value="unit.unit_id" x-text="`${unit.property_name} / Unit ${unit.unit_number} - ${listingAskingRent(unit)}`"></option>
+                            <option :value="unit.unit_id" x-text="`${listingUnitLabel(unit)} - ${listingAskingRent(unit)}`"></option>
                           </template>
                         </select>
                       </label>
@@ -5248,7 +5370,7 @@
                           <div class="flex items-start justify-between gap-3">
                             <div class="min-w-0">
                               <p class="truncate font-bold text-slate-900" x-text="listing.listing_title || `${listing.property_name} / Unit ${listing.unit_number}`"></p>
-                              <p class="mt-1 text-xs text-slate-500" x-text="`${listing.property_name} / Unit ${listing.unit_number}`"></p>
+                              <p class="mt-1 text-xs text-slate-500" x-text="listingUnitLabel(listing)"></p>
                             </div>
                             <span class="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold" :class="listingStatusBadgeClass(listing.listing_status)" x-text="listingStatusLabel(listing.listing_status)"></span>
                           </div>
@@ -5295,7 +5417,7 @@
                           <template x-for="lead in leads.items" :key="lead.lead_id">
                             <tr class="odd:bg-white even:bg-slate-50/60 align-top">
                               <td class="px-4 py-3"><p class="font-semibold text-slate-900" x-text="lead.lead_name"></p><p class="text-xs text-slate-500" x-text="lead.lead_email"></p><p class="text-xs text-slate-500" x-text="lead.lead_phone || '-'"></p></td>
-                              <td class="px-4 py-3"><p class="font-semibold text-slate-900" x-text="lead.listing_title || lead.property_name"></p><p class="text-xs text-slate-500" x-text="`${lead.property_name || '-'} / Unit ${lead.unit_number || '-'}`"></p><p class="mt-1 max-w-xs whitespace-normal break-words text-xs text-slate-600" x-text="lead.message || '-'"></p></td>
+                              <td class="px-4 py-3"><p class="font-semibold text-slate-900" x-text="lead.listing_title || lead.property_name"></p><p class="text-xs text-slate-500" x-text="listingUnitLabel(lead)"></p><p class="mt-1 max-w-xs whitespace-normal break-words text-xs text-slate-600" x-text="lead.message || '-'"></p></td>
                               <td class="px-4 py-3"><span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="leadStatusBadgeClass(lead.status)" x-text="leadStatusLabel(lead.status)"></span></td>
                               <td class="px-4 py-3 text-slate-700" x-text="lead.scheduled_for ? formatDateTime(lead.scheduled_for) : (lead.requested_for ? `Requested ${formatDateTime(lead.requested_for)}` : '-')"></td>
                               <td class="px-4 py-3 text-slate-700" x-text="lead.followup_due_at ? formatDateTime(lead.followup_due_at) : '-'"></td>
@@ -6231,7 +6353,7 @@
                   <template x-if="canSetOperatingCurrency() && settings.currency">
                     <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
                       <h2 class="text-lg font-bold text-slate-900">Operating currency</h2>
-                      <p class="mt-1 text-sm text-slate-600" x-text="profile.role === 'landlord' ? 'One currency applies to new rental agreements across all your properties.' : 'One currency applies to your new management fees and statements. Rents follow each landlord’s account.'"></p>
+                      <p class="mt-1 text-sm text-slate-600" x-text="profile.role === 'landlord' ? 'Choose one currency for new rental agreements. Paid plans can set a different currency for each property.' : 'Choose the default currency for fees and statements. Rents follow each property’s currency.'"></p>
                       <form class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end" @submit.prevent="saveOperatingCurrency">
                         <label class="block min-w-0 flex-1">
                           <span class="mb-2 block text-sm font-medium text-slate-700">Default currency</span>
@@ -7082,6 +7204,7 @@
 
     function newFinanceState() {
       return {
+        conversion: { source:'', amount:'', target:'', busy:false, result:null, error:'' },
         loading: false,
         error: '',
         request: 0,
@@ -7266,6 +7389,7 @@
           countries: [],
           pricingPlans: [],
           selectedCountryId: 'all',
+          propertyMarkets: null,
           landlords: [],
           tenants: [],
           enquiries: [],
@@ -7517,7 +7641,11 @@
           switchingLandlord: false,
           draftLandlordId: '',
           showPropertyForm: false,
+          market: null,
+          countryHint: false,
+          countryFilter: '',
           propertyForm: {
+            countryId: '', currencyCode: '',
             name: '',
             address: '',
             city: ''
@@ -8586,6 +8714,7 @@
               row.landlord?.email,
               row.country_name,
               row.property_name,
+              row.property_country,
               row.unit_number
             ].some(value => String(value || '').toLowerCase().includes(search)));
           }
@@ -8820,6 +8949,12 @@
         adminActiveLandlordCount() {
           const active = this.adminCountryLandlords().filter(row => row.accepted && this.landlordSubscriptionStatus(row) === 'active');
           return new Set(active.map(row => row.profile_id)).size;
+        },
+
+        adminPropertyMarkets() {
+          const snapshot = this.admin.propertyMarkets;
+          if (!snapshot || snapshot.viewer !== this.profile?.id || !['super_admin', 'admin_staff'].includes(this.profile.role)) return [];
+          return this.restrictRowsToAdminStaffCountries(snapshot.rows, row => row.id);
         },
 
         adminCountryBreakdown() {
@@ -9120,11 +9255,11 @@
               .order('created_at', { ascending: false }),
             supabaseClient
               .from('leases')
-              .select('id, unit_id, tenant_id, landlord_id, start_date, end_date, status, created_at, units(id, unit_number, property_id, properties(id, name, address, city))')
+              .select('id, unit_id, tenant_id, landlord_id, start_date, end_date, status, created_at, units(id, unit_number, property_id, properties(id, name, address, city, country_id))')
               .order('created_at', { ascending: false }),
             supabaseClient
               .from('properties')
-              .select('id, landlord_id')
+              .select('id, landlord_id, country_id')
               .is('archived_at', null),
             supabaseClient
               .from('platform_payments')
@@ -9206,6 +9341,14 @@
           const tenantLeases = tenantLeasesResult.data || [];
           const activeTenantRows = tenantRows.filter(row => !row.archived_at);
           const tenantCounts = this.countByKey(activeTenantRows, 'landlord_id');
+          // Registrations and billing stay with the account, even for owners with homes abroad.
+          if (cashLoad === this.admin.cashReportLoad && cashViewer === this.profile?.id) {
+            const markets = (propertiesResult.data || []).map(row => ({id:row.country_id || 'unassigned'}));
+            const rows = Array.from(this.countByKey(markets, 'id'), ([id, count]) => ({
+              id, count, name: this.adminCountryName(id)
+            })).sort((a, b) => a.name.localeCompare(b.name));
+            this.admin.propertyMarkets = {viewer:cashViewer, rows};
+          }
           const propertyCounts = this.countByKey(propertiesResult.data || [], 'landlord_id');
           const propertiesByLandlord = new Map();
           (propertiesResult.data || []).forEach(property => {
@@ -9417,14 +9560,15 @@
             const lease = tenantLeases.find(row => row.tenant_id === tenant.id && row.status === 'active')
               || tenantLeases.find(row => row.tenant_id === tenant.id)
               || null;
-            const unit = lease?.units || null;
-            const property = unit?.properties || null;
+            const unit = this.adminCanAccessCountry(lease?.units?.properties?.country_id) ? lease?.units : null;
+            const property = unit?.properties;
             return {
               ...tenant,
               landlord,
               country_id: landlord?.country_id || null,
               country_name: landlord?.country_name || this.adminCountryName(landlord?.country_id || null),
               property_name: property?.name || '-',
+              property_country: property?.country_id ? this.adminCountryName(property.country_id) : '',
               unit_number: unit?.unit_number || '',
               lease_status: lease?.status || '',
               invite_accepted: Boolean(tenant.invite_accepted)
@@ -13013,6 +13157,72 @@
           return owner?.landlord?.default_currency_code || 'USD';
         },
 
+        propertyCurrency(propertyId, landlordId = this.currentLandlordId(), properties = this.propertyUnit.properties) {
+          const property = properties.find(p => p.id === propertyId && p.landlord_id === landlordId);
+          // The server resolves overrides against the owner's current plan, including after a downgrade.
+          if (property?.effective_currency_code && (property.currency_code || this.profile?.role !== 'landlord')) {
+            return property.effective_currency_code;
+          }
+          return this.landlordCurrency(landlordId);
+        },
+
+        propertyCountryName(id) {
+          return this.publicCountries.find(country => country.id === id)?.name || 'Country unavailable';
+        },
+
+        propertyCountries() {
+          const used = new Set(this.propertyUnit.properties.map(property => property.country_id));
+          return this.publicCountries.filter(country => used.has(country.id));
+        },
+
+        async loadPropertyMarket(property = null) {
+          const state = this.propertyUnit;
+          const form = state.propertyForm;
+          const actor = this.profile.id;
+          const owner = property?.landlord_id || state.draftLandlordId;
+          const current = () => state.propertyForm === form && this.profile?.id === actor &&
+            state.showPropertyForm && state.draftLandlordId === this.currentLandlordId();
+          state.market = null;
+          state.countryHint = false;
+          try {
+            const {data, error} = await supabaseClient.rpc('property_market_settings', {p_landlord_id:owner});
+            if (!current()) return;
+            const settings = data?.[0];
+            if (error || !settings || typeof settings.multi_country !== 'boolean') throw new Error();
+            form.countryId = property?.country_id || settings.country_id || '';
+            form.currencyCode = settings.multi_country ? property?.currency_code || '' : '';
+            if (!settings.multi_country && !form.countryId) {
+              state.error = 'Registration country missing. Contact support before adding a property.';
+              return;
+            }
+            if (!this.publicCountries.length) await this.loadPublicCountries();
+            if (!current()) return;
+            if (!this.publicCountries.length) throw new Error();
+            state.market = { ...settings, owner, actor, originalCountry:form.countryId,
+              propertyId:property?.id || '', originalCurrency:property?.currency_code || '' };
+          } catch {
+            if (current()) state.error = 'Could not check the landlord’s country and plan. Cancel and try again.';
+          }
+        },
+
+        propertyMarketFields() {
+          const {propertyForm:form, market, editPropertyId, draftLandlordId} = this.propertyUnit;
+          if (!market || market.actor !== this.profile?.id || market.propertyId !== editPropertyId ||
+              (!editPropertyId && market.owner !== draftLandlordId)) return null;
+          if (!market.multi_country) {
+            if (form.currencyCode || form.countryId !== market.originalCountry) return null;
+            // Keep the original location of existing properties after a downgrade.
+            return editPropertyId ? {} : {country_id:market.country_id};
+          }
+          if (!form.countryId || !this.publicCountries.some(c => c.id === form.countryId) ||
+              (form.currencyCode && !this.operatingCurrencyOptions().includes(form.currencyCode))) return null;
+          // Do not overwrite another editor’s market change during an address-only edit.
+          const fields = {};
+          if (!editPropertyId || form.countryId !== market.originalCountry) fields.country_id = form.countryId;
+          if (!editPropertyId || form.currencyCode !== market.originalCurrency) fields.currency_code = form.currencyCode || null;
+          return fields;
+        },
+
         syncOperatingCurrency() {
           const saved = this.operatingCurrency();
           const previous = this.settings.currency;
@@ -14112,7 +14322,7 @@
             : `id, unit_id, tenant_id, landlord_id, start_date, end_date, lease_document_url, lease_document_path, lease_document_name, lease_document_size, lease_document_uploaded_by, lease_document_uploaded_at, status, created_at${leaseTenantJoin}`;
           const results = await Promise.all([
             canLoadProperties
-              ? supabaseClient.from('properties').select('id, landlord_id, name, address, city, created_at').is('archived_at', null).order('created_at', { ascending: false })
+              ? supabaseClient.from('properties').select('id, landlord_id, name, address, city, created_at, country_id, currency_code, effective_currency_code').is('archived_at', null).order('created_at', { ascending: false })
               : Promise.resolve({ data: [], error: null }),
             canLoadUnits
               ? supabaseClient.from('units').select(unitSelect).is('archived_at', null).order('created_at', { ascending: false })
@@ -14133,7 +14343,8 @@
             this.propertyUnit.error = firstError.message;
           }
 
-          this.propertyUnit.properties = (propertiesResult.data || []).map(p => ({ ...p, currency_code: this.landlordCurrency(p.landlord_id) }));
+          state.properties = propertiesResult.data || [];
+          if (!state.properties.some(p => p.country_id === state.countryFilter)) state.countryFilter = '';
           this.propertyUnit.units = (unitsResult.data || []).map(unit => ({
             ...unit,
             property: unit.properties || null
@@ -14177,6 +14388,7 @@
           if (this.propertyUnit.error) return;
           this.propertyUnit.draftLandlordId = this.currentLandlordId();
           this.propertyUnit.showPropertyForm = true;
+          return this.loadPropertyMarket();
         },
 
         propertyDraftReady() {
@@ -14204,23 +14416,32 @@
           }
           this.propertyUnit.error = this.propertyCreationLimitError();
           if (this.propertyUnit.error) return;
+          const location = this.propertyMarketFields();
+          if (!location) {
+            this.propertyUnit.error = 'Check the property country and currency before saving.';
+            return;
+          }
+          const market = this.propertyUnit.market;
           this.propertyUnit.saving = true;
 
           const { error } = await supabaseClient
             .from('properties')
             .insert({
               landlord_id: this.propertyUnit.draftLandlordId,
+              ...location,
               name: this.propertyUnit.propertyForm.name,
               address: this.propertyUnit.propertyForm.address,
               city: this.propertyUnit.propertyForm.city
             });
 
+          if (this.propertyUnit.market !== market) return;
           if (error) {
             this.propertyUnit.error = error.message;
             this.propertyUnit.saving = false;
             return;
           }
 
+          if (location.country_id && this.propertyUnit.countryFilter) this.propertyUnit.countryFilter = location.country_id;
           this.cancelPropertyEdit();
           this.propertyUnit.saving = false;
           await this.loadPropertyUnitData();
@@ -14236,18 +14457,23 @@
           this.propertyUnit.propertyForm = {
             name: property.name || '',
             address: property.address || '',
+            countryId: property.country_id || '',
+            currencyCode: '',
             city: property.city || ''
           };
           this.$nextTick(() => {
             document.querySelector('[data-property-form]')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
           });
+          return this.loadPropertyMarket(property);
         },
 
         cancelPropertyEdit() {
+          this.propertyUnit.market = null;
+          this.propertyUnit.countryHint = false;
           this.propertyUnit.draftLandlordId = '';
           this.propertyUnit.editPropertyId = '';
           this.propertyUnit.showPropertyForm = false;
-          this.propertyUnit.propertyForm = { name: '', address: '', city: '' };
+          this.propertyUnit.propertyForm = { name: '', address: '', city: '', countryId: '', currencyCode: '' };
           this.propertyUnit.editPropertyForm = { name: '', address: '', city: '' };
         },
 
@@ -14261,22 +14487,32 @@
           }
 
           this.propertyUnit.error = '';
+          const location = this.propertyMarketFields();
+          if (!location) {
+            this.propertyUnit.error = 'Check the property country and currency before saving.';
+            return;
+          }
+          const market = this.propertyUnit.market;
           this.propertyUnit.saving = true;
-          const { error } = await supabaseClient
+          const { data, error } = await supabaseClient
             .from('properties')
             .update({
+              ...location,
               name: this.propertyUnit.propertyForm.name,
               address: this.propertyUnit.propertyForm.address,
               city: this.propertyUnit.propertyForm.city
             })
-            .eq('id', propertyId);
+            .eq('id', propertyId).eq('landlord_id', market.owner).is('archived_at', null)
+            .select('id').maybeSingle();
 
-          if (error) {
-            this.propertyUnit.error = error.message;
+          if (this.propertyUnit.market !== market) return;
+          if (error || data?.id !== propertyId) {
+            this.propertyUnit.error = error?.message || 'Property unavailable. Refresh and check your access.';
             this.propertyUnit.saving = false;
             return;
           }
 
+          if (location.country_id && this.propertyUnit.countryFilter) this.propertyUnit.countryFilter = location.country_id;
           this.cancelPropertyEdit();
           this.propertyUnit.saving = false;
           await this.loadPropertyUnitData();
@@ -14374,7 +14610,7 @@
           }
           if (state.unitDrafts[propertyId]?.scope !== scope) {
             const property = state.properties.find(row => row.id === propertyId);
-            const currencyCode = this.landlordCurrency(property.landlord_id);
+            const currencyCode = this.propertyCurrency(property.id, property.landlord_id);
             state.unitDrafts[propertyId] = { scope, currencyCode, unitNumber: '', bedrooms: 1, bathrooms: 1, monthlyRent: 0 };
           }
           state.unitForm = state.unitDrafts[propertyId];
@@ -14396,8 +14632,8 @@
             return;
           }
           const property = state.properties.find(row => row.id === propertyId);
-          if (form.currencyCode !== this.landlordCurrency(property.landlord_id)) {
-            state.error = 'The landlord currency changed. Cancel this draft and review the rent in a new one.';
+          if (form.currencyCode !== this.propertyCurrency(property.id, property.landlord_id)) {
+            state.error = 'The property currency changed. Cancel this draft and review the rent in a new one.';
             return;
           }
           state.saving = true;
@@ -14546,16 +14782,19 @@
         },
 
         filteredProperties() {
-          if (this.profile?.role !== 'management_leader') return this.propertyUnit.properties;
+          const country = this.propertyUnit.countryFilter;
+          const properties = this.propertyUnit.properties.filter(p => !country || p.country_id === country);
+          if (this.profile?.role !== 'management_leader') return properties;
           const search = this.propertyUnit.filters.search;
           const landlordId = this.propertyUnit.filters.landlordId;
           const sort = this.propertyUnit.filters.sort || 'property';
-          return [...this.propertyUnit.properties]
+          return properties
             .filter(property => !landlordId || property.landlord_id === landlordId)
             .filter(property => this.includesSearch([
               property.name,
               property.address,
               property.city,
+              this.propertyCountryName(property.country_id),
               this.landlordNameForId(property.landlord_id)
             ], search))
             .sort((a, b) => {
@@ -14592,6 +14831,7 @@
             units: [], leases: [], properties: [], staff: [], assignableUnitIds: []
           });
           const state = this.propertyUnit;
+          state.countryFilter = '';
           ++state.listRequest;
           this.closePropertyUnits();
           Object.assign(state, { loading: false, error: '', properties: [], units: [], tenants: [], leases: [] });
@@ -14693,6 +14933,11 @@
           }
         },
 
+        unitRentCurrency(unit) {
+          const property = this.propertyUnit.properties.find(row => row.id === unit.property_id);
+          return this.propertyCurrency(unit.property_id, property?.landlord_id);
+        },
+
         canEditUnitRent(unit) {
           if (!this.canEditUnits() || !this.canViewFinancials() || unit?.monthly_rent == null
               || String(unit.monthly_rent).trim() === '' || !Number.isFinite(Number(unit.monthly_rent))) return false;
@@ -14714,7 +14959,7 @@
           }
 
           const originalRent = this.canEditUnitRent(unit) ? Number(unit.monthly_rent) : null;
-          const currencyCode = this.landlordCurrency(state.properties.find(p => p.id === unit.property_id)?.landlord_id);
+          const currencyCode = this.unitRentCurrency(unit);
           const differentCurrency = Boolean(originalRent !== null && currencyCode && currencyCode !== unit.currency_code);
           state.error = '';
           state.editUnitForm = {
@@ -14766,8 +15011,8 @@
                 form.error = 'Your access to rent changed. Reopen the unit before saving.';
                 return;
               }
-              if (form.currencyCode !== this.landlordCurrency(state.properties.find(p => p.id === unit.property_id)?.landlord_id)) {
-                form.error = 'The landlord currency changed. Reopen the unit and review the rent.';
+              if (form.currencyCode !== this.unitRentCurrency(unit)) {
+                form.error = 'The property currency changed. Reopen the unit and review the rent.';
                 return;
               }
               changes.monthly_rent = rent;
@@ -14823,17 +15068,18 @@
             state.error = 'Refresh the unit and review its current lease before assigning a tenant.';
             return;
           }
+          const rentCurrency = this.unitRentCurrency(state.selectedUnit);
           state.detailMode = 'assign';
           state.assignForm = {
-            unitId: unit.id, expectedLeaseId, landlordId, submitError: '',
+            unitId: unit.id, propertyId: state.selectedUnit.property_id, expectedLeaseId, landlordId, submitError: '',
             tenantId: '',
             tenantEmail: '',
             tenantLookup: null,
             tenantInviteLink: '',
             startDate: this.toIsoDate(new Date()),
             endDate: '',
-            rentCurrency: this.landlordCurrency(landlordId),
-            rent: this.suggestedLeaseRent(unit, this.landlordCurrency(landlordId)),
+            rentCurrency,
+            rent: this.suggestedLeaseRent(state.selectedUnit, rentCurrency),
             depositAmount: 0,
             depositPaid: false
           };
@@ -14974,13 +15220,14 @@
           }
           // Pin the form to the tenancy first shown, even across a realtime refresh.
           const unchanged = () => state.selectedUnit?.id === unit.id && state.assignForm === form &&
-            form.rentCurrency === this.landlordCurrency(form.landlordId) &&
+            state.selectedUnit.property_id === form.propertyId &&
+            form.rentCurrency === this.unitRentCurrency(state.selectedUnit) &&
             (!form.unitId || (form.unitId === unit.id && form.landlordId === this.currentLandlordId())) &&
             (lease ? form.unitId === unit.id && form.expectedLeaseId === state.currentLease?.id &&
               state.selectedUnit.status === 'occupied' && state.currentLease?.status === 'active' &&
               state.currentLease.unit_id === unit.id && state.currentLease.tenant_id === lease.tenant_id
               : !form.expectedLeaseId && !state.currentLease && state.selectedUnit.status === 'vacant');
-          const stale = 'The tenancy changed. Refresh the unit and review its current lease.';
+          const stale = 'The tenancy or property currency changed. Refresh the unit and review the lease amounts.';
           if (!unchanged()) {
             state.error = stale;
             return;
@@ -15391,6 +15638,9 @@
             this.finance = { ...newFinanceState(), error: this.financeAccessNotice() };
             return;
           }
+          this.finance.conversion.target ||= this.operatingCurrency();
+          this.finance.conversion.result = null;
+          this.finance.conversion.error = '';
           if (this.partnerFinanceMode()) {
             await this.loadPartnerFinanceData();
             return;
@@ -15417,11 +15667,11 @@
           const fee = this.finance.partnerPaymentForm;
           const statement = this.finance.reconciliationForm;
           if (fee.currencyCode == null) this.resetPartnerPaymentForm();
-          else if (!fee.landlordId && !fee.amount && !fee.notes) {
+          else if (!fee.overrideCode && !fee.landlordId && !fee.amount && !fee.notes) {
             fee.currencyCode = this.operatingCurrency();
           }
           if (statement.currencyCode == null) this.resetOwnerStatementForm();
-          else if (!statement.landlordId && !statement.grossCollected && !statement.managementFee && !statement.expenses && !statement.notes) {
+          else if (!statement.overrideCode && !statement.landlordId && !statement.grossCollected && !statement.managementFee && !statement.expenses && !statement.notes) {
             statement.currencyCode = this.operatingCurrency();
           }
 
@@ -15670,7 +15920,44 @@
           return Array.from(labels, ([id, label]) => ({ id, label, name: unique.get(id).label })).sort((a, b) => a.label.localeCompare(b.label));
         },
 
+        multiCurrencyAccount(allowCompanyStaff = false) {
+          const profile = this.profile;
+          if (!profile || profile.access_suspended_at) return false;
+          const active = (status, expires) => status === 'active'
+            && (!expires || this.subscriptionDaysUntil(expires) >= 0);
+          if (profile.role === 'staff' && profile.staff_type === 'freelancer') {
+            return active(profile.staff_subscription_status, profile.staff_subscription_expires_at);
+          }
+          if (profile.role === 'management_leader' || (allowCompanyStaff && profile.role === 'management_staff')) {
+            const company = this.managementContext.company;
+            return !!company && !company.access_suspended_at && active(company.subscription_status, company.subscription_expires_at);
+          }
+          const plan = this.subscription;
+          return profile.role === 'landlord' && !!plan && !plan.access_suspended_at && !!plan.expires_at
+            && ['starter','growth','portfolio','standard','custom'].includes(plan.subscription_plan)
+            && active(plan.status, plan.expires_at);
+        },
+
+        selectPartnerCurrency(form, code) {
+          if (!this.partnerFinanceMode() || !this.multiCurrencyAccount(true) || !this.operatingCurrencyOptions().includes(code)) return;
+          if (form.currencyCode === code) return;
+          // An explicit change is a new entry. Never relabel amounts already typed.
+          for (const key of ['amount','grossCollected','managementFee','expenses']) {
+            if (key in form) form[key] = '';
+          }
+          form.currencyCode = code;
+          form.overrideCode = code !== this.operatingCurrency() ? code : '';
+          this.finance.error = '';
+        },
+
+        financeCurrencyReady(form) {
+          return !!form.currencyCode && (form.currencyCode === this.operatingCurrency() ||
+            (this.partnerFinanceMode() && this.multiCurrencyAccount(true) && form.overrideCode === form.currencyCode
+              && this.operatingCurrencyOptions().includes(form.currencyCode)));
+        },
+
         reviewFinanceCurrency(form) {
+          form.overrideCode = '';
           form.currencyCode = this.operatingCurrency();
           this.finance.error = '';
         },
@@ -15742,7 +16029,7 @@
             return;
           }
 
-          if (!form.currencyCode || form.currencyCode !== this.operatingCurrency()) {
+          if (!this.financeCurrencyReady(form)) {
             this.finance.error = 'The account currency changed. Review the amounts before continuing.';
             return;
           }
@@ -15756,6 +16043,7 @@
               management_company_id: context.managementCompanyId,
               landlord_id: form.landlordId,
               currency_code: form.currencyCode,
+              ...(form.overrideCode === form.currencyCode ? { currency_override:true } : {}),
               period_start: form.periodStart,
               period_end: form.periodEnd,
               gross_collected: grossCollected,
@@ -15827,7 +16115,7 @@
             return;
           }
 
-          if (!form.currencyCode || form.currencyCode !== this.operatingCurrency()) {
+          if (!this.financeCurrencyReady(form)) {
             this.finance.error = 'The account currency changed. Review the amounts before continuing.';
             return;
           }
@@ -15841,6 +16129,7 @@
               management_company_id: context.managementCompanyId,
               landlord_id: form.landlordId,
               currency_code: form.currencyCode,
+              ...(form.overrideCode === form.currencyCode ? { currency_override:true } : {}),
               amount_paid: amount,
               paid_at: form.paidAt,
               period_start: form.periodStart,
@@ -15951,6 +16240,67 @@
             };
           });
           return { currencies, unrecorded };
+        },
+
+        conversionInput() {
+          const {source, amount, target} = this.finance.conversion;
+          const report = source ? null : this.filteredFinanceSummary();
+          const rows = report ? report.currencies : [{currency_code:source, totalRevenue:Number(amount)}];
+          return {target, rows, unknown:report?.unrecorded || 0};
+        },
+
+        conversionKey() {
+          return JSON.stringify([this.profile?.id, this.finance.request, this.finance.filters, this.conversionInput()]);
+        },
+
+        currentEstimate() {
+          const result = this.finance.conversion.result;
+          return result && result.key === this.conversionKey() ? result : null;
+        },
+
+        async convertRevenue() {
+          const state = this.finance.conversion;
+          if (!this.multiCurrencyAccount() || !this.canReadFinanceReport() || state.busy || this.finance.loading) return;
+          const {rows, target, unknown} = this.conversionInput();
+          state.error = '';
+          state.result = null;
+          if (unknown) {
+            state.error = 'Some payments have no recorded currency. Filter them out to get a complete estimate.';
+            return;
+          }
+          if (!rows.length || (state.source && !(Number(state.amount) > 0))) {
+            state.error = 'Choose a report with revenue or enter an amount.';
+            return;
+          }
+          const currencies = [...new Set([...rows.map(row => row.currency_code), target])];
+          if (currencies.some(code => !this.operatingCurrencyOptions().includes(code)) ||
+              rows.some(row => !Number.isFinite(row.totalRevenue))) {
+            state.error = 'An amount or currency cannot be converted.';
+            return;
+          }
+          const key = this.conversionKey();
+          const current = () => this.finance.conversion === state && this.multiCurrencyAccount() &&
+            this.canReadFinanceReport() && (!this.user?.id || this.user.id === this.profile?.id) && this.conversionKey() === key;
+          state.busy = true;
+          try {
+            let rates = { [target]:1 }, asOf = '';
+            if (currencies.length > 1) {
+              const {data,error} = await supabaseClient.functions.invoke('currency-rates', {body:{currencies}});
+              if (!current()) return;
+              const age = Date.now() - Date.parse(data?.asOf);
+              if (error || data?.base !== 'USD' || !Number.isFinite(age) || age < -300000 || age >= 48 * 3600000 ||
+                  currencies.some(code => !Number.isFinite(data.rates?.[code]) || data.rates[code] <= 0)) throw new Error();
+              rates = data.rates;
+              asOf = new Date(data.asOf).toLocaleString();
+            }
+            const total = rows.reduce((sum, row) => sum + row.totalRevenue * (rates[target] / rates[row.currency_code]), 0);
+            if (!Number.isFinite(total)) throw new Error();
+            if (current()) state.result = {key, label:this.formatCurrency(total, target), asOf};
+          } catch {
+            if (current()) state.error = 'Rates are unavailable for this selection. Original amounts are unchanged.';
+          } finally {
+            state.busy = false;
+          }
         },
 
         financeSummaryLabel(field) {
@@ -16952,7 +17302,7 @@
               .order('created_at', { ascending: false }),
             supabaseClient
               .from('properties')
-              .select('id, landlord_id, name, address, city')
+              .select('id, landlord_id, name, address, city, country_id, currency_code, effective_currency_code')
               .is('archived_at', null)
               .order('name', { ascending: true }),
             supabaseClient
@@ -17139,6 +17489,13 @@
             && quote?.status === 'sent_for_approval';
         },
 
+        maintenanceQuoteCurrency(request) {
+          if (request.currency_code) return request.currency_code;
+          // Older requests predate currency capture. A new quote follows the property's current terms.
+          const unit = this.maintenance.units.find(row => row.id === request.unit_id);
+          return this.propertyCurrency(unit?.property_id, request.landlord_id, this.maintenance.properties);
+        },
+
         openMaintenanceQuoteModal(request) {
           this.maintenance.error = '';
           if (!this.canCreateMaintenanceQuote(request)) {
@@ -17152,7 +17509,7 @@
             vendorPhone: '',
             vendorEmail: '',
             amount: '',
-            currencyCode: request.currency_code || this.landlordCurrency(request.landlord_id),
+            currencyCode: this.maintenanceQuoteCurrency(request),
             notes: ''
           };
           this.maintenance.modal = 'quote';
@@ -17449,7 +17806,7 @@
             return;
           }
 
-          const currency = request.currency_code || this.landlordCurrency(request.landlord_id);
+          const currency = this.maintenanceQuoteCurrency(request);
           if (!currency || currency !== form.currencyCode) {
             this.maintenance.error = 'Refresh the request and review its currency before sending a quote.';
             return;
@@ -17838,7 +18195,7 @@
           if (this.profile?.role === 'management_leader' && this.managementContext.company?.id) {
             const staffSelect = 'id, management_company_id, staff_profile_id, all_properties, property_ids, can_view_properties, can_add_properties, can_edit_properties, can_archive_properties, can_view_units, can_add_units, can_edit_units, can_archive_units, can_mark_units_vacant, can_view_tenants, can_add_tenants, can_edit_tenants, can_archive_tenants, can_view_leases, can_create_leases, can_edit_leases, can_terminate_leases, can_view_lease_documents, can_upload_lease_documents, can_manage_maintenance, can_create_maintenance, can_assign_maintenance, can_add_resolution_notes, can_view_payments, can_log_payments, can_reject_payments, can_view_payment_proofs, can_verify_payments, can_manage_leases, can_manage_staff, can_publish_listings, can_manage_leads, can_schedule_viewings, can_view_finance, invited_at, accepted_at, status, staff_profile:profiles!management_staff_permissions_staff_profile_id_fkey(id, landlord_id, full_name, phone, email, role, created_at)';
             const [propertiesResult, tenantsResult, leasesResult, staffResult, inviteTokensResult] = await Promise.all([
-              supabaseClient.from('properties').select('id, landlord_id, name, address, city, created_at').is('archived_at', null).order('name', { ascending: true }),
+              supabaseClient.from('properties').select('id, landlord_id, name, address, city, created_at, country_id, currency_code, effective_currency_code').is('archived_at', null).order('name', { ascending: true }),
               supabaseClient.from('tenants').select('id, landlord_id, profile_id, country_id, full_name, phone, email, invite_accepted, created_at, archived_at').is('archived_at', null).order('full_name', { ascending: true }),
               supabaseClient.from('leases').select('id, unit_id, tenant_id, landlord_id, start_date, end_date, monthly_rent, currency_code, deposit_amount, deposit_paid, verified_deposit_total, pending_deposit_total, lease_document_url, lease_document_path, lease_document_name, lease_document_size, lease_document_uploaded_by, lease_document_uploaded_at, status, created_at, tenants(id, full_name, email, phone), units(id, unit_number, property_id, properties(id, name, address, city))').order('end_date', { ascending: true }),
               supabaseClient.from('management_staff_permissions').select(staffSelect).eq('management_company_id', this.managementContext.company.id).eq('status', 'approved').order('accepted_at', { ascending: false }),
@@ -18912,7 +19269,7 @@
           const canLoadLeases = this.canViewUnits() && (this.canViewTenants() || this.canManageLeases() || this.canViewPayments());
           const results = await Promise.all([
             canLoadProperties
-              ? supabaseClient.from('properties').select('id, landlord_id, name, address, city, created_at').is('archived_at', null).order('name', { ascending: true })
+              ? supabaseClient.from('properties').select('id, landlord_id, name, address, city, created_at, country_id, currency_code, effective_currency_code').is('archived_at', null).order('name', { ascending: true })
               : Promise.resolve({ data: [], error: null }),
             canLoadUnits
               ? supabaseClient.from('units').select('id, property_id, unit_number, bedrooms, bathrooms, monthly_rent, currency_code, status, properties(id, name, address, city)').is('archived_at', null).order('unit_number', { ascending: true })
@@ -18930,7 +19287,7 @@
           const firstError = propertiesResult.error || unitsResult.error || tenantsResult.error || leasesResult.error;
           if (firstError) this.tenantLease.error = firstError.message;
 
-          this.tenantLease.properties = (propertiesResult.data || []).map(p => ({ ...p, currency_code: this.landlordCurrency(p.landlord_id) }));
+          this.tenantLease.properties = propertiesResult.data || [];
           this.tenantLease.units = (unitsResult.data || []).map(unit => ({ ...unit, property: unit.properties || null }));
           this.tenantLease.tenants = (tenantsResult.data || []).map(tenant => ({
             ...tenant,
@@ -20081,10 +20438,15 @@
           return form.rentCurrency || '';
         },
 
+        leaseDraftCurrency(form) {
+          return this.propertyCurrency(form.propertyId, form.landlordId, this.tenantLease.properties);
+        },
+
         resetLeaseUnit() {
           // Never carry amounts entered for a different property into the next lease.
           const form = this.tenantLease.leaseForm;
           form.unitId = '';
+          form.rentCurrency = this.leaseDraftCurrency(form);
           form.rent = 0;
           form.depositAmount = 0;
           form.depositPaid = false;
@@ -20093,7 +20455,7 @@
         prefillLeaseRent() {
           const unit = this.tenantLease.units.find(item => item.id === this.tenantLease.leaseForm.unitId);
           const form = this.tenantLease.leaseForm;
-          const currency = this.landlordCurrency(form.landlordId);
+          const currency = this.leaseDraftCurrency(form);
           if (form.rentCurrency !== currency) {
             form.depositAmount = 0;
             form.depositPaid = false;
@@ -20279,8 +20641,8 @@
             state.error = 'Check the landlord, tenant, property and vacant unit before saving.';
             return;
           }
-          if (form.rentCurrency !== this.landlordCurrency(form.landlordId) || form.rent === '' || form.rent == null) {
-            state.error = 'Select the unit again and enter the agreed rent in the landlord’s current currency.';
+          if (form.rentCurrency !== this.leaseDraftCurrency(form) || form.rent === '' || form.rent == null) {
+            state.error = 'Select the unit again and enter the agreed rent in the property’s current currency.';
             return;
           }
           const file = form.documentFile;
@@ -22030,9 +22392,16 @@
           return Boolean(this.permissions?.canScheduleViewings || this.permissions?.can_schedule_viewings);
         },
 
+        listingUnitLabel(listing) {
+          const country = this.publicCountries.find(item => item.id === listing.country_id);
+          const unit = `${listing.property_name || '-'} / Unit ${listing.unit_number || '-'}`;
+          return [unit, country?.name || listing.country_name].filter(Boolean).join(' · ');
+        },
+
         listingAskingRent(listing) {
           const country = this.publicCountries.find(item => item.id === listing?.country_id);
-          return this.formatCurrency(listing?.monthly_rent, listing?.currency_code || country?.currency_code);
+          const code = listing?.currency_code || country?.currency_code;
+          return this.formatCurrency(listing?.monthly_rent, code === 'XXX' ? null : code);
         },
 
         selectedListingUnit() {
@@ -22269,8 +22638,8 @@
             if (!current()) return;
             if (leadResult.error) throw leadResult.error;
             if (unitResult.error) throw unitResult.error;
-            state.items = leadResult.data || [];
-            state.units = unitResult.data || [];
+            state.items = this.restrictRowsToAdminStaffCountries(leadResult.data || []);
+            state.units = this.restrictRowsToAdminStaffCountries(unitResult.data || []);
             state.loadedStatus = status;
           } catch (error) {
             if (current()) state.error = this.friendlyDatabaseError(error, 'Listing leads could not be loaded.');
@@ -22895,6 +23264,7 @@
           this.clearStoredPage();
           window.clearTimeout?.(adminInviteTimer);
           this.admin.generatedInviteLink = '';
+          this.admin.propertyMarkets = null;
           if (this.qrDialog.adminInvite) this.closeQrDialog();
           if (this.profile?.role === 'tenant') {
             try { window.sessionStorage.removeItem(this.scopedStateKey('selected_lease')); } catch {}

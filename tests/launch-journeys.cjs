@@ -51,7 +51,7 @@ function session(ageSeconds = 0) {
 
 async function journey(t, options = {}) {
   const context = await browser.newContext({
-    viewport:{width:390,height:844}, timezoneId:'Europe/London', serviceWorkers:'block',
+    viewport:{width:390,height:844}, timezoneId:'Europe/London', serviceWorkers:'block', hasTouch:!!options.touch,
     // Seed only once. Reloading after logout must never recreate the old session.
     storageState:options.session ? {cookies:[], origins:[{
       origin:site, localStorage:[{name:sessionKey,value:JSON.stringify(options.session)}]
@@ -86,6 +86,9 @@ async function journey(t, options = {}) {
     if (response === undefined && (call.path === '/rest/v1/countries' || call.path.endsWith('/rpc/signup_markets'))) response = healthy([country]);
     if (response === undefined && call.path.endsWith('/rpc/billing_activate_due_access')) response = healthy(null);
     if (response === undefined && call.path.endsWith('/rpc/signup_market_enabled')) response = healthy(call.body.p_country_id === country.id);
+    if (response === undefined && call.path.endsWith('/rpc/property_market_settings')) {
+      response = healthy([{country_id:country.id,default_currency_code:'USD',multi_country:false}]);
+    }
     if (response === undefined) {
       unexpected.push(call.method + ' ' + call.path);
       response = unavailable();
@@ -2294,6 +2297,113 @@ test('a PMC leader edits a B employee from portfolio A with only the assigned B 
   assert.deepEqual(writes.map(row=>row.property_ids),[[properties[1].id]]);
 });
 
+for (const paid of [false,true]) {
+  test((paid ? 'Paid' : 'Free')+' property country and currency stay with the property on create and edit', async t => {
+    const second = {id:randomUUID(),name:'South Africa',code:'ZA',currency_code:'ZAR'};
+    const properties = paid ? [{id:randomUUID(),landlord_id:user.id,name:'Home building',
+      country_id:country.id,currency_code:null,effective_currency_code:'USD'}] : [];
+    const {page,visit,calls} = await journey(t,{session:session(),touch:!paid,respond(call) {
+      if (call.path === '/rest/v1/countries') return healthy([country,second]);
+      if (call.path === '/rest/v1/landlord_subscriptions') return healthy([{
+        landlord_id:user.id,status:'active',subscription_plan:paid?'growth':'free',
+        property_limit:paid?5:1,expires_at:'2099-12-31'
+      }]);
+      if (call.path.endsWith('/rpc/property_market_settings')) {
+        return healthy([{country_id:country.id,default_currency_code:'USD',multi_country:paid}]);
+      }
+      if (call.path === '/rest/v1/properties') {
+        if (call.method==='GET') return healthy(properties);
+        if (call.method==='PATCH') {
+          const row = properties.find(p=>call.url.searchParams.get('id')==='eq.'+p.id);
+          if (!row || call.url.searchParams.get('landlord_id')!=='eq.'+row.landlord_id) return healthy([]);
+          Object.assign(row,call.body);
+          row.effective_currency_code = row.currency_code || 'USD';
+          return healthy([{id:row.id}]);
+        }
+        if (call.method==='POST') {
+          properties.push({id:randomUUID(),...call.body,effective_currency_code:call.body.currency_code || 'USD'});
+          return healthy(null,204);
+        }
+      }
+      return accountReads(call,'landlord');
+    }});
+    await page.setViewportSize({width:1366,height:900});
+    await visit('client.html');
+    await page.getByRole('button',{name:'Properties',exact:true}).first().click();
+    await page.getByRole('button',{name:'Add Property',exact:true}).click();
+    const form = page.locator('[data-property-form]');
+    const location = form.locator('select[data-property-country]');
+    const currency = form.locator('select[data-property-currency]');
+    await page.waitForFunction(id=>document.querySelector('[data-property-country]')?.value===id,country.id);
+    if (paid) {
+      await location.selectOption(second.id);
+      // Choose a currency independent of both the account default and the property's local currency.
+      await currency.selectOption('EUR');
+      await page.setViewportSize({width:360,height:760});
+    } else {
+      const lock = form.locator('[data-country-lock]');
+      const warning = lock.getByRole('tooltip').filter({hasText:'Upgrade to use multiple countries.'});
+      assert.ok(await location.isDisabled());
+      assert.equal(await currency.isVisible(),false);
+      await lock.hover();
+      await warning.waitFor();
+      await page.mouse.move(0,0);
+      await warning.waitFor({state:'hidden'});
+      await lock.focus();
+      await warning.waitFor();
+      await form.getByLabel('Property name').focus();
+      await warning.waitFor({state:'hidden'});
+      await page.setViewportSize({width:360,height:760});
+      await lock.tap();
+      await warning.waitFor();
+      assert.ok(await location.isDisabled());
+    }
+    assert.ok(await form.evaluate(el=>el.getBoundingClientRect().right<=innerWidth && document.documentElement.scrollWidth<=innerWidth));
+    await form.getByLabel('Property name').fill('Garden House');
+    await form.getByLabel('Address',{exact:true}).fill('1 Garden Road');
+    await form.getByLabel('City',{exact:true}).fill(paid?'Cape Town':'Kuala Lumpur');
+    await form.locator('[type="submit"]').click();
+    await form.waitFor({state:'hidden'});
+    const expected = paid?second:country;
+    const card = page.getByRole('article').filter({hasText:'Garden House'});
+    await card.waitFor();
+    assert.ok((await card.innerText()).includes(expected.name));
+    assert.ok((await card.innerText()).includes(paid?'EUR':'USD'));
+    const writes = calls.filter(c=>c.method==='POST' && c.path==='/rest/v1/properties');
+    assert.equal(writes.length,1);
+    assert.equal(writes[0].body.country_id,expected.id);
+    assert.equal(writes[0].body.currency_code ?? null,paid?'EUR':null);
+    assert.equal(writes[0].body.landlord_id,user.id);
+    assert.equal(calls.some(c=>c.method==='PATCH' && c.path==='/rest/v1/profiles'),false);
+    if (paid) {
+      await page.locator('[data-property-country-filter]').selectOption(second.id);
+      assert.equal(await page.getByRole('article').filter({hasText:'Home building'}).count(),0);
+    }
+    await card.getByRole('button',{name:'Edit',exact:true}).click();
+    await form.waitFor();
+    await page.waitForFunction(id=>document.querySelector('[data-property-country]')?.value===id,expected.id);
+    if (paid) {
+      assert.equal(await currency.inputValue(),'EUR');
+      await currency.selectOption('');
+      await location.selectOption(country.id);
+    } else assert.ok(await location.isDisabled());
+    await form.getByLabel('Property name').fill('Garden Annex');
+    await form.locator('[type="submit"]').click();
+    await form.waitFor({state:'hidden'});
+    const edited = page.getByRole('article').filter({hasText:'Garden Annex'});
+    await edited.waitFor();
+    assert.match(await edited.innerText(),/Malaysia.*USD/);
+    const patch = calls.find(c=>c.method==='PATCH' && c.path==='/rest/v1/properties');
+    if (paid) {
+      assert.equal(patch.body.country_id,country.id);
+      assert.equal(patch.body.currency_code,null);
+    } else {
+      assert.ok(!('country_id' in patch.body) && !('currency_code' in patch.body));
+    }
+    assert.equal(calls.some(c=>c.method==='PATCH' && c.path==='/rest/v1/profiles'),false);
+  });
+}
+
 test('a zero property limit is visible and blocks creation without hiding existing property edits', async t => {
   const property = {id:randomUUID(),landlord_id:user.id,name:'Existing building',city:'City',address:'Street'};
   const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
@@ -2506,13 +2616,16 @@ for (const partner of [false,true]) {
         paid_at:'2026-01-12',period_start:'2026-01-01',period_end:'2026-01-31',notes:'Entry '+i};
       return {id,grant,payment,fee,amount,currency_code};
     });
-    const {page,visit} = await journey(t,{session:session(),respond(call) {
+    const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
       if (call.path.endsWith('/record_audit_event')) return healthy(true);
       if (partner) {
+        if (call.path==='/functions/v1/currency-rates') {
+          return healthy({base:'USD',asOf:new Date().toISOString(),rates:{USD:1,ZAR:18}});
+        }
         if (call.path === '/rest/v1/profiles') {
           if (call.url.searchParams.get('id')?.startsWith('in.')) return healthy(world.map(row=>row.grant.landlord));
           return healthy([{id:user.id,role:'staff',staff_type:'freelancer',landlord_id:world[0].id,
-            email:user.email,full_name:'Portfolio Manager',country_id:country.id,default_currency_code:'ZAR'}]);
+            email:user.email,full_name:'Portfolio Manager',country_id:country.id,default_currency_code:'ZAR',staff_subscription_status:'active'}]);
         }
         if (call.path === '/rest/v1/staff_permissions') return healthy(world.map(row=>row.grant));
         if (call.path === '/rest/v1/partner_payments') return healthy(world.map(row=>row.fee));
@@ -2533,11 +2646,22 @@ for (const partner of [false,true]) {
     assert.match(await total.innerText(),/ZAR 500/);
     assert.match(await total.innerText(),/USD 700/);
     if (partner) {
-      for (const name of ['partnerPaymentForm','reconciliationForm']) {
-        const currency = page.locator('form').filter({has:page.locator('select[x-model="finance.'+name+'.landlordId"]')}).locator('input[readonly]');
+      for (const name of ['fee','statement']) {
+        const currency = page.locator('select[data-'+name+'-currency]');
         assert.equal(await currency.inputValue(),'ZAR');
+        await currency.selectOption('EUR');
+        assert.equal(await currency.inputValue(),'EUR');
       }
-    }
+      await page.locator('select[data-finance-target]').selectOption('USD');
+      await page.locator('[data-convert-revenue]').click();
+      await page.locator('[data-estimated-revenue]').filter({hasText:/USD 727\.78/}).waitFor();
+      const rates = calls.filter(c=>c.path==='/functions/v1/currency-rates');
+      assert.equal(rates.length,1);
+      assert.deepEqual(rates[0].body.currencies.sort(),['USD','ZAR']);
+      assert.deepEqual(Object.keys(rates[0].body),['currencies']);
+      assert.match(await total.innerText(),/ZAR 500/);
+      assert.match(await total.innerText(),/USD 700/);
+    } else assert.equal(await page.locator('[data-convert-revenue]').isVisible(),false);
     for (const [i,group] of world.entries()) {
       if (i) await page.setViewportSize({width:390,height:844});
       await filter.selectOption(group.id);
