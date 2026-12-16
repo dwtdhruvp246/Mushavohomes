@@ -34,9 +34,9 @@ function fixture(role = 'super_admin') {
   });
   app.staff.selectedMember = row;
   Object.assign(app.admin, {
-    selectedCountryId: 'zw', countries: [{ id: 'zw', name: 'Zimbabwe', currency_code: 'USD' }],
+    selectedCountryId: 'zw', countries: [{ id: 'zw', code: 'ZW', name: 'Zimbabwe', currency_code: 'USD' }],
     selectedRow: row, countryForm: { countryId: 'zw' }, adminTeamForm: { countryIds: ['zw'] },
-    pricingForm: { countryId: 'zw', accountType: 'landlord', planKey: 'growth', planName: 'Growth' },
+    pricingForm: { accountType: 'landlord', planKey: 'growth', planName: 'Growth' },
     financeForm: { amount: 10, currencyCode: 'USD', accountId: 'owner' },
   });
   return { app, calls, row };

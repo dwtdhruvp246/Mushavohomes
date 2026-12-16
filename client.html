@@ -1096,17 +1096,8 @@
           </template>
 
           <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
-            <div class="grid gap-3 border-b border-slate-200 p-4 md:grid-cols-3">
-              <label class="block">
-                <span class="mb-2 block text-sm font-medium text-slate-700">Country</span>
-                <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="admin.pricingFilters.countryId" x-effect='$nextTick(() => { $el.value = admin.pricingFilters.countryId ?? "" })'>
-                  <option value="">All countries</option>
-                  <template x-for="country in adminSelectableCountries()" :key="`pricing-country-filter-${country.id}`">
-                    <option :value="country.id" x-text="country.name"></option>
-                  </template>
-                </select>
-              </label>
-              <label class="block">
+            <div class="border-b border-slate-200 p-4">
+              <label class="block sm:max-w-xs">
                 <span class="mb-2 block text-sm font-medium text-slate-700">Account type</span>
                 <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="admin.pricingFilters.accountType" x-effect='$nextTick(() => { $el.value = admin.pricingFilters.accountType ?? "" })'>
                   <option value="">All account types</option>
@@ -1117,10 +1108,9 @@
               </label>
             </div>
             <div class="overflow-x-auto">
-              <table class="min-w-[1350px] divide-y divide-slate-200 text-left text-[13px]">
+              <table class="min-w-[1120px] divide-y divide-slate-200 text-left text-[13px]">
                 <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                   <tr>
-                    <th class="px-4 py-3 font-semibold">Country</th>
                     <th class="px-4 py-3 font-semibold">Account</th>
                     <th class="px-4 py-3 font-semibold">Plan</th>
                     <th class="px-4 py-3 font-semibold">Monthly</th>
@@ -1133,12 +1123,11 @@
                 <tbody class="divide-y divide-slate-200 bg-white">
                   <template x-if="filteredPricingPlans().length === 0">
                     <tr>
-                      <td class="px-4 py-8 text-center text-slate-500" colspan="8">No pricing plans yet.</td>
+                      <td class="px-4 py-8 text-center text-slate-500" colspan="7">No pricing plans yet.</td>
                     </tr>
                   </template>
-                  <template x-for="plan in filteredPricingPlans()" :key="plan.id || `${plan.country_code}-${plan.account_type}-${plan.plan_key}`">
+                  <template x-for="plan in filteredPricingPlans()" :key="plan.id || `${plan.account_type}-${plan.plan_key}`">
                     <tr>
-                      <td class="px-4 py-3 text-slate-700" x-text="pricingPlanCountryLabel(plan)"></td>
                       <td class="px-4 py-3 font-semibold uppercase text-slate-700" x-text="plan.account_type"></td>
                       <td class="px-4 py-3">
                         <p class="font-semibold text-slate-900" x-text="plan.plan_name"></p>
@@ -1148,11 +1137,10 @@
                       <td class="px-4 py-3 text-slate-700" x-text="formatPricingAmount(plan.currency_code, plan.yearly_amount, plan.custom_price_label)"></td>
                       <td class="max-w-sm whitespace-normal break-words px-4 py-3 text-slate-700" x-text="plan.limits_summary || pricingPlanLimitsSummary(plan)"></td>
                       <td class="px-4 py-3">
-                        <span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="plan.currency_code === 'USD' && plan.public_active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'" x-text="plan.currency_code !== 'USD' ? 'Legacy' : (plan.public_active ? 'Shown' : 'Hidden')"></span>
+                        <span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="plan.public_active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'" x-text="plan.public_active ? 'Shown' : 'Hidden'"></span>
                       </td>
                       <td class="px-4 py-3">
-                        <button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" x-show="plan.currency_code === 'USD'" @click="openPricingPlanModal(plan)">Edit</button>
-                        <span x-show="plan.currency_code !== 'USD'" class="text-xs text-slate-600">Read only. Use a new plan key for USD pricing.</span>
+                        <button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openPricingPlanModal(plan)">Edit</button>
                       </td>
                     </tr>
                   </template>
@@ -1445,21 +1433,17 @@
               <form class="space-y-4" @submit.prevent="savePricingPlan">
                 <div class="grid gap-3 sm:grid-cols-2">
                   <label class="block">
-                    <span class="mb-2 block text-sm font-medium text-slate-700">Country</span>
-                    <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="admin.pricingForm.countryId" @change="syncPricingFormCountry()" required x-effect='$nextTick(() => { $el.value = admin.pricingForm.countryId ?? "" })'>
-                      <option value="">Select country</option>
-                      <template x-for="country in adminSelectableCountries()" :key="`pricing-country-${country.id}`">
-                        <option :value="country.id" x-text="country.name"></option>
-                      </template>
-                    </select>
-                  </label>
-                  <label class="block">
                     <span class="mb-2 block text-sm font-medium text-slate-700">Account type</span>
                     <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="admin.pricingForm.accountType" required x-effect='$nextTick(() => { $el.value = admin.pricingForm.accountType ?? "" })'>
                       <option value="landlord">Landlord</option>
                       <option value="ipm">IPM</option>
                       <option value="pmc">PMC</option>
                     </select>
+                  </label>
+                  <label class="block">
+                    <span class="mb-2 block text-sm font-medium text-slate-700">Currency code</span>
+                    <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm uppercase outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" maxlength="3" x-model.trim="admin.pricingForm.currencyCode" readonly>
+                    <small class="text-slate-600">All Mushavo platform fees are in USD.</small>
                   </label>
                   <label class="block">
                     <span class="mb-2 block text-sm font-medium text-slate-700">Plan key</span>
@@ -1476,11 +1460,6 @@
                   <label class="block">
                     <span class="mb-2 block text-sm font-medium text-slate-700">Yearly amount</span>
                     <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="number" min="0" step="0.01" x-model.number="admin.pricingForm.yearlyAmount" required>
-                  </label>
-                  <label class="block">
-                    <span class="mb-2 block text-sm font-medium text-slate-700">Currency code</span>
-                    <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm uppercase outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" maxlength="3" x-model.trim="admin.pricingForm.currencyCode" readonly>
-                    <small class="text-slate-600">All Mushavo platform fees are in USD.</small>
                   </label>
                   <label class="block">
                     <span class="mb-2 block text-sm font-medium text-slate-700">Custom price label</span>
@@ -7412,7 +7391,6 @@
             managementStatus: ''
           },
           pricingFilters: {
-            countryId: '',
             accountType: ''
           },
           stats: {
@@ -7569,13 +7547,10 @@
           },
           pricingForm: {
             id: '',
-            countryId: '',
-            countryCode: '',
-            countryName: '',
             currencyCode: 'USD',
             accountType: 'landlord',
-            planKey: 'starter',
-            planName: 'Starter',
+            planKey: '',
+            planName: '',
             displayOrder: 20,
             monthlyAmount: 0,
             yearlyAmount: 0,
@@ -9300,6 +9275,8 @@
             supabaseClient
               .from('pricing_plans')
               .select('id, country_id, country_code, country_name, currency_code, account_type, plan_key, plan_name, display_order, monthly_amount, yearly_amount, custom_price_label, description, limits_summary, property_limit, unit_limit, personal_staff_limit, partner_connection_limit, landlord_limit, properties_per_landlord_limit, staff_limit, cta_label, cta_href, popular, public_active, updated_by, updated_at, created_at')
+              .eq('country_code', 'ZW')
+              .eq('currency_code', 'USD')
               .order('display_order', { ascending: true }),
             supabaseClient.rpc('admin_platform_cash_report')
           ]);
@@ -9982,7 +9959,7 @@
 
           if (modalName === 'management-add') {
             const countryId = inviteCountryId || this.defaultAdminCountryId();
-            const defaults = this.subscriptionPlanDefaults('pmc', 'starter', countryId);
+            const defaults = this.subscriptionPlanDefaults('pmc', 'starter');
             this.admin.managementAddForm = {
               companyName: '',
               leaderName: '',
@@ -10014,7 +9991,7 @@
 
           if (modalName === 'freelancer-add') {
             const countryId = inviteCountryId || this.defaultAdminCountryId();
-            const defaults = this.subscriptionPlanDefaults('ipm', 'pro', countryId);
+            const defaults = this.subscriptionPlanDefaults('ipm', 'pro');
             this.admin.freelancerForm = {
               fullName: '',
               email: '',
@@ -10032,17 +10009,12 @@
         },
 
         resetPricingForm() {
-          const countries = this.adminSelectableCountries();
-          const country = this.countryById(this.admin.pricingFilters.countryId) || countries[0] || null;
           this.admin.pricingForm = {
             id: '',
-            countryId: country?.id || '',
-            countryCode: country?.code || '',
-            countryName: country?.name || '',
             currencyCode: 'USD',
             accountType: this.admin.pricingFilters.accountType || 'landlord',
-            planKey: 'starter',
-            planName: 'Starter',
+            planKey: '',
+            planName: '',
             displayOrder: 20,
             monthlyAmount: 0,
             yearlyAmount: 0,
@@ -10063,18 +10035,10 @@
           };
         },
 
-        syncPricingFormCountry() {
-          const country = this.countryById(this.admin.pricingForm.countryId);
-          if (!country) return;
-          this.admin.pricingForm.countryCode = country.code || '';
-          this.admin.pricingForm.countryName = country.name || '';
-          this.admin.pricingForm.currencyCode = 'USD';
-        },
-
         openPricingPlanModal(plan = null) {
           if (!this.isPageAllowed('admin-pricing')) return;
-          if (plan && plan.currency_code !== 'USD') {
-            this.admin.error = 'Use a new plan key for USD pricing. The original prices are preserved.';
+          if (plan && !this.isPlatformPricingPlan(plan)) {
+            this.admin.error = 'Only plans in the USD price list can be edited.';
             return;
           }
           this.admin.error = '';
@@ -10087,9 +10051,6 @@
             this.admin.selectedRow = plan;
             this.admin.pricingForm = {
               id: plan.id || '',
-              countryId: plan.country_id || '',
-              countryCode: plan.country_code || '',
-              countryName: plan.country_name || '',
               currencyCode: 'USD',
               accountType: plan.account_type || 'landlord',
               planKey: plan.plan_key || '',
@@ -10113,7 +10074,6 @@
               publicActive: plan.public_active !== false
             };
           }
-          this.syncPricingFormCountry();
           this.admin.modal = 'pricing-plan';
         },
 
@@ -10619,8 +10579,7 @@
           const expiresAt = row.subscription?.expires_at || this.addDaysIso(30);
           const planStatus = this.inferLandlordPlanStatus(row.subscription);
           const [plan = 'free', status = 'active'] = planStatus.split(':');
-          const countryId = row.country_id || row.subscription?.country_id || '';
-          const defaults = this.subscriptionPlanDefaults('landlord', plan, countryId);
+          const defaults = this.subscriptionPlanDefaults('landlord', plan);
           this.admin.error = '';
           this.admin.message = '';
           this.admin.formError = '';
@@ -10668,56 +10627,46 @@
 
         defaultPricingPlans() {
           const defaults = [];
-          const countries = this.admin?.countries?.length
-            ? this.admin.countries
-            : [
-                { id: '', code: 'ZW', name: 'Zimbabwe', currency_code: 'USD' },
-                { id: '', code: 'MY', name: 'Malaysia', currency_code: 'MYR' }
-              ];
+          const country = this.countryByCode('ZW') || { id: '', code: 'ZW', name: 'Zimbabwe' };
           const prices = {
-            ZW: {
-              landlord: { free: [0, 0, ''], starter: [4, 44, ''], growth: [10, 110, ''], portfolio: [22, 242, ''], custom: [0, 0, 'From $50'] },
-              ipm: { pro: [15, 165, ''], growth: [35, 385, ''], portfolio: [70, 770, ''], custom: [0, 0, 'From $100'] },
-              pmc: { starter: [30, 330, ''], growth: [75, 825, ''], business: [150, 1650, ''], custom: [0, 0, 'From $250'] }
-            }
+            landlord: { free: [0, 0, ''], starter: [4, 44, ''], growth: [10, 110, ''], portfolio: [22, 242, ''], custom: [0, 0, 'From $50'] },
+            ipm: { pro: [15, 165, ''], growth: [35, 385, ''], portfolio: [70, 770, ''], custom: [0, 0, 'From $100'] },
+            pmc: { starter: [30, 330, ''], growth: [75, 825, ''], business: [150, 1650, ''], custom: [0, 0, 'From $250'] }
           };
           const descriptions = {
             landlord: 'For landlords managing properties, units, rent, staff, and partner connections.',
             ipm: 'For Individual Portfolio Managers serving multiple landlords.',
             pmc: 'For Property Management Companies managing landlords, properties, units, and staff.'
           };
-          countries.forEach(country => {
-            const code = String(country.code || country.name || '').toUpperCase();
-            Object.entries(this.basePlanCatalog()).forEach(([accountType, rows]) => {
-              rows.forEach(row => {
-                const price = prices[code]?.[accountType]?.[row.plan_key] || [0, 0, ''];
-                defaults.push({
-                  id: '',
-                  country_id: country.id || '',
-                  country_code: country.code || '',
-                  country_name: country.name || '',
-                  currency_code: 'USD',
-                  account_type: accountType,
-                  plan_key: row.plan_key,
-                  plan_name: row.plan_name,
-                  display_order: row.display_order,
-                  monthly_amount: price[0],
-                  yearly_amount: price[1],
-                  custom_price_label: price[2],
-                  description: descriptions[accountType],
-                  limits_summary: this.pricingPlanLimitsSummary(row),
-                  property_limit: row.property_limit || 0,
-                  unit_limit: row.unit_limit || 0,
-                  personal_staff_limit: row.personal_staff_limit || 0,
-                  partner_connection_limit: row.partner_connection_limit || 0,
-                  landlord_limit: row.landlord_limit || 0,
-                  properties_per_landlord_limit: row.properties_per_landlord_limit || 0,
-                  staff_limit: row.staff_limit || 0,
-                  cta_label: accountType === 'landlord' && row.plan_key === 'free' ? 'Sign up for free' : 'Enquire',
-                  cta_href: accountType === 'landlord' && row.plan_key === 'free' ? 'landlord-signup.html' : 'contact.html',
-                  popular: row.plan_key === 'starter' || row.plan_key === 'pro',
-                  public_active: true
-                });
+          Object.entries(this.basePlanCatalog()).forEach(([accountType, rows]) => {
+            rows.forEach(row => {
+              const price = prices[accountType]?.[row.plan_key] || [0, 0, ''];
+              defaults.push({
+                id: '',
+                country_id: country.id || '',
+                country_code: country.code || '',
+                country_name: country.name || '',
+                currency_code: 'USD',
+                account_type: accountType,
+                plan_key: row.plan_key,
+                plan_name: row.plan_name,
+                display_order: row.display_order,
+                monthly_amount: price[0],
+                yearly_amount: price[1],
+                custom_price_label: price[2],
+                description: descriptions[accountType],
+                limits_summary: this.pricingPlanLimitsSummary(row),
+                property_limit: row.property_limit || 0,
+                unit_limit: row.unit_limit || 0,
+                personal_staff_limit: row.personal_staff_limit || 0,
+                partner_connection_limit: row.partner_connection_limit || 0,
+                landlord_limit: row.landlord_limit || 0,
+                properties_per_landlord_limit: row.properties_per_landlord_limit || 0,
+                staff_limit: row.staff_limit || 0,
+                cta_label: accountType === 'landlord' && row.plan_key === 'free' ? 'Sign up for free' : 'Enquire',
+                cta_href: accountType === 'landlord' && row.plan_key === 'free' ? 'landlord-signup.html' : 'contact.html',
+                popular: row.plan_key === 'starter' || row.plan_key === 'pro',
+                public_active: true
               });
             });
           });
@@ -10747,28 +10696,17 @@
           this.admin.countryForm.currencyCode = country?.currency_code || '';
         },
 
-        pricingPlanCountryLabel(plan) {
-          return plan?.country?.name || plan?.country_name || this.adminCountryName(plan?.country_id) || plan?.country_code || '-';
+        isPlatformPricingPlan(plan) {
+          // The original ZW catalog keeps its IDs for existing quotes and receipts.
+          const code = plan?.country_code || this.countryById(plan?.country_id)?.code;
+          return code === 'ZW' && plan?.currency_code === 'USD';
         },
 
-        pricingPlanRows(accountType = '', countryId = '') {
+        pricingPlanRows(accountType = '') {
           const rows = this.admin?.pricingPlans?.length ? this.admin.pricingPlans : this.defaultPricingPlans();
-          const scopedCountryId = ['all', 'unassigned'].includes(String(countryId || '')) ? '' : countryId;
-          const country = this.countryById(scopedCountryId);
-          const countryCode = String(country?.code || '').toUpperCase();
-          const allowedCountryIds = this.profile?.role === 'admin_staff' ? new Set(this.adminStaffCountryIds()) : null;
           return rows
-            .filter(row => !accountType || row.account_type === accountType)
+            .filter(row => this.isPlatformPricingPlan(row) && (!accountType || row.account_type === accountType))
             .filter(row => row.public_active !== false || this.profile?.role === 'super_admin')
-            .filter(row => {
-              if (!allowedCountryIds) return true;
-              const rowCountryId = row.country_id || this.countryByCode(row.country_code)?.id || '';
-              return allowedCountryIds.has(rowCountryId);
-            })
-            .filter(row => {
-              if (!scopedCountryId) return true;
-              return row.country_id === scopedCountryId || (countryCode && String(row.country_code || '').toUpperCase() === countryCode);
-            })
             .sort((a, b) => Number(a.display_order || 100) - Number(b.display_order || 100));
         },
 
@@ -10790,25 +10728,11 @@
           return 'landlord';
         },
 
-        adminFinanceSelectedAccountCountryId() {
-          const form = this.admin?.financeForm || {};
-          const accountId = form.accountId || form.landlordId || form.staffId || form.managementCompanyId || '';
-          if (!accountId) return form.countryId || (this.admin?.selectedCountryId && !['all', 'unassigned'].includes(this.admin.selectedCountryId) ? this.admin.selectedCountryId : '');
-          if ((form.payerType || 'landlord') === 'staff') {
-            return this.adminStaffCountryId((this.admin.staffProfiles || []).find(row => row.id === accountId)) || form.countryId || '';
-          }
-          if (form.payerType === 'management') {
-            return (this.admin.managementCompanies || []).find(row => row.id === accountId)?.country_id || form.countryId || '';
-          }
-          return (this.admin.landlords || []).find(row => row.profile_id === accountId)?.country_id || form.countryId || '';
-        },
-
         adminFinancePlanOptions() {
           const accountType = this.adminFinanceAccountType();
-          const countryId = this.adminFinanceSelectedAccountCountryId();
           const form = this.admin.financeForm;
           if (form.id && form.savedCurrency !== 'USD') return [];
-          const rows = this.pricingPlanRows(accountType, countryId).filter(plan => plan.currency_code === 'USD');
+          const rows = this.pricingPlanRows(accountType);
           const options = [];
           rows.forEach(plan => {
             const baseKey = this.pricingPlanStableKey(plan);
@@ -10855,19 +10779,16 @@
           return [name || 'Subscription', cycle].filter(Boolean).join(' - ');
         },
 
-        pricingPlanFor(accountType = 'landlord', plan = 'custom', countryId = '') {
+        pricingPlanFor(accountType = 'landlord', plan = 'custom') {
           const normalizedPlan = String(plan || 'custom').toLowerCase() === 'standard' ? 'custom' : String(plan || 'custom').toLowerCase();
-          const rows = this.pricingPlanRows(accountType, countryId);
+          const rows = this.pricingPlanRows(accountType);
           return rows.find(row => String(row.plan_key || '').toLowerCase() === normalizedPlan)
-            || this.pricingPlanRows(accountType, '').find(row => String(row.plan_key || '').toLowerCase() === normalizedPlan)
             || (this.basePlanCatalog()[accountType] || []).find(row => row.plan_key === normalizedPlan)
             || {};
         },
 
         filteredPricingPlans() {
-          const countryId = this.admin.pricingFilters.countryId;
-          const accountType = this.admin.pricingFilters.accountType;
-          return this.pricingPlanRows(accountType, countryId).filter(plan => plan.id || plan.country_code === 'ZW');
+          return this.pricingPlanRows(this.admin.pricingFilters.accountType);
         },
 
         pricingPlanLimitsSummary(plan) {
@@ -10893,7 +10814,7 @@
         },
 
         planStatusOptions(accountType = 'landlord') {
-          const baseRows = this.pricingPlanRows(accountType, '');
+          const baseRows = this.pricingPlanRows(accountType);
           const rows = baseRows.length ? baseRows : (this.basePlanCatalog()[accountType] || this.basePlanCatalog().landlord);
           const seen = new Set();
           const plans = rows.filter(row => {
@@ -10911,8 +10832,8 @@
           });
         },
 
-        subscriptionPlanDefaults(accountType = 'landlord', plan = 'custom', countryId = '') {
-          const row = this.pricingPlanFor(accountType, plan, countryId);
+        subscriptionPlanDefaults(accountType = 'landlord', plan = 'custom') {
+          const row = this.pricingPlanFor(accountType, plan);
           if (accountType === 'landlord') {
             return {
               propertyLimit: Number(row.property_limit || 0),
@@ -10993,8 +10914,7 @@
             // values if the administrator switches away from a plan and then back.
             const { propertyLimit, unitLimit, personalStaffLimit, partnerConnectionLimit, expiresAt } = form;
             form.planDrafts[form.plan] = { propertyLimit, unitLimit, personalStaffLimit, partnerConnectionLimit, expiresAt };
-            const countryId = this.admin.selectedRow?.country_id || this.admin.selectedRow?.subscription?.country_id || '';
-            Object.assign(form, form.planDrafts[plan] || this.subscriptionPlanDefaults('landlord', plan, countryId));
+            Object.assign(form, form.planDrafts[plan] || this.subscriptionPlanDefaults('landlord', plan));
             if (!form.planDrafts[plan]) {
               if (plan === 'free') form.expiresAt = '2099-12-31';
               else if (form.plan === 'free') form.expiresAt = '';
@@ -11011,7 +10931,7 @@
             : 'active';
           const landlords = Number(staffRow?.staff_max_landlords || 0);
           const propertiesPerLandlord = Number(staffRow?.staff_max_properties_per_landlord ?? 0);
-          const rows = this.pricingPlanRows('ipm', this.adminStaffCountryId(staffRow)).filter(row => row.plan_key !== 'custom');
+          const rows = this.pricingPlanRows('ipm').filter(row => row.plan_key !== 'custom');
           const matched = rows.find(row => landlords <= Number(row.landlord_limit || 0) && propertiesPerLandlord <= Number(row.properties_per_landlord_limit || 0));
           const plan = matched?.plan_key || 'custom';
           return this.subscriptionPlanStatusValue(plan, status, 'ipm');
@@ -11024,19 +10944,19 @@
           const landlords = Number(company?.max_landlords || 0);
           const properties = Number(company?.max_properties || 0);
           const staff = Number(company?.max_staff || 0);
-          const rows = this.pricingPlanRows('pmc', company?.country_id).filter(row => row.plan_key !== 'custom');
+          const rows = this.pricingPlanRows('pmc').filter(row => row.plan_key !== 'custom');
           const matched = rows.find(row => landlords <= Number(row.landlord_limit || 0) && properties <= Number(row.property_limit || 0) && staff <= Number(row.staff_limit || 0));
           const plan = matched?.plan_key || 'custom';
           return this.subscriptionPlanStatusValue(plan, status, 'pmc');
         },
 
-        applyPartnerPlanSelection(form, type, countryId) {
+        applyPartnerPlanSelection(form, type) {
           const [key, state] = form.planStatus.split(':');
           form.planStatus = this.subscriptionPlanStatusValue(key, state, type);
           const [plan, status] = form.planStatus.split(':');
           // Changing status alone must preserve the agreed limits, including zero.
           if (plan !== form.plan) {
-            const defaults = this.subscriptionPlanDefaults(type, plan, countryId);
+            const defaults = this.subscriptionPlanDefaults(type, plan);
             form.planDrafts[form.plan] = Object.fromEntries(Object.keys(defaults).map(name => [name, form[name]]));
             Object.assign(form, form.planDrafts[plan] || defaults);
             form.plan = plan;
@@ -11051,19 +10971,19 @@
         },
 
         applyStaffPlanStatusSelection() {
-          this.applyPartnerPlanSelection(this.admin.staffLimitForm, 'ipm', this.adminStaffCountryId(this.admin.selectedRow));
+          this.applyPartnerPlanSelection(this.admin.staffLimitForm, 'ipm');
         },
 
         applyFreelancerPlanStatusSelection() {
-          this.applyPartnerPlanSelection(this.admin.freelancerForm, 'ipm', this.admin.freelancerForm.countryId);
+          this.applyPartnerPlanSelection(this.admin.freelancerForm, 'ipm');
         },
 
         applyManagementPlanStatusSelection() {
-          this.applyPartnerPlanSelection(this.admin.managementLimitForm, 'pmc', this.admin.selectedRow?.country_id);
+          this.applyPartnerPlanSelection(this.admin.managementLimitForm, 'pmc');
         },
 
         applyManagementAddPlanStatusSelection() {
-          this.applyPartnerPlanSelection(this.admin.managementAddForm, 'pmc', this.admin.managementAddForm.countryId);
+          this.applyPartnerPlanSelection(this.admin.managementAddForm, 'pmc');
         },
 
         async createLandlordInvite() {
@@ -11109,7 +11029,7 @@
             return;
           }
 
-          const freeDefaults = this.subscriptionPlanDefaults('landlord', 'free', countryId);
+          const freeDefaults = this.subscriptionPlanDefaults('landlord', 'free');
           const { error: subscriptionError } = await supabaseClient
             .from('landlord_subscriptions')
             .insert({
@@ -11176,20 +11096,23 @@
         async savePricingPlan() {
           if (!this.isPageAllowed('admin-pricing')) return;
           this.admin.formError = '';
-          this.syncPricingFormCountry();
 
           const form = this.admin.pricingForm;
-          if (!form.countryId || !form.accountType || !form.planKey || !form.planName) {
-            this.admin.formError = 'Country, account type, plan key, and plan name are required.';
+          if (!form.accountType || !form.planKey?.trim() || !form.planName?.trim()) {
+            this.admin.formError = 'Account type, plan key and plan name are required.';
             this.admin.saving = false;
             return;
           }
-          if (this.blockUnassignedAdminStaffCountry(form.countryId, 'pricing plan')) return;
+          const catalog = this.countryByCode('ZW');
+          if (!catalog?.id) {
+            this.admin.formError = 'The USD price list is unavailable. Refresh the page and try again.';
+            return;
+          }
 
           const payload = {
-            country_id: form.countryId,
-            country_code: String(form.countryCode || '').toUpperCase() || null,
-            country_name: form.countryName || this.adminCountryName(form.countryId),
+            country_id: catalog.id,
+            country_code: 'ZW',
+            country_name: catalog.name,
             currency_code: 'USD',
             account_type: form.accountType,
             plan_key: String(form.planKey || '').trim().toLowerCase(),
@@ -11229,11 +11152,13 @@
           this.admin.saving = true;
           const query = planId
             ? supabaseClient.from('pricing_plans').update(payload).eq('id', planId)
-            : supabaseClient.from('pricing_plans').upsert(payload, { onConflict: 'country_code,account_type,plan_key' });
+            : supabaseClient.from('pricing_plans').insert(payload);
           const { error } = await query;
 
           if (error) {
-            this.admin.formError = error.message;
+            this.admin.formError = error.code === '23505'
+              ? 'That plan key already exists for this account type. Edit the existing plan or choose another key.'
+              : 'Could not save the pricing plan. Refresh the page and try again.';
             this.admin.saving = false;
             return;
           }
@@ -21734,7 +21659,7 @@
           const countryId = kind === 'staff' ? this.adminStaffCountryId(account) : account?.country_id;
           const country = countryId ? this.countryById(countryId) : null;
           const plans = account && country?.code === 'ZW'
-            ? this.pricingPlanRows(payerType, countryId).filter(plan => plan.public_active && plan.currency_code === 'USD' && Number(plan.monthly_amount) > 0)
+            ? this.pricingPlanRows(payerType).filter(plan => plan.public_active && Number(plan.monthly_amount) > 0)
             : [];
           const actor = this.user.id;
           window.MushavoMonthlyBilling.open({

@@ -51,7 +51,7 @@ This file summarizes what Mushavo is expected to do. Use it before making change
 ## Admin account changes
 
 - Expired account invitations cannot be copied or shared by QR. Use the replacement form to review the account and country before issuing a new invitation.
-- Pricing management is for the super admin. Admin staff can still use plan options in authorised workflows.
+- Only the super admin can manage pricing. The list, Add Plan and Edit Plan share one USD catalog for landlords, IPMs and PMCs. Admin staff can use published options in authorised workflows. Account and property locations stay separate from pricing.
 - Save country assignments and the admin staff profile together. Refresh and review the countries if another administrator changed them first.
 - Changing a partner’s status within a custom plan preserves its negotiated limits. A reduction requires confirmation. Check the trial end date before saving a new trial.
 

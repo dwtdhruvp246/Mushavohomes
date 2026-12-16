@@ -89,3 +89,7 @@ Apply `supabase/migrations/20261216173000_daily_currency_rates.sql` after the pr
 The first eligible conversion requiring rates reserves the only provider attempt across all accounts and servers for 24 hours plus a one-minute safety margin. The reservation commits before contacting CurrencyAPI. A timeout, invalid response, restart or failed save still consumes the attempt. An idle day uses no requests. Keep this key exclusive to this deployment and use simulated provider responses in tests. Never clear the reservation to force a retry.
 
 The private database row holds the previous quote and the next permitted attempt time. Reapplying the migration preserves both. Only the requested rates and the original timestamp are returned to eligible callers. During a refresh or provider outage the last quote can be used until it reaches 48 hours old. Without a valid quote, the converter shows an unavailable message. Original amounts and subscription billing stay unchanged.
+
+## Shared subscription pricing
+
+Apply `supabase/migrations/20261216193000_single_usd_pricing.sql` after the daily rates migration. The USD catalog retains the existing ZW keys to keep quote and receipt references intact. All account types use these plans regardless of property location. The existing Zimbabwe eligibility check for monthly quotes remains in force. The migration unpublishes the former MY/MYR plans and protects them from reuse or deletion. Receipts retain the original amounts, currency and plan IDs.
