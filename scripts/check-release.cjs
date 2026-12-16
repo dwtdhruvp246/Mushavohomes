@@ -14,10 +14,10 @@ const dist = path.join(root, 'dist');
 const publicKeyHash = 'd9f6ed7158a4e0dbbc22b47ab7903ed0d7c53a875f089403b67211f6c24c72af';
 const privatePatterns = [
   /-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----/,
-  /\b(?:sb_secret_|gh[pousr]_|github_pat_|sk-(?:proj-)?|sk_live_|rk_live_|npm_|cf[aut]s_)[\w-]{20,}/,
+  /\b(?:cur_live_|sb_secret_|gh[pousr]_|github_pat_|sk-(?:proj-)?|sk_live_|rk_live_|npm_|cf[aut]s_)[\w-]{20,}/,
   /\b(?:AKIA|ASIA)[A-Z0-9]{16}\b/,
   /\bpostgres(?:ql)?:\/\/[^\s:/]+:[^\s$'"`@/]+@/i,
-  /\b(?:SUPABASE_SERVICE_ROLE_KEY|VAPID_PRIVATE_KEY|CLOUDFLARE_API_TOKEN|JWT_SECRET|DATABASE_PASSWORD|GITHUB_TOKEN)['"]?\s*[:=]\s*['"]?[\w.+/=-]{24,}/i
+  /\b(?:SUPABASE_SERVICE_ROLE_KEY|CURRENCYAPI_KEY|VAPID_PRIVATE_KEY|CLOUDFLARE_API_TOKEN|JWT_SECRET|DATABASE_PASSWORD|GITHUB_TOKEN)['"]?\s*[:=]\s*['"]?[\w.+/=-]{24,}/i
 ];
 
 function hasCredential(text) {

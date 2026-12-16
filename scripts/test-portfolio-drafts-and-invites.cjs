@@ -14,7 +14,12 @@ const id = n => '11111111-1111-4111-8111-' + String(n).padStart(12, '0');
 
 function client(db, role) {
   const app = vm.runInNewContext(source + '\nmushavoApp()', {
-    window: {supabase: {createClient: () => db}}, sessionStorage: {setItem() {}}
+    window: {supabase: {createClient: () => ({
+      ...db,
+      rpc:(name,args) => name === 'property_market_settings'
+        ? {data:[{country_id:id(90),default_currency_code:'USD',multi_country:false}]}
+        : db.rpc(name,args)
+    })}}, sessionStorage: {setItem() {}}
   });
   const leader = role === 'management_leader';
   const context = leader ? app.managementContext : app.staffContext;
@@ -25,6 +30,7 @@ function client(db, role) {
     all_properties: n === 1, property_ids: [id(n+20)], can_view_properties: true, can_add_properties: true
   }));
   Object.assign(app, {
+    publicCountries:[{id:id(90),name:'Zimbabwe'}],
     profile: {id: id(leader ? 3 : 4), role, landlord_id: leader ? null : id(1)},
     permissions: app.permissionStateFromRow(context.relationships[0]),
     loadStaffData() {}, loadPropertyUnitData() {}, loadDashboardData() {}, refreshCurrentPagePreservingView() {},
@@ -44,7 +50,7 @@ for (const role of ['landlord','staff']) {
     assert.match(app.propertyUnit.error,/limit.*0 properties/);
     app.subscription.property_limit = 1;
     app.propertyUnit.properties = [{landlord_id:id(2)}, {landlord_id:app.currentLandlordId(),archived_at:'2025-01-01'}];
-    app.startAddProperty();
+    await app.startAddProperty();
     assert.equal(app.propertyUnit.showPropertyForm,true);
     app.propertyUnit.propertyForm.name = 'Current building';
     app.subscription.property_limit = 0;
@@ -335,6 +341,7 @@ test('database enforces invitation scope, repeat acceptance and IPM property own
       insert into profiles(id,email,full_name,role) values (#1,'a@example.invalid','Owner A','landlord'),
         (#2,'b@example.invalid','Owner B','landlord'),(#3,'leader@example.invalid','Leader','management_leader'),
         (#6,'c@example.invalid','Owner C','landlord'),(#7,'d@example.invalid','Owner D','landlord');
+      update profiles set country_id=(select id from countries where code='ZW') where role='landlord';
       insert into profiles(id,email,full_name,role,landlord_id,staff_type,staff_max_landlords)
         values (#5,'ipm@example.invalid','Manager','staff',#6,'freelancer',3);
       insert into landlord_subscriptions(landlord_id,property_limit,unit_limit) values (#1,5,5),(#2,5,5),(#6,5,5),(#7,5,5);
@@ -383,8 +390,8 @@ test('database enforces invitation scope, repeat acceptance and IPM property own
     ipm.profile = {id: id(5), role: 'staff', landlord_id: id(6)};
     ipm.staffContext.activeLandlordId = id(6);
     ipm.staffContext.relationships = [6,7].map(n => ({landlord_id: id(n), can_view_properties: true, can_add_properties: true}));
-    ipm.startAddProperty();
-    ipm.propertyUnit.propertyForm = {name: 'Owner C building', city: 'City', address: 'Street'};
+    await ipm.startAddProperty();
+    Object.assign(ipm.propertyUnit.propertyForm, {name: 'Owner C building', city: 'City', address: 'Street'});
     ipm.requestConfirm = async () => false;
     await ipm.switchStaffLandlord(id(7));
     await ipm.submitPropertyForm();

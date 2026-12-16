@@ -149,3 +149,81 @@ test('delegates use each landlord’s currency for rentals while fees use their 
   assert.equal(app.landlordCurrency('landlord-0'),'ZAR');
   assert.equal(app.operatingCurrency(),'EUR');
 });
+
+test('lease drafts and deposits follow the selected property, including a plan downgrade', async () => {
+  const {app, writes} = fixture();
+  const state = app.tenantLease;
+  const abroad = {id:'away', landlord_id:'owner', currency_code:'BWP', effective_currency_code:'BWP'};
+  state.properties = [abroad, {id:'home', landlord_id:'owner', currency_code:null, effective_currency_code:'ZAR'}];
+  state.units = [{id:'u', property_id:'away', status:'vacant', currency_code:'BWP', monthly_rent:900}];
+  app.tenantsAvailableForLease = () => [{id:'t'}];
+  app.startLeaseDraft();
+  const form = state.leaseForm;
+  Object.assign(form, {tenantId:'t', propertyId:'away', startDate:'2027-01-01', endDate:'2027-12-31'});
+  app.resetLeaseUnit();
+  assert.equal(form.rentCurrency,'BWP');
+  form.unitId = 'u';
+  app.prefillLeaseRent();
+  assert.equal(form.rent,900);
+  Object.assign(form, {depositAmount:100, depositPaid:true, propertyId:'home'});
+  app.resetLeaseUnit();
+  assert.deepEqual([form.unitId,form.rent,form.rentCurrency,form.depositAmount,form.depositPaid],['',0,'ZAR',0,false]);
+  Object.assign(form, {propertyId:'away', unitId:'u'});
+  app.prefillLeaseRent();
+  // A downgrade retains the saved preference but new transactions inherit the owner default.
+  abroad.effective_currency_code = 'ZAR';
+  await app.addLeaseFromPage();
+  assert.equal(writes.length,0);
+  app.prefillLeaseRent();
+  assert.deepEqual([form.rent,form.rentCurrency],['','ZAR']);
+  form.rent = 1300;
+  await app.addLeaseFromPage();
+  assert.deepEqual([writes[0].row.monthly_rent,writes[0].row.currency_code],[1300,'ZAR']);
+});
+
+test('unit entry, rent editing and assignment use the property currency and reject stale amounts', async () => {
+  const {app, writes} = fixture();
+  const state = app.propertyUnit;
+  const property = {id:'p', landlord_id:'owner', currency_code:'EUR', effective_currency_code:'EUR'};
+  state.properties = [property];
+  state.selectedPropertyId = property.id;
+  app.toggleAddUnitForm('p');
+  Object.assign(state.unitForm,{unitNumber:'A',monthlyRent:550});
+  await app.addUnit('p');
+  assert.equal(writes[0].row.currency_code,'EUR');
+  const unit = {...writes[0].row, id:'u'};
+  state.selectedUnit = unit;
+  app.startEditSelectedUnit();
+  const edit = state.editUnitForm;
+  assert.equal(edit.monthlyRent,550);
+  edit.monthlyRent = 575;
+  property.currency_code = property.effective_currency_code = 'GBP';
+  await app.saveSelectedUnitEdit();
+  assert.match(edit.error,/currency changed/);
+  app.loadUnitDetail = async () => {};
+  app.unassignedTenants = () => [{id:'tenant'}];
+  await app.prepareAssignTenant(unit);
+  const form = state.assignForm;
+  assert.deepEqual([form.rentCurrency,form.rent],['GBP','']);
+  Object.assign(form,{tenantId:'tenant',startDate:'2027-01-01',endDate:'2027-12-31',rent:430});
+  property.currency_code = property.effective_currency_code = 'USD';
+  await app.assignTenantToSelectedUnit();
+  assert.match(state.error,/currency changed/);
+  assert.equal(writes.length,1);
+});
+
+test('legacy maintenance quotes use the property, while existing request currencies stay fixed', async () => {
+  const {app, writes} = fixture();
+  const property = {id:'p', landlord_id:'owner', currency_code:'EUR', effective_currency_code:'EUR'};
+  app.maintenance.properties = [property];
+  app.maintenance.units = [{id:'u', property_id:'p'}];
+  const request = {id:'r',landlord_id:'owner',unit_id:'u',currency_code:null};
+  app.openMaintenanceQuoteModal(request);
+  assert.equal(app.maintenance.quoteForm.currencyCode,'EUR');
+  Object.assign(app.maintenance.quoteForm,{vendorName:'Vendor',amount:50});
+  property.currency_code = property.effective_currency_code = 'GBP';
+  await app.saveMaintenanceQuote();
+  assert.equal(writes.length,0);
+  app.openMaintenanceQuoteModal({...request,currency_code:'BWP'});
+  assert.equal(app.maintenance.quoteForm.currencyCode,'BWP');
+});

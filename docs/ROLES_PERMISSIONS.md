@@ -13,6 +13,12 @@
 | PMC leader | Property Management Company leader | Own company and approved landlord/property scope |
 | PMC staff | Staff under PMC | One PMC only, assigned by PMC leader |
 
+## Property locations and currencies
+
+Account registration determines the scope of profiles, leases and subscription billing. The property country controls visibility of buildings, units, listings and leads for country operators. Access to private inspection records and evidence requires both countries for admin staff. Super admin access and the owner, tenant and delegated permission checks are unchanged.
+
+Only active paid landlord plans allow new foreign property locations and individual property currencies. Delegating entry to an IPM or PMC never extends the owner's plan. Managers can use multiple currencies in their own paid business accounts. Eligible owners, individual managers and company leaders may request rates. Employees cannot request rates or change account defaults.
+
 ## Profile and invitation controls
 
 People can edit their own name and phone number in Settings. The signed-in invitation handler verifies the invitation token and account email, then applies the role, market, staff limits and property permissions stored by the inviter. Repeating an accepted invitation with the same account preserves the original assignment.
