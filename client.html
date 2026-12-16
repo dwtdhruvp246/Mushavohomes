@@ -12888,8 +12888,7 @@
             navigationToken: this.navigationToken || 0,
             currentShell: this.currentShell,
             currentPage: this.currentPage,
-            pageTitle: this.pageTitle,
-            sidebarOpen: this.sidebarOpen
+            pageTitle: this.pageTitle
           };
         },
 
@@ -12900,8 +12899,7 @@
           const snapshotPage = this.normalizeRoutePage(snapshot.currentPage);
           this.currentPage = this.isPageAllowed(snapshotPage) ? snapshotPage : this.currentPage;
           this.pageTitle = this.titleForPage(this.currentPage);
-          this.sidebarOpen = snapshot.sidebarOpen;
-          // Unit refreshes use the live selection. Restoring an older snapshot can reopen a closed unit.
+          // The user can toggle the sidebar or select a unit while a refresh is pending. Keep both live choices.
         },
 
         async refreshCurrentPagePreservingView() {
