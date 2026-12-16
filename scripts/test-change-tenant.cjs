@@ -91,7 +91,7 @@ function oneReplacement(f) {
   assert.deepEqual(f.calls, [['replace_unit_tenant', {
     p_unit_id: id(21), p_expected_lease_id: id(41), p_tenant_id: id(32),
     p_start_date: '2027-01-01', p_end_date: '2027-12-31', p_monthly_rent: 820.50,
-    p_deposit_amount: 400, p_deposit_paid: true
+    p_deposit_amount: 400, p_deposit_paid: true, p_currency_code: 'USD'
   }]]);
   assert.equal(f.questions.length, 1);
   assert.equal(f.state.saving, false);

@@ -71,7 +71,7 @@ async function seedRecords(db) {
     insert into tenants(id,profile_id,landlord_id,email,full_name,id_number,invite_accepted) values(#5,#2,#1,'tenant@example.invalid','Tenant',${fresh ? 'null' : "'TEST-ID'"},true);
     insert into leases(id,unit_id,landlord_id,tenant_id,start_date,end_date,monthly_rent,deposit_amount,deposit_paid) values(#6,#4,#1,#5,(current_date-interval '1 year')::date,(current_date+interval '1 year')::date,500,500,true);
     insert into property_inspections(id,property_id,landlord_id,unit_id,lease_id,tenant_id,status,tenant_signed_at,tenant_signature_name,summary_notes) values(#7,#3,#1,#4,#6,#5,'completed',now(),'Fixture tenant','Original contents');
-    insert into platform_payments(id,payer_type,landlord_id,amount_paid,period_start,period_end${legacy?'':',currency_code'}) values(#8,'landlord',#1,19,'2020-01-01','2020-01-31'${legacy?'':", 'MYR'"});
+    insert into platform_payments(id,payer_type,landlord_id,amount_paid,period_start,period_end${legacy?'':',currency_code'}) values(#8,'landlord',#1,19,'2020-01-01','2020-01-31'${legacy?'':fresh?", 'USD'":", 'MYR'"});
     insert into invite_tokens(id,landlord_id,email,role) values(#9,#1,'invited@example.invalid','tenant');`);
   // Historical five-ledger upgrade is supported even for pre-currency/pre-settlement data.
   if (!legacy) await seed(`insert into payments(id,lease_id,amount_paid,payment_date,payment_method,payment_purpose,recorded_by,receipt_number,proof_file_path)
@@ -212,7 +212,7 @@ async function main() {
       }
       assert.deepEqual(await history(db), expected, 'Unexpected change to historical rows or counts');
       if (!legacy) await checkIdentityArchive(db);
-      assert.equal((await db.query('select currency_code from platform_payments')).rows[0].currency_code, legacy ? null : 'MYR');
+      assert.equal((await db.query('select currency_code from platform_payments')).rows[0].currency_code, legacy ? null : mode === '--fresh' ? 'USD' : 'MYR');
       const state = await catalog(db);
       if (first) assert.deepEqual(state, first, 'Rerun changed security catalog');
       first = state;

@@ -234,7 +234,7 @@
       const values = {
         availability, country: text(listing.country_name), title: text(listing.title, listing.property_name || 'Available unit'),
         summary: text(listing.summary, `${text(listing.bedrooms, 0)} bedrooms, ${text(listing.bathrooms, 0)} bathrooms`),
-        area: text(listing.public_area || listing.city), rent: listing.show_rent === false ? 'On request' : listingRent(listing.monthly_rent, currencyCode),
+        area: text(listing.public_area || listing.city), rent: listing.show_rent === false ? 'On request' : listingRent(listing.monthly_rent, listing.currency_code || currencyCode),
         beds: text(listing.bedrooms, 0), available: date(listing.available_from)
       };
       card.querySelectorAll('[data-field]').forEach(field => { field.textContent = values[field.dataset.field]; });

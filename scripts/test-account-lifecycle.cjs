@@ -71,7 +71,7 @@ before(async () => {
     insert into storage.objects(id,bucket_id,name,owner_id) values
       (#223,'lease-documents','demo/old-upload.pdf',#12::text),(#224,'tenant-documents',#5::text || '/' || #208::text || '/scan.pdf',null);
     insert into platform_payments(id,payer_type,landlord_id,amount_paid,period_start,period_end,currency_code)
-      values (#225,'landlord',#13,17,'2020-01-01','2020-01-31','MYR');
+      values (#225,'landlord',#13,17,'2020-01-01','2020-01-31','USD');
     insert into invite_tokens(id,landlord_id,email,role,metadata) values
       (#230,#5,'person-15@example.invalid','tenant',jsonb_build_object('tenant_id',#205::text)),
       (#231,#6,'person-15@example.invalid','tenant',jsonb_build_object('tenant_id',#206::text)),

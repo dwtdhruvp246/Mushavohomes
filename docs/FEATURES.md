@@ -80,6 +80,11 @@ New landlords created directly or invited by IPM/PMC should default to:
 
 ## Finance
 
+- Settings → Operating currency sets one default across the landlord account, IPM or PMC. USD is the initial value. Only the account owner or company leader may change it. Staff inherit the relevant account setting.
+- New rental agreements and asking rents use the landlord’s currency even if a manager records them. Existing leases retain their original currency for rent, proofs and deposits. New repair requests capture the landlord’s currency for subsequent quotes. New management fees and statements use the IPM or company currency.
+- Changing the default never converts or relabels historical amounts. Finance and pending rent separate totals by recorded currency. Records with no currency remain visible outside those totals.
+- New Mushavo subscription pricing, offers, renewals and receipts require USD regardless of the operating currency. Historical receipts and associated refunds retain the original currency.
+
 - Landlord finance belongs only to that landlord.
 - IPM/PMC should not view a landlord's private rental finance page.
 - IPM/PMC personal finance tracks payments they receive from landlords.
@@ -133,7 +138,7 @@ Inspection actions should require the correct property/unit/tenant/lease context
 Public listing flow is enquiry/viewing first, not full document application.
 
 - Public users see only published listings.
-- Public asking rents use the selected country's configured currency. If no currency is available, label it explicitly rather than assuming USD.
+- Public asking rents display the recorded unit currency. Older listings without a recorded code keep the original market fallback. Missing currencies are labelled explicitly. The landlord’s registration country still determines the listing market.
 - Exact address stays hidden.
 - Listing leads are separate from general contact enquiries.
 - Converted leads create tenant-link requests first, not automatic leases.

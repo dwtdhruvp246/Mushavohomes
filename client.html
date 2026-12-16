@@ -1136,10 +1136,11 @@
                       <td class="px-4 py-3 text-slate-700" x-text="formatPricingAmount(plan.currency_code, plan.yearly_amount, plan.custom_price_label)"></td>
                       <td class="max-w-sm whitespace-normal break-words px-4 py-3 text-slate-700" x-text="plan.limits_summary || pricingPlanLimitsSummary(plan)"></td>
                       <td class="px-4 py-3">
-                        <span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="plan.public_active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'" x-text="plan.public_active ? 'Shown' : 'Hidden'"></span>
+                        <span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="plan.currency_code === 'USD' && plan.public_active ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'" x-text="plan.currency_code !== 'USD' ? 'Legacy' : (plan.public_active ? 'Shown' : 'Hidden')"></span>
                       </td>
                       <td class="px-4 py-3">
-                        <button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openPricingPlanModal(plan)">Edit</button>
+                        <button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" x-show="plan.currency_code === 'USD'" @click="openPricingPlanModal(plan)">Edit</button>
+                        <span x-show="plan.currency_code !== 'USD'" class="text-xs text-slate-600">Read only. Use a new plan key for USD pricing.</span>
                       </td>
                     </tr>
                   </template>
@@ -1257,8 +1258,8 @@
               </label>
               <label class="block">
                 <span class="mb-2 block text-sm font-medium text-slate-700">Currency received</span>
-                <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm uppercase" x-model="admin.financeForm.currencyCode" type="text" placeholder="e.g. MYR" maxlength="3" pattern="[A-Za-z]{3}" :readonly="!!admin.financeForm.savedCurrency" :required="!admin.financeForm.id">
-                <small class="text-slate-600" x-text="admin.financeForm.savedCurrency ? 'Original receipt currency.' : (admin.financeForm.id ? 'Unrecorded. Only enter a code if verified from the original payment.' : 'Confirm the three-letter code from the payment. No currency conversion.')"></small>
+                <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm uppercase" x-model="admin.financeForm.currencyCode" type="text" maxlength="3" pattern="[A-Za-z]{3}" :readonly="!admin.financeForm.id || !!admin.financeForm.savedCurrency">
+                <small class="text-slate-600" x-text="admin.financeForm.savedCurrency ? 'Original receipt currency.' : (admin.financeForm.id ? 'Unrecorded. Only enter a code if verified from the original payment.' : 'Record only payments received in USD.')"></small>
               </label>
               <label class="block">
                 <span class="mb-2 block text-sm font-medium text-slate-700">Paid date</span>
@@ -1466,7 +1467,8 @@
                   </label>
                   <label class="block">
                     <span class="mb-2 block text-sm font-medium text-slate-700">Currency code</span>
-                    <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm uppercase outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" maxlength="3" x-model.trim="admin.pricingForm.currencyCode" required>
+                    <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm uppercase outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" maxlength="3" x-model.trim="admin.pricingForm.currencyCode" readonly>
+                    <small class="text-slate-600">All Mushavo platform fees are in USD.</small>
                   </label>
                   <label class="block">
                     <span class="mb-2 block text-sm font-medium text-slate-700">Custom price label</span>
@@ -3115,7 +3117,7 @@
                               <tr class="odd:bg-white even:bg-slate-50/60">
                                 <td class="px-4 py-3 font-semibold text-slate-900" x-text="payment.tenantName"></td>
                                 <td class="px-4 py-3 text-slate-700" x-text="payment.unit"></td>
-                                <td class="px-4 py-3 text-slate-700" x-text="formatCurrency(payment.amount)"></td>
+                                <td class="px-4 py-3 text-slate-700" x-text="formatCurrency(payment.amount, payment.currency_code)"></td>
                                 <td class="px-4 py-3 text-slate-700" x-text="paymentPeriodLabel(payment)"></td>
                                 <td class="px-4 py-3 text-slate-700" x-text="titleCase(payment.method)"></td>
                                 <td class="px-4 py-3">
@@ -3195,7 +3197,7 @@
                         <div class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Property</dt><dd class="mt-1 font-semibold text-slate-900" x-text="dashboard.selectedPayment?.property || '-'"></dd></div>
                         <div class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Unit</dt><dd class="mt-1 font-semibold text-slate-900" x-text="dashboard.selectedPayment?.unit || '-'"></dd></div>
                         <div class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Payment For</dt><dd class="mt-1 font-semibold text-slate-900" x-text="paymentPeriodLabel(dashboard.selectedPayment)"></dd></div>
-                        <div class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Amount</dt><dd class="mt-1 font-semibold text-slate-900" x-text="formatCurrency(dashboard.selectedPayment?.amount ?? dashboard.selectedPayment?.amount_paid ?? dashboard.selectedPayment?.amount_claimed)"></dd></div>
+                        <div class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Amount</dt><dd class="mt-1 font-semibold text-slate-900" x-text="formatCurrency(dashboard.selectedPayment?.amount ?? dashboard.selectedPayment?.amount_paid ?? dashboard.selectedPayment?.amount_claimed, dashboard.selectedPayment?.currency_code)"></dd></div>
                         <div class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Payment Date</dt><dd class="mt-1 font-semibold text-slate-900" x-text="formatDate(dashboard.selectedPayment?.payment_date)"></dd></div>
                         <div class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Method</dt><dd class="mt-1 font-semibold text-slate-900" x-text="titleCase(dashboard.selectedPayment?.payment_method)"></dd></div>
                         <div class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Status</dt><dd class="mt-1 font-semibold" :class="dashboard.selectedPayment?.dashboardKind === 'pending' ? 'text-amber-700' : 'text-emerald-700'" x-text="dashboard.selectedPayment?.dashboardKind === 'pending' ? 'Pending' : 'Approved'"></dd></div>
@@ -3215,7 +3217,7 @@
                       <div class="mb-5 flex items-start justify-between gap-4">
                         <div>
                           <h2 class="text-lg font-bold text-slate-900">Reject Payment Submission</h2>
-                          <p class="mt-1 text-sm text-slate-500" x-text="payments.selectedSubmission ? `${payments.selectedSubmission.tenant?.full_name || 'Tenant'} - ${formatCurrency(payments.selectedSubmission.amount_claimed)}` : ''"></p>
+                          <p class="mt-1 text-sm text-slate-500" x-text="payments.selectedSubmission ? `${payments.selectedSubmission.tenant?.full_name || 'Tenant'} - ${formatCurrency(payments.selectedSubmission.amount_claimed, payments.selectedSubmission.currency_code)}` : ''"></p>
                         </div>
                         <button class="rounded-lg p-2 text-slate-500 hover:bg-slate-100" type="button" @click="closePaymentModal" aria-label="Close modal">
                           <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg>
@@ -3255,7 +3257,7 @@
                         <div class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Unit</dt><dd class="mt-1 font-semibold text-slate-900" x-text="dashboard.selectedLease?.unit || '-'"></dd></div>
                         <div class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Start Date</dt><dd class="mt-1 font-semibold text-slate-900" x-text="formatDate(dashboard.selectedLease?.startDate)"></dd></div>
                         <div class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">End Date</dt><dd class="mt-1 font-semibold text-slate-900" x-text="formatDate(dashboard.selectedLease?.endDate)"></dd></div>
-                        <div x-show="canViewFinancials()" class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Monthly Rent</dt><dd class="mt-1 font-semibold text-slate-900" x-text="formatCurrency(dashboard.selectedLease?.monthlyRent)"></dd></div>
+                        <div x-show="canViewFinancials()" class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Monthly Rent</dt><dd class="mt-1 font-semibold text-slate-900" x-text="formatCurrency(dashboard.selectedLease?.monthlyRent, dashboard.selectedLease?.raw?.currency_code)"></dd></div>
                         <div x-show="canViewFinancials()" class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Deposit</dt><dd class="mt-1 font-semibold text-slate-900" x-text="leaseDepositLabel(dashboard.selectedLease?.raw)"></dd></div>
                       </dl>
                     </section>
@@ -3329,7 +3331,7 @@
                               <h2 class="text-base font-bold text-slate-900" x-text="property.name"></h2>
                               <p x-show="profile?.role === 'management_leader'" class="mt-1 text-xs font-semibold uppercase tracking-wide text-emerald-700" x-text="landlordNameForId(property.landlord_id)"></p>
                               <p class="mt-2 text-sm leading-6 text-slate-600" x-text="property.address"></p>
-                              <p class="text-sm text-slate-500" x-text="property.city"></p>
+                              <p class="text-sm text-slate-500" x-text="[property.city, landlordCurrency(property.landlord_id)].filter(Boolean).join(' · ')"></p>
                             </div>
                             <span x-show="canViewUnits()" class="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700" x-text="`${unitCountForProperty(property.id)} units`"></span>
                           </div>
@@ -3372,8 +3374,8 @@
                         <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="number" min="0" step="0.5" x-model.number="propertyUnit.unitForm.bathrooms" :disabled="propertyUnit.saving || propertyUnit.switchingLandlord" required>
                       </label>
                       <label class="block">
-                        <span class="mb-2 block text-sm font-medium text-slate-700">Monthly rent</span>
-                        <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="number" min="0" step="0.01" x-model.number="propertyUnit.unitForm.monthlyRent" :disabled="propertyUnit.saving || propertyUnit.switchingLandlord" required>
+                        <span class="mb-2 block text-sm font-medium text-slate-700">Monthly rent <span x-text="propertyUnit.unitForm.currencyCode"></span></span>
+                        <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="number" aria-label="Monthly rent" :aria-description="propertyUnit.unitForm.currencyCode" min="0" step="0.01" x-model.number="propertyUnit.unitForm.monthlyRent" :disabled="propertyUnit.saving || propertyUnit.switchingLandlord" required>
                       </label>
                       <button class="self-end rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="propertyUnit.saving || propertyUnit.switchingLandlord">Add Unit</button>
                     </form>
@@ -3405,7 +3407,7 @@
                               <td class="px-4 py-3 text-slate-700" x-text="unit.property?.name || propertyName(unit.property_id)"></td>
                               <td class="px-4 py-3 text-slate-700" x-text="unit.bedrooms"></td>
                               <td class="px-4 py-3 text-slate-700" x-text="unit.bathrooms"></td>
-                              <td x-show="canViewFinancials()" class="px-4 py-3 text-slate-700" x-text="formatCurrency(unit.monthly_rent)"></td>
+                              <td x-show="canViewFinancials()" class="px-4 py-3 text-slate-700" x-text="formatCurrency(unit.monthly_rent, unit.currency_code)"></td>
                               <td class="px-4 py-3">
                                 <span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold" :class="unit.status === 'occupied' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'" x-text="titleCase(unit.status)"></span>
                               </td>
@@ -3450,7 +3452,7 @@
                         <dl class="mt-3 space-y-2 text-sm">
                           <div class="flex justify-between gap-4"><dt class="text-slate-500">Bedrooms</dt><dd class="font-medium text-slate-900" x-text="propertyUnit.selectedUnit?.bedrooms"></dd></div>
                           <div class="flex justify-between gap-4"><dt class="text-slate-500">Bathrooms</dt><dd class="font-medium text-slate-900" x-text="propertyUnit.selectedUnit?.bathrooms"></dd></div>
-                          <div x-show="canViewFinancials()" class="flex justify-between gap-4"><dt class="text-slate-500">Rent</dt><dd class="font-medium text-slate-900" x-text="formatCurrency(propertyUnit.selectedUnit?.monthly_rent)"></dd></div>
+                          <div x-show="canViewFinancials()" class="flex justify-between gap-4"><dt class="text-slate-500">Rent</dt><dd class="font-medium text-slate-900" x-text="formatCurrency(propertyUnit.selectedUnit?.monthly_rent, propertyUnit.selectedUnit?.currency_code)"></dd></div>
                           <div class="flex justify-between gap-4"><dt class="text-slate-500">Status</dt><dd class="font-medium text-slate-900" x-text="titleCase(propertyUnit.selectedUnit?.status || '')"></dd></div>
                         </dl>
                       </div>
@@ -3461,7 +3463,7 @@
                           <div class="mt-3 grid gap-3 text-sm sm:grid-cols-2">
                             <p><span class="text-slate-500">Tenant:</span> <span class="font-medium text-slate-900" x-text="propertyUnit.currentLease.tenant?.full_name || '-'"></span></p>
                             <p><span class="text-slate-500">Lease:</span> <span class="font-medium text-slate-900" x-text="`${formatDate(propertyUnit.currentLease.start_date)} - ${formatDate(propertyUnit.currentLease.end_date)}`"></span></p>
-                            <p x-show="canViewFinancials()"><span class="text-slate-500">Rent:</span> <span class="font-medium text-slate-900" x-text="formatCurrency(propertyUnit.currentLease.monthly_rent)"></span></p>
+                            <p x-show="canViewFinancials()"><span class="text-slate-500">Rent:</span> <span class="font-medium text-slate-900" x-text="formatCurrency(propertyUnit.currentLease.monthly_rent, propertyUnit.currentLease.currency_code)"></span></p>
                             <p x-show="canViewFinancials()"><span class="text-slate-500">Deposit:</span> <span class="font-medium text-slate-900" x-text="leaseDepositLabel(propertyUnit.currentLease)"></span></p>
                             <div class="flex flex-wrap gap-3 sm:col-span-2">
                               <button class="text-sm font-semibold text-emerald-700 underline" type="button" @click="viewCurrentUnitLease">View Lease</button>
@@ -3510,8 +3512,9 @@
                         </label>
                         <template x-if="propertyUnit.editUnitForm.originalRent !== null && canEditUnitRent(propertyUnit.selectedUnit)">
                           <label class="block">
-                            <span class="mb-2 block text-sm font-medium text-slate-700">Monthly rent</span>
-                            <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="number" min="0" step="0.01" x-model.number="propertyUnit.editUnitForm.monthlyRent" required>
+                            <span class="mb-2 block text-sm font-medium text-slate-700">Monthly rent <span x-text="propertyUnit.editUnitForm.currencyCode"></span></span>
+                            <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="number" min="0" step="0.01" x-model.number="propertyUnit.editUnitForm.monthlyRent" aria-label="Monthly rent" :required="!propertyUnit.editUnitForm.differentCurrency">
+                            <small class="text-slate-600" x-show="propertyUnit.editUnitForm.differentCurrency">Leave blank to keep the previous asking rent. Enter a new amount to replace it in the current currency.</small>
                           </label>
                         </template>
                         <button class="self-end rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600" type="submit" :disabled="propertyUnit.saving || propertyUnit.switchingLandlord">Save Unit</button>
@@ -3600,7 +3603,7 @@
 
                         <div class="grid gap-3 lg:grid-cols-2" x-show="propertyUnit.inspectionForm.type === 'move_out'">
                           <label class="block">
-                            <span class="mb-2 block text-sm font-medium text-slate-700">Deposit deduction amount</span>
+                            <span class="mb-2 block text-sm font-medium text-slate-700">Deposit deduction amount <span x-text="inspectionCurrency(propertyUnit.inspectionForm.scope)"></span></span>
                             <input class="w-full rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="number" min="0" step="0.01" x-model.number="propertyUnit.inspectionForm.depositDeductionAmount">
                           </label>
                           <label class="block">
@@ -3671,7 +3674,7 @@
                             <dl class="mt-3 space-y-2 text-sm">
                               <div class="flex justify-between gap-3"><dt class="text-slate-500">Meter readings</dt><dd class="text-right font-medium text-slate-900" x-text="formatInspectionMeterReadings(inspection.meter_readings)"></dd></div>
                               <div class="flex justify-between gap-3"><dt class="text-slate-500">Compared with</dt><dd class="text-right font-medium text-slate-900" x-text="inspectionCompareLabel(inspection)"></dd></div>
-                              <div x-show="Number(inspection.deposit_deduction_amount || 0) > 0" class="flex justify-between gap-3"><dt class="text-slate-500">Deposit deduction</dt><dd class="text-right font-medium text-red-600" x-text="formatCurrency(inspection.deposit_deduction_amount)"></dd></div>
+                              <div x-show="Number(inspection.deposit_deduction_amount || 0) > 0" class="flex justify-between gap-3"><dt class="text-slate-500">Deposit deduction</dt><dd class="text-right font-medium text-red-600" x-text="formatCurrency(inspection.deposit_deduction_amount, inspectionCurrency(inspection))"></dd></div>
                             </dl>
                             <p class="mt-3 whitespace-pre-wrap text-sm text-slate-600" x-text="inspection.summary_notes || 'No summary notes.'"></p>
                             <div class="mt-3 rounded-lg bg-slate-50 p-3">
@@ -3748,11 +3751,11 @@
                             <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="date" x-model="propertyUnit.assignForm.endDate" required>
                           </label>
                           <label class="block">
-                            <span class="mb-2 block text-sm font-medium text-slate-700">Monthly rent</span>
+                            <span class="mb-2 block text-sm font-medium text-slate-700">Monthly rent <span x-text="propertyUnit.assignForm.rentCurrency"></span></span>
                             <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="number" min="0" step="0.01" x-model.number="propertyUnit.assignForm.rent" required>
                           </label>
                           <label class="block">
-                            <span class="mb-2 block text-sm font-medium text-slate-700">Deposit</span>
+                            <span class="mb-2 block text-sm font-medium text-slate-700">Deposit <span x-text="propertyUnit.assignForm.rentCurrency"></span></span>
                             <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="number" min="0" step="0.01" x-model.number="propertyUnit.assignForm.depositAmount">
                           </label>
                           <label class="flex self-end items-center gap-2 rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm font-medium text-slate-700">
@@ -3836,7 +3839,7 @@
                                 <tr>
                                   <td class="px-4 py-3 font-semibold text-slate-900" x-text="payment.receipt_number || '-'"></td>
                                   <td class="px-4 py-3" x-text="paymentPeriodLabel(payment)"></td>
-                                  <td class="px-4 py-3" x-text="formatCurrency(payment.amount_paid)"></td>
+                                  <td class="px-4 py-3" x-text="formatCurrency(payment.amount_paid, payment.currency_code)"></td>
                                   <td class="px-4 py-3" x-text="formatDate(payment.payment_date)"></td>
                                   <td class="px-4 py-3" x-text="titleCase(payment.payment_method)"></td>
                                   <td class="max-w-48 truncate px-4 py-3" x-text="payment.notes || '-'"></td>
@@ -4095,7 +4098,7 @@
                             <tbody class="divide-y divide-slate-200">
                               <template x-if="tenantLease.selectedTenantLeases.length === 0"><tr><td class="px-4 py-6 text-center text-sm text-slate-500" colspan="5">No leases.</td></tr></template>
                               <template x-for="lease in tenantLease.selectedTenantLeases" :key="lease.id">
-                                <tr><td class="px-4 py-3 font-semibold text-slate-900" x-text="leaseUnitLabel(lease)"></td><td class="px-4 py-3" x-text="`${formatDate(lease.start_date)} - ${formatDate(lease.end_date)}`"></td><td x-show="canViewFinancials()" class="px-4 py-3" x-text="formatCurrency(lease.monthly_rent)"></td><td class="px-4 py-3" x-text="titleCase(lease.status)"></td><td class="px-4 py-3"><button x-show="canTerminateLeases() && lease.status === 'active'" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="deleteLease(lease)">Terminate</button></td></tr>
+                                <tr><td class="px-4 py-3 font-semibold text-slate-900" x-text="leaseUnitLabel(lease)"></td><td class="px-4 py-3" x-text="`${formatDate(lease.start_date)} - ${formatDate(lease.end_date)}`"></td><td x-show="canViewFinancials()" class="px-4 py-3" x-text="formatCurrency(lease.monthly_rent, lease.currency_code)"></td><td class="px-4 py-3" x-text="titleCase(lease.status)"></td><td class="px-4 py-3"><button x-show="canTerminateLeases() && lease.status === 'active'" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="deleteLease(lease)">Terminate</button></td></tr>
                               </template>
                             </tbody>
                           </table>
@@ -4110,7 +4113,7 @@
                             <tbody class="divide-y divide-slate-200">
                               <template x-if="tenantLease.selectedTenantPayments.length === 0"><tr><td class="px-4 py-6 text-center text-sm text-slate-500" colspan="7">No payments.</td></tr></template>
                               <template x-for="payment in tenantLease.selectedTenantPayments" :key="payment.id">
-                                <tr><td class="px-4 py-3 font-semibold text-slate-900" x-text="payment.receipt_number || '-'"></td><td class="px-4 py-3" x-text="paymentPeriodLabel(payment)"></td><td class="px-4 py-3" x-text="formatCurrency(payment.amount_paid)"></td><td class="px-4 py-3" x-text="formatDate(payment.payment_date)"></td><td class="px-4 py-3" x-text="titleCase(payment.payment_method)"></td><td class="max-w-48 truncate px-4 py-3" x-text="payment.notes || '-'"></td><td class="px-4 py-3"><button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="downloadReceipt(payment)">Download Receipt</button></td></tr>
+                                <tr><td class="px-4 py-3 font-semibold text-slate-900" x-text="payment.receipt_number || '-'"></td><td class="px-4 py-3" x-text="paymentPeriodLabel(payment)"></td><td class="px-4 py-3" x-text="formatCurrency(payment.amount_paid, payment.currency_code)"></td><td class="px-4 py-3" x-text="formatDate(payment.payment_date)"></td><td class="px-4 py-3" x-text="titleCase(payment.payment_method)"></td><td class="max-w-48 truncate px-4 py-3" x-text="payment.notes || '-'"></td><td class="px-4 py-3"><button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="downloadReceipt(payment)">Download Receipt</button></td></tr>
                               </template>
                             </tbody>
                           </table>
@@ -4150,7 +4153,7 @@
                       </label>
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Property</span>
-                        <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="tenantLease.leaseForm.propertyId" @change="tenantLease.leaseForm.unitId = ''; tenantLease.leaseForm.rent = 0" required x-effect='$nextTick(() => { $el.value = tenantLease.leaseForm.propertyId ?? "" })'>
+                        <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="tenantLease.leaseForm.propertyId" @change="resetLeaseUnit()" required x-effect='$nextTick(() => { $el.value = tenantLease.leaseForm.propertyId ?? "" })'>
                           <option value="">Select property</option>
                           <template x-for="property in propertiesForLeaseForm()" :key="property.id"><option :value="property.id" x-text="property.name"></option></template>
                         </select>
@@ -4171,12 +4174,12 @@
                         <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="date" x-model="tenantLease.leaseForm.endDate" required>
                       </label>
                       <label class="block">
-                        <span class="mb-2 block text-sm font-medium text-slate-700">Rent</span>
-                        <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="number" min="0" step="0.01" x-model.number="tenantLease.leaseForm.rent" required>
+                        <span class="mb-2 block text-sm font-medium text-slate-700">Rent <span x-text="leaseFormCurrency()"></span></span>
+                        <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="number" aria-label="Rent" :aria-description="tenantLease.leaseForm.rentCurrency" min="0" step="0.01" x-model.number="tenantLease.leaseForm.rent" required>
                       </label>
                       <label class="block">
-                        <span class="mb-2 block text-sm font-medium text-slate-700">Deposit</span>
-                        <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="number" min="0" step="0.01" x-model.number="tenantLease.leaseForm.depositAmount">
+                        <span class="mb-2 block text-sm font-medium text-slate-700">Deposit <span x-text="leaseFormCurrency()"></span></span>
+                        <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="number" aria-label="Deposit" :aria-description="tenantLease.leaseForm.rentCurrency" min="0" step="0.01" x-model.number="tenantLease.leaseForm.depositAmount">
                       </label>
                       <template x-if="tenantLease.showLeaseForm">
                         <label x-show="canUploadLeaseDocuments() && !tenantLease.leaseForm.documentFile" class="block xl:col-span-2">
@@ -4347,7 +4350,7 @@
                         <tbody class="divide-y divide-slate-200">
                           <template x-if="!tenantLease.loading && tenantLease.leases.length === 0"><tr><td class="px-4 py-8 text-center text-sm text-slate-500" colspan="8">No leases yet.</td></tr></template>
                           <template x-for="lease in tenantLease.leases" :key="lease.id">
-                            <tr class="odd:bg-white even:bg-slate-50/60"><td class="px-4 py-3 font-semibold text-slate-900" x-text="lease.tenant?.full_name || '-'"></td><td class="px-4 py-3" x-text="leasePropertyLabel(lease)"></td><td class="px-4 py-3" x-text="leaseUnitLabel(lease)"></td><td class="px-4 py-3" x-text="`${formatDate(lease.start_date)} - ${formatDate(lease.end_date)}`"></td><td class="px-4 py-3" x-text="formatCurrency(lease.monthly_rent)"></td><td class="px-4 py-3" x-text="titleCase(lease.status)"></td><td class="px-4 py-3" x-text="leaseDocumentLabel(lease)"></td><td class="px-4 py-3"><div class="flex flex-wrap gap-2"><button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="viewLease(lease)">View</button><button x-show="canTerminateLeases() && lease.status === 'active'" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="deleteLease(lease)">Terminate</button></div></td></tr>
+                            <tr class="odd:bg-white even:bg-slate-50/60"><td class="px-4 py-3 font-semibold text-slate-900" x-text="lease.tenant?.full_name || '-'"></td><td class="px-4 py-3" x-text="leasePropertyLabel(lease)"></td><td class="px-4 py-3" x-text="leaseUnitLabel(lease)"></td><td class="px-4 py-3" x-text="`${formatDate(lease.start_date)} - ${formatDate(lease.end_date)}`"></td><td class="px-4 py-3" x-text="formatCurrency(lease.monthly_rent, lease.currency_code)"></td><td class="px-4 py-3" x-text="titleCase(lease.status)"></td><td class="px-4 py-3" x-text="leaseDocumentLabel(lease)"></td><td class="px-4 py-3"><div class="flex flex-wrap gap-2"><button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="viewLease(lease)">View</button><button x-show="canTerminateLeases() && lease.status === 'active'" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="deleteLease(lease)">Terminate</button></div></td></tr>
                           </template>
                         </tbody>
                       </table>
@@ -4358,7 +4361,7 @@
                     <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"><div><h2 class="text-lg font-bold text-slate-900">Lease Detail</h2><p class="mt-1 text-sm text-slate-500" x-text="tenantLease.selectedLease ? `${tenantLease.selectedLease.tenant?.full_name || '-'} - ${leaseUnitLabel(tenantLease.selectedLease)}` : ''"></p></div><button x-show="canTerminateLeases() && tenantLease.selectedLease?.status === 'active'" class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-100" type="button" @click="deleteLease(tenantLease.selectedLease)">Terminate Lease</button></div>
                     <div class="grid gap-4 lg:grid-cols-4">
                       <div class="rounded-lg border border-slate-200 bg-slate-50 p-4"><p class="text-sm text-slate-500">Dates</p><p class="mt-2 font-semibold text-slate-900" x-text="tenantLease.selectedLease ? `${formatDate(tenantLease.selectedLease.start_date)} - ${formatDate(tenantLease.selectedLease.end_date)}` : '-'"></p></div>
-                      <div class="rounded-lg border border-slate-200 bg-slate-50 p-4"><p class="text-sm text-slate-500">Monthly Rent</p><p class="mt-2 font-semibold text-slate-900" x-text="formatCurrency(tenantLease.selectedLease?.monthly_rent)"></p></div>
+                      <div class="rounded-lg border border-slate-200 bg-slate-50 p-4"><p class="text-sm text-slate-500">Monthly Rent</p><p class="mt-2 font-semibold text-slate-900" x-text="formatCurrency(tenantLease.selectedLease?.monthly_rent, tenantLease.selectedLease?.currency_code)"></p></div>
                       <div class="rounded-lg border border-slate-200 bg-slate-50 p-4"><p class="text-sm text-slate-500">Deposit</p><p class="mt-2 font-semibold text-slate-900" x-text="leaseDepositLabel(tenantLease.selectedLease)"></p></div>
                       <div class="rounded-lg border border-slate-200 bg-slate-50 p-4"><p class="text-sm text-slate-500">Agreement</p><button x-show="canViewLeaseDocuments() && leaseDocumentPath(tenantLease.selectedLease)" class="mt-2 text-sm font-semibold text-emerald-700 underline" type="button" @click="openLeaseDocument(tenantLease.selectedLease)">Download PDF</button><p x-show="!leaseDocumentPath(tenantLease.selectedLease)" class="mt-2 text-sm font-semibold text-slate-900">No PDF uploaded</p><p x-show="leaseDocumentPath(tenantLease.selectedLease) && !canViewLeaseDocuments()" class="mt-2 text-sm font-semibold text-slate-900">Hidden by permission</p></div>
                     </div>
@@ -4467,14 +4470,14 @@
                             </select>
                           </label>
                           <label class="block">
-                            <span class="mb-2 block text-sm font-medium text-slate-700">Deductions</span>
+                            <span class="mb-2 block text-sm font-medium text-slate-700">Deductions <span x-text="tenantLease.selectedLease?.currency_code"></span></span>
                             <input class="w-full rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="number" min="0" step="0.01" x-model.number="tenantLease.depositSettlementForm.deductionsAmount" :disabled="!canEditLeases()">
                           </label>
                           <div class="rounded-lg bg-slate-50 p-3 text-sm">
                             <span class="text-slate-500">Estimated refund</span>
-                            <span class="ml-2 font-bold text-slate-900" x-text="selectedLeaseDepositRefund() == null ? 'Needs review' : formatCurrency(selectedLeaseDepositRefund())"></span>
+                            <span class="ml-2 font-bold text-slate-900" x-text="selectedLeaseDepositRefund() == null ? 'Needs review' : formatCurrency(selectedLeaseDepositRefund(), tenantLease.selectedLease?.currency_code)"></span>
                           </div>
-                          <p x-show="tenantLease.selectedLeaseDepositSettlement" class="text-xs text-slate-600">Last recorded refund: <span x-text="formatCurrency(tenantLease.selectedLeaseDepositSettlement?.refund_amount)"></span></p>
+                          <p x-show="tenantLease.selectedLeaseDepositSettlement" class="text-xs text-slate-600">Last recorded refund: <span x-text="formatCurrency(tenantLease.selectedLeaseDepositSettlement?.refund_amount, tenantLease.selectedLease?.currency_code)"></span></p>
                           <label class="block">
                             <span class="mb-2 block text-sm font-medium text-slate-700">Landlord notes</span>
                             <textarea class="min-h-20 w-full rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model.trim="tenantLease.depositSettlementForm.notes" :disabled="!canEditLeases()"></textarea>
@@ -4532,7 +4535,7 @@
                           <thead class="bg-white text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-4 py-3">Receipt</th><th class="px-4 py-3">Period</th><th class="px-4 py-3">Amount</th><th class="px-4 py-3">Date</th><th class="px-4 py-3">Method</th><th class="px-4 py-3">Notes</th><th class="px-4 py-3">Actions</th></tr></thead>
                           <tbody class="divide-y divide-slate-200">
                             <template x-if="tenantLease.selectedLeasePayments.length === 0"><tr><td class="px-4 py-6 text-center text-sm text-slate-500" colspan="7">No payments.</td></tr></template>
-                            <template x-for="payment in tenantLease.selectedLeasePayments" :key="payment.id"><tr><td class="px-4 py-3 font-semibold text-slate-900" x-text="payment.receipt_number || '-'"></td><td class="px-4 py-3" x-text="paymentPeriodLabel(payment)"></td><td class="px-4 py-3" x-text="formatCurrency(payment.amount_paid)"></td><td class="px-4 py-3" x-text="formatDate(payment.payment_date)"></td><td class="px-4 py-3" x-text="titleCase(payment.payment_method)"></td><td class="max-w-48 truncate px-4 py-3" x-text="payment.notes || '-'"></td><td class="px-4 py-3"><button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="downloadReceipt(payment, tenantLease.selectedLease)">Download Receipt</button></td></tr></template>
+                            <template x-for="payment in tenantLease.selectedLeasePayments" :key="payment.id"><tr><td class="px-4 py-3 font-semibold text-slate-900" x-text="payment.receipt_number || '-'"></td><td class="px-4 py-3" x-text="paymentPeriodLabel(payment)"></td><td class="px-4 py-3" x-text="formatCurrency(payment.amount_paid, payment.currency_code)"></td><td class="px-4 py-3" x-text="formatDate(payment.payment_date)"></td><td class="px-4 py-3" x-text="titleCase(payment.payment_method)"></td><td class="max-w-48 truncate px-4 py-3" x-text="payment.notes || '-'"></td><td class="px-4 py-3"><button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="downloadReceipt(payment, tenantLease.selectedLease)">Download Receipt</button></td></tr></template>
                           </tbody>
                         </table>
                       </div>
@@ -4575,7 +4578,7 @@
                       <ul class="mt-2 space-y-1"><template x-for="item in payments.endedReview" :key="item.id"><li x-text="item.label"></li></template></ul>
                     </details>
                     <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                      <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-soft"><p class="text-xs font-medium text-slate-500 sm:text-sm">Total Pending Rent</p><p class="mt-1 text-xl font-bold text-amber-700 sm:text-2xl" x-text="formatCurrency(pendingRentStats().total)"></p></div>
+                      <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-soft"><p class="text-xs font-medium text-slate-500 sm:text-sm">Total Pending Rent</p><p class="mt-1 text-xl font-bold text-amber-700 sm:text-2xl" x-text="pendingRentTotals()"></p></div>
                       <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-soft"><p class="text-xs font-medium text-slate-500 sm:text-sm">Tenants</p><p class="mt-1 text-xl font-bold text-slate-900 sm:text-2xl" x-text="pendingRentStats().tenants"></p></div>
                       <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-soft"><p class="text-xs font-medium text-slate-500 sm:text-sm">Rent Periods</p><p class="mt-1 text-xl font-bold text-slate-900 sm:text-2xl" x-text="pendingRentStats().periods"></p></div>
                       <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-soft"><p class="text-xs font-medium text-slate-500 sm:text-sm">Proofs to Review</p><p class="mt-1 text-xl font-bold text-sky-700 sm:text-2xl" x-text="pendingRentStats().awaitingReview"></p></div>
@@ -4610,10 +4613,10 @@
                                 <td class="px-4 py-3"><p class="font-semibold text-slate-900" x-text="row.tenantName"></p><p class="text-xs text-slate-500" x-text="row.tenantEmail || '-' "></p></td>
                                 <td class="px-4 py-3"><p class="font-semibold text-slate-900" x-text="row.propertyName"></p><p class="text-xs text-slate-500" x-text="`Unit ${row.unitNumber}`"></p></td>
                                 <td class="px-4 py-3 text-slate-700"><span x-text="row.periodLabel"></span><small x-show="row.ended" class="block">Ended lease</small></td>
-                                <td class="px-4 py-3 text-slate-700" x-text="formatCurrency(row.monthlyRent)"></td>
-                                <td class="px-4 py-3 text-emerald-700" x-text="formatCurrency(row.verifiedPaid)"></td>
-                                <td class="px-4 py-3" :class="row.submittedAmount > 0 ? 'font-semibold text-sky-700' : 'text-slate-400'" x-text="row.submittedAmount > 0 ? formatCurrency(row.submittedAmount) : '-' "></td>
-                                <td class="px-4 py-3 font-bold text-amber-700" x-text="formatCurrency(row.amountPending)"></td>
+                                <td class="px-4 py-3 text-slate-700" x-text="formatCurrency(row.monthlyRent, row.currency_code)"></td>
+                                <td class="px-4 py-3 text-emerald-700" x-text="formatCurrency(row.verifiedPaid, row.currency_code)"></td>
+                                <td class="px-4 py-3" :class="row.submittedAmount > 0 ? 'font-semibold text-sky-700' : 'text-slate-400'" x-text="row.submittedAmount > 0 ? formatCurrency(row.submittedAmount, row.currency_code) : '-' "></td>
+                                <td class="px-4 py-3 font-bold text-amber-700" x-text="formatCurrency(row.amountPending, row.currency_code)"></td>
                                 <td class="px-4 py-3"><span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold" :class="pendingRentStatusBadgeClass(row.status)" x-text="pendingRentStatusLabel(row.status)"></span></td>
                                 <td class="px-4 py-3">
                                   <button x-show="row.submittedAmount > 0" class="rounded-lg border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-semibold text-sky-700 hover:bg-sky-100" type="button" @click="payments.activeTab = 'pending'">Review submission</button>
@@ -4653,7 +4656,7 @@
                             <tr class="odd:bg-white even:bg-slate-50/60">
                               <td class="px-4 py-3 font-semibold text-slate-900" x-text="submission.tenant?.full_name || '-'"></td>
                               <td class="px-4 py-3 text-slate-700" x-text="paymentUnitLabel(submission)"></td>
-                              <td class="px-4 py-3 text-slate-700" x-text="formatCurrency(submission.amount_claimed)"></td>
+                              <td class="px-4 py-3 text-slate-700" x-text="formatCurrency(submission.amount_claimed, submission.currency_code)"></td>
                               <td class="px-4 py-3 text-slate-700" x-text="paymentPeriodLabel(submission)"></td>
                               <td class="px-4 py-3 text-slate-700" x-text="formatDate(submission.payment_date)"></td>
                               <td class="px-4 py-3 text-slate-700" x-text="titleCase(submission.payment_method)"></td>
@@ -4701,7 +4704,7 @@
                               <td class="px-4 py-3 font-semibold text-slate-900" x-text="payment.receipt_number || '-'"></td>
                               <td class="px-4 py-3 text-slate-700" x-text="payment.lease?.tenant?.full_name || '-'"></td>
                               <td class="px-4 py-3 text-slate-700" x-text="paymentUnitLabel(payment)"></td>
-                              <td class="px-4 py-3 text-slate-700" x-text="formatCurrency(payment.amount_paid)"></td>
+                              <td class="px-4 py-3 text-slate-700" x-text="formatCurrency(payment.amount_paid, payment.currency_code)"></td>
                               <td class="px-4 py-3 text-slate-700" x-text="paymentPeriodLabel(payment)"></td>
                               <td class="px-4 py-3 text-slate-700" x-text="formatDate(payment.payment_date)"></td>
                               <td class="px-4 py-3 text-slate-700" x-text="titleCase(payment.payment_method)"></td>
@@ -4803,7 +4806,7 @@
                       <div class="mb-5 flex items-start justify-between gap-4">
                         <div>
                           <h2 class="text-lg font-bold text-slate-900">Reject Payment Submission</h2>
-                          <p class="mt-1 text-sm text-slate-500" x-text="payments.selectedSubmission ? `${payments.selectedSubmission.tenant?.full_name || 'Tenant'} - ${formatCurrency(payments.selectedSubmission.amount_claimed)}` : ''"></p>
+                          <p class="mt-1 text-sm text-slate-500" x-text="payments.selectedSubmission ? `${payments.selectedSubmission.tenant?.full_name || 'Tenant'} - ${formatCurrency(payments.selectedSubmission.amount_claimed, payments.selectedSubmission.currency_code)}` : ''"></p>
                         </div>
                         <button class="rounded-lg p-2 text-slate-500 hover:bg-slate-100" type="button" @click="closePaymentModal" aria-label="Close modal">
                           <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg>
@@ -4895,6 +4898,18 @@
                           </template>
                         </select>
                       </label>
+                      <div>
+                        <label class="block">
+                          <span class="mb-2 block text-sm font-medium text-slate-700">Currency code</span>
+                          <input class="w-full rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700" :value="finance.partnerPaymentForm.currencyCode" readonly>
+                        </label>
+                        <div class="mt-2 text-sm text-amber-800" x-show="finance.partnerPaymentForm.currencyCode && finance.partnerPaymentForm.currencyCode !== operatingCurrency()">
+                          <p>The account currency changed. Review the amounts before continuing.</p>
+                          <button type="button" class="mt-1 font-semibold underline" @click="reviewFinanceCurrency(finance.partnerPaymentForm)" :disabled="finance.partnerPaymentSaving">
+                            <span>Use current currency</span> <span x-text="operatingCurrency()"></span>
+                          </button>
+                        </div>
+                      </div>
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Amount</span>
                         <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="number" min="0" step="0.01" x-model.number="finance.partnerPaymentForm.amount" required>
@@ -4916,27 +4931,31 @@
                         <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" x-model.trim="finance.partnerPaymentForm.notes" placeholder="Optional payment notes">
                       </label>
                       <div class="flex items-end">
-                        <button class="w-full rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="finance.partnerPaymentSaving || !canRecordPartnerPayment()">Record Payment</button>
+                        <button class="w-full rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="finance.partnerPaymentForm.currencyCode !== operatingCurrency() || finance.partnerPaymentSaving || !canRecordPartnerPayment()">Record Payment</button>
                       </div>
                     </form>
                   </section>
 
+                  <p class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" x-show="filteredFinanceSummary().unrecorded">
+                    <strong x-text="filteredFinanceSummary().unrecorded"></strong>
+                    <span>Payments excluded from totals and charts because their currency is unrecorded</span>
+                  </p>
                   <section class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                    <article class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
+                    <article class="min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
                       <p class="text-sm font-medium text-slate-500" x-text="partnerFinanceMode() ? 'Total Received' : 'Total Revenue'"></p>
-                      <p class="mt-2 text-3xl font-bold text-emerald-700" x-text="formatCurrency(filteredFinanceSummary().totalRevenue)"></p>
+                      <p class="mt-2 whitespace-pre-line break-words text-xl font-bold text-emerald-700" x-text="financeSummaryLabel('totalRevenue')"></p>
                     </article>
-                    <article class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
+                    <article class="min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
                       <p class="text-sm font-medium text-slate-500">This Month</p>
-                      <p class="mt-2 text-3xl font-bold text-slate-900" x-text="formatCurrency(filteredFinanceSummary().monthRevenue)"></p>
+                      <p class="mt-2 whitespace-pre-line break-words text-xl font-bold text-slate-900" x-text="financeSummaryLabel('monthRevenue')"></p>
                     </article>
-                    <article class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
+                    <article class="min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
                       <p class="text-sm font-medium text-slate-500">This Year</p>
-                      <p class="mt-2 text-3xl font-bold text-slate-900" x-text="formatCurrency(filteredFinanceSummary().yearRevenue)"></p>
+                      <p class="mt-2 whitespace-pre-line break-words text-xl font-bold text-slate-900" x-text="financeSummaryLabel('yearRevenue')"></p>
                     </article>
-                    <article class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
+                    <article class="min-w-0 rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
                       <p class="text-sm font-medium text-slate-500">Average Payment</p>
-                      <p class="mt-2 text-3xl font-bold text-slate-900" x-text="formatCurrency(filteredFinanceSummary().averagePayment)"></p>
+                      <p class="mt-2 whitespace-pre-line break-words text-xl font-bold text-slate-900" x-text="financeSummaryLabel('averagePayment')"></p>
                     </article>
                   </section>
 
@@ -4958,6 +4977,18 @@
                           </template>
                         </select>
                       </label>
+                      <div>
+                        <label class="block">
+                          <span class="mb-2 block text-sm font-medium text-slate-700">Currency code</span>
+                          <input class="w-full rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700" :value="finance.reconciliationForm.currencyCode" readonly>
+                        </label>
+                        <div class="mt-2 text-sm text-amber-800" x-show="finance.reconciliationForm.currencyCode && finance.reconciliationForm.currencyCode !== operatingCurrency()">
+                          <p>The account currency changed. Review the amounts before continuing.</p>
+                          <button type="button" class="mt-1 font-semibold underline" @click="reviewFinanceCurrency(finance.reconciliationForm)" :disabled="finance.reconciliationSaving">
+                            <span>Use current currency</span> <span x-text="operatingCurrency()"></span>
+                          </button>
+                        </div>
+                      </div>
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">From</span>
                         <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="date" x-model="finance.reconciliationForm.periodStart" required>
@@ -4983,7 +5014,7 @@
                         <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" x-model.trim="finance.reconciliationForm.notes" placeholder="Optional statement notes">
                       </label>
                       <div class="flex items-end">
-                        <button class="w-full rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="finance.reconciliationSaving">Send Statement</button>
+                        <button class="w-full rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="finance.reconciliationForm.currencyCode !== operatingCurrency() || finance.reconciliationSaving">Send Statement</button>
                       </div>
                     </form>
 
@@ -4998,10 +5029,10 @@
                             <tr class="odd:bg-white even:bg-slate-50/60">
                               <td class="px-4 py-3"><p class="font-semibold text-slate-900" x-text="statement.landlordName"></p><p class="mt-1 text-xs text-slate-500" x-text="statement.partnerName"></p></td>
                               <td class="px-4 py-3 text-slate-700" x-text="`${formatDate(statement.period_start)} - ${formatDate(statement.period_end)}`"></td>
-                              <td class="px-4 py-3 text-slate-700" x-text="formatCurrency(statement.gross_collected)"></td>
-                              <td class="px-4 py-3 text-slate-700" x-text="formatCurrency(statement.management_fee)"></td>
-                              <td class="px-4 py-3 text-slate-700" x-text="formatCurrency(statement.expenses)"></td>
-                              <td class="px-4 py-3 font-semibold text-emerald-700" x-text="formatCurrency(statement.owner_distribution)"></td>
+                              <td class="px-4 py-3 text-slate-700" x-text="formatCurrency(statement.gross_collected, statement.currency_code)"></td>
+                              <td class="px-4 py-3 text-slate-700" x-text="formatCurrency(statement.management_fee, statement.currency_code)"></td>
+                              <td class="px-4 py-3 text-slate-700" x-text="formatCurrency(statement.expenses, statement.currency_code)"></td>
+                              <td class="px-4 py-3 font-semibold text-emerald-700" x-text="formatCurrency(statement.owner_distribution, statement.currency_code)"></td>
                               <td class="px-4 py-3"><span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="ownerStatementBadgeClass(statement.status)" x-text="titleCase(statement.status)"></span></td>
                               <td class="px-4 py-3">
                                 <div class="flex flex-wrap gap-2">
@@ -5022,18 +5053,23 @@
                       <div class="border-b border-slate-200 px-4 py-3">
                         <h2 class="text-sm font-semibold text-slate-900" x-text="partnerFinanceMode() ? 'Monthly Income' : 'Monthly Revenue'"></h2>
                       </div>
-                      <div class="grid min-h-56 items-end gap-3 p-5 sm:grid-cols-6 lg:grid-cols-12">
-                        <template x-if="financeChartBars().length === 0">
-                          <p class="col-span-full py-12 text-center text-sm text-slate-500">No chart data for the selected filters.</p>
-                        </template>
-                        <template x-for="bar in financeChartBars()" :key="bar.month">
-                          <div class="flex h-48 flex-col justify-end gap-2">
-                            <div class="text-center text-[11px] font-semibold text-slate-600" x-text="formatCurrency(bar.total)"></div>
-                            <div class="rounded-t bg-emerald-500" :style="`height: ${bar.height}%; min-height: ${bar.total > 0 ? 12 : 2}px`"></div>
-                            <div class="truncate text-center text-[11px] text-slate-500" x-text="bar.label"></div>
+                      <template x-if="!financeChartSeries().length">
+                        <p class="py-12 text-center text-sm text-slate-500">No chart data for the selected filters.</p>
+                      </template>
+                      <template x-for="series in financeChartSeries()" :key="series.currency_code">
+                        <div class="border-t border-slate-100 p-5">
+                          <h3 class="text-sm font-semibold text-slate-700" x-text="series.currency_code"></h3>
+                          <div class="mt-3 grid grid-cols-3 items-end gap-3 sm:grid-cols-6 lg:grid-cols-12">
+                            <template x-for="bar in series.bars" :key="bar.month">
+                              <div class="flex h-48 min-w-0 flex-col justify-end gap-2">
+                                <div class="break-words text-center text-[11px] font-semibold text-slate-600" x-text="formatCurrency(bar.total, series.currency_code)"></div>
+                                <div class="rounded-t bg-emerald-500" :style="'height: ' + bar.height + '%; min-height: 2px'"></div>
+                                <div class="truncate text-center text-[11px] text-slate-500" x-text="bar.month"></div>
+                              </div>
+                            </template>
                           </div>
-                        </template>
-                      </div>
+                        </div>
+                      </template>
                     </section>
 
                     <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
@@ -5047,8 +5083,8 @@
                           </thead>
                           <tbody class="divide-y divide-slate-200">
                             <template x-if="!finance.loading && filteredFinanceByProperty().length === 0"><tr><td class="px-4 py-8 text-center text-sm text-slate-500" colspan="3" x-text="partnerFinanceMode() ? 'No landlord payments yet.' : 'No revenue yet.'"></td></tr></template>
-                            <template x-for="row in filteredFinanceByProperty()" :key="row.groupId">
-                              <tr><td class="px-4 py-3 font-semibold text-slate-900" x-text="row.property"></td><td class="px-4 py-3 text-slate-700" x-text="row.count"></td><td class="px-4 py-3 text-slate-700" x-text="formatCurrency(row.total)"></td></tr>
+                            <template x-for="row in filteredFinanceByProperty()" :key="row.key">
+                              <tr><td class="px-4 py-3 font-semibold text-slate-900" x-text="row.property"></td><td class="px-4 py-3 text-slate-700" x-text="row.count"></td><td class="px-4 py-3 text-slate-700" x-text="row.currency_code ? formatCurrency(row.total, row.currency_code) : 'Currency unrecorded'"></td></tr>
                             </template>
                           </tbody>
                         </table>
@@ -5067,7 +5103,7 @@
                           <tbody class="divide-y divide-slate-200">
                             <template x-if="!finance.loading && filteredFinancePayments().length === 0"><tr><td class="px-4 py-8 text-center text-sm text-slate-500" colspan="7" x-text="partnerFinanceMode() ? 'No landlord payments recorded.' : 'No verified payments.'"></td></tr></template>
                             <template x-for="payment in filteredFinancePayments().slice(0, 20)" :key="payment.id || payment.groupId">
-                              <tr><td class="px-4 py-3 font-semibold text-slate-900" x-text="partnerFinanceMode() ? payment.groupLabel : payment.tenant"></td><td class="px-4 py-3 text-slate-700"><span x-text="payment.unit"></span><p x-show="!partnerFinanceMode()" class="text-xs text-slate-500" x-text="payment.groupLabel"></p></td><td class="px-4 py-3 text-slate-700" x-text="payment.period"></td><td class="px-4 py-3 text-slate-700" x-text="formatCurrency(payment.amount)"></td><td class="px-4 py-3 text-slate-700" x-text="formatDate(payment.date)"></td><td class="max-w-48 truncate px-4 py-3 text-slate-700" x-text="payment.notes || '-'"></td><td class="px-4 py-3"><button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="downloadReceipt(payment)">Download Receipt</button></td></tr>
+                              <tr><td class="px-4 py-3 font-semibold text-slate-900" x-text="partnerFinanceMode() ? payment.groupLabel : payment.tenant"></td><td class="px-4 py-3 text-slate-700"><span x-text="payment.unit"></span><p x-show="!partnerFinanceMode()" class="text-xs text-slate-500" x-text="payment.groupLabel"></p></td><td class="px-4 py-3 text-slate-700" x-text="payment.period"></td><td class="px-4 py-3 text-slate-700" x-text="formatCurrency(payment.amount, payment.currency_code)"></td><td class="px-4 py-3 text-slate-700" x-text="formatDate(payment.date)"></td><td class="max-w-48 truncate px-4 py-3 text-slate-700" x-text="payment.notes || '-'"></td><td class="px-4 py-3"><button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="downloadReceipt(payment)">Download Receipt</button></td></tr>
                             </template>
                           </tbody>
                         </table>
@@ -5391,7 +5427,7 @@
                               <td class="px-4 py-3"><span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="maintenanceBadgeClass(request.status)" x-text="titleCase(request.status)"></span></td>
                               <td class="px-4 py-3 text-slate-700" x-text="staffName(request.assigned_to_staff_id)"></td>
                               <td class="px-4 py-3 text-slate-700" x-text="request.scheduled_for ? formatDateTime(request.scheduled_for) : '-'"></td>
-                              <td class="px-4 py-3 text-slate-700" x-text="request.final_cost !== null && request.final_cost !== undefined ? formatCurrency(request.final_cost) : '-'"></td>
+                              <td class="px-4 py-3 text-slate-700" x-text="request.final_cost !== null && request.final_cost !== undefined ? formatCurrency(request.final_cost, request.currency_code) : '-'"></td>
                               <td class="px-4 py-3 text-slate-700" x-text="formatDate(request.created_at)"></td>
                               <td class="px-4 py-3">
                                 <div class="flex flex-wrap gap-2">
@@ -5575,7 +5611,7 @@
                           <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="datetime-local" x-model="maintenance.editForm.scheduledFor">
                         </label>
                         <label x-show="canAddResolutionNotes()" class="block">
-                          <span class="mb-2 block text-sm font-medium text-slate-700">Final cost</span>
+                          <span class="mb-2 block text-sm font-medium text-slate-700">Final cost <span x-text="maintenance.selectedRequest?.currency_code"></span></span>
                           <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="number" min="0" step="0.01" x-model="maintenance.editForm.finalCost">
                         </label>
                         <label x-show="canAddResolutionNotes()" class="block sm:col-span-2">
@@ -5628,10 +5664,7 @@
                         </label>
                         <label class="block">
                           <span class="mb-2 block text-sm font-medium text-slate-700">Currency</span>
-                          <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="maintenance.quoteForm.currencyCode" required x-effect='$nextTick(() => { $el.value = maintenance.quoteForm.currencyCode ?? "USD" })'>
-                            <option value="USD">USD</option>
-                            <option value="MYR">MYR</option>
-                          </select>
+                          <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm" type="text" :value="maintenance.quoteForm.currencyCode" readonly>
                         </label>
                         <label class="block sm:col-span-2">
                           <span class="mb-2 block text-sm font-medium text-slate-700">Notes</span>
@@ -6195,6 +6228,27 @@
                     </article>
                   </section>
 
+                  <template x-if="canSetOperatingCurrency() && settings.currency">
+                    <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
+                      <h2 class="text-lg font-bold text-slate-900">Operating currency</h2>
+                      <p class="mt-1 text-sm text-slate-600" x-text="profile.role === 'landlord' ? 'One currency applies to new rental agreements across all your properties.' : 'One currency applies to your new management fees and statements. Rents follow each landlord’s account.'"></p>
+                      <form class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end" @submit.prevent="saveOperatingCurrency">
+                        <label class="block min-w-0 flex-1">
+                          <span class="mb-2 block text-sm font-medium text-slate-700">Default currency</span>
+                          <select data-operating-currency class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm" x-model="settings.currency.choice" :disabled="settings.currency.busy" @change="settings.currency.error = settings.currency.message = ''">
+                            <template x-for="code in operatingCurrencyOptions()" :key="code">
+                              <option :value="code" :selected="settings.currency.choice === code" x-text="code"></option>
+                            </template>
+                          </select>
+                        </label>
+                        <button data-save-currency class="rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="settings.currency.busy || settings.currency.choice === settings.currency.saved">Save currency</button>
+                      </form>
+                      <p class="mt-3 text-sm text-slate-600">Existing agreements and payments keep their currency. Mushavo subscriptions are always paid in USD.</p>
+                      <p class="mt-2 text-sm text-red-700" role="alert" x-show="settings.currency.error" x-text="settings.currency.error"></p>
+                      <p class="mt-2 text-sm text-emerald-700" role="status" x-show="settings.currency.message" x-text="settings.currency.message"></p>
+                    </section>
+                  </template>
+
                   <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
                     <h2 class="text-lg font-bold text-slate-900">Signed-in devices</h2>
                     <p class="mt-2 text-sm text-slate-600">Review where you are signed in and sign out other devices.</p>
@@ -6415,7 +6469,7 @@
                 </article>
                 <article class="rounded-xl border border-slate-200 bg-white p-4 shadow-soft">
                   <p class="text-sm font-medium text-slate-500">Monthly Rent</p>
-                  <p class="mt-2 text-3xl font-bold text-emerald-700" x-text="formatCurrency(tenant.activeLease?.monthly_rent)"></p>
+                  <p class="mt-2 text-3xl font-bold text-emerald-700" x-text="formatCurrency(tenant.activeLease?.monthly_rent, tenant.activeLease?.currency_code)"></p>
                   <p class="mt-1 text-xs text-slate-500" x-text="tenant.activeLease ? `${formatDate(tenant.activeLease.start_date)} - ${formatDate(tenant.activeLease.end_date)}` : 'No active lease'"></p>
                 </article>
               </section>
@@ -6500,7 +6554,7 @@
                         <dl class="space-y-2 text-sm">
                           <div class="flex justify-between gap-3"><dt class="text-slate-500">Meter readings</dt><dd class="text-right font-medium text-slate-900" x-text="formatInspectionMeterReadings(inspection.meter_readings)"></dd></div>
                           <div class="flex justify-between gap-3"><dt class="text-slate-500">Compared with</dt><dd class="text-right font-medium text-slate-900" x-text="inspectionCompareLabel(inspection)"></dd></div>
-                          <div x-show="Number(inspection.deposit_deduction_amount || 0) > 0" class="flex justify-between gap-3"><dt class="text-slate-500">Deposit deduction</dt><dd class="text-right font-medium text-red-600" x-text="formatCurrency(inspection.deposit_deduction_amount)"></dd></div>
+                          <div x-show="Number(inspection.deposit_deduction_amount || 0) > 0" class="flex justify-between gap-3"><dt class="text-slate-500">Deposit deduction</dt><dd class="text-right font-medium text-red-600" x-text="formatCurrency(inspection.deposit_deduction_amount, inspectionCurrency(inspection))"></dd></div>
                         </dl>
                         <p class="mt-3 whitespace-pre-wrap text-sm text-slate-600" x-text="inspection.summary_notes || 'No summary notes.'"></p>
                         <div class="mt-3 rounded-lg bg-white p-3">
@@ -6621,7 +6675,7 @@
                   <template x-for="submission in tenant.paymentSubmissions" :key="submission.id">
                     <div class="py-3">
                       <div class="flex items-start justify-between gap-3">
-                        <div><p class="text-sm font-semibold text-slate-900" x-text="formatCurrency(submission.amount_claimed)"></p><p class="mt-1 text-xs text-slate-500" x-text="`${paymentPeriodLabel(submission)} - ${formatDate(submission.payment_date)} - ${titleCase(submission.payment_method)}`"></p><p x-show="submission.reference_note" class="mt-1 text-xs font-medium text-slate-600" x-text="submission.reference_note"></p></div>
+                        <div><p class="text-sm font-semibold text-slate-900" x-text="formatCurrency(submission.amount_claimed, submission.currency_code)"></p><p class="mt-1 text-xs text-slate-500" x-text="`${paymentPeriodLabel(submission)} - ${formatDate(submission.payment_date)} - ${titleCase(submission.payment_method)}`"></p><p x-show="submission.reference_note" class="mt-1 text-xs font-medium text-slate-600" x-text="submission.reference_note"></p></div>
                         <span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="submissionStatusBadgeClass(submission.status)" x-text="titleCase(submission.status)"></span>
                       </div>
                       <button x-show="paymentProofPath(submission)" class="mt-2 text-xs font-semibold text-emerald-700 underline" type="button" @click="openPaymentProof(submission)">View proof</button>
@@ -6646,7 +6700,7 @@
                   <template x-if="tenant.payments.length === 0"><p class="py-6 text-center text-sm text-slate-500">No verified payments.</p></template>
                   <template x-for="payment in tenant.payments" :key="payment.id">
                     <div class="flex items-center justify-between gap-3 py-3">
-                      <div><p class="text-sm font-semibold text-slate-900" x-text="payment.receipt_number || '-'"></p><p class="mt-1 text-xs text-slate-500" x-text="`${paymentPeriodLabel(payment)} - ${formatCurrency(payment.amount_paid)} - ${formatDate(payment.payment_date)}`"></p><p x-show="payment.notes" class="mt-1 text-xs font-medium text-slate-600" x-text="payment.notes"></p></div>
+                      <div><p class="text-sm font-semibold text-slate-900" x-text="payment.receipt_number || '-'"></p><p class="mt-1 text-xs text-slate-500" x-text="`${paymentPeriodLabel(payment)} - ${formatCurrency(payment.amount_paid, payment.currency_code)} - ${formatDate(payment.payment_date)}`"></p><p x-show="payment.notes" class="mt-1 text-xs font-medium text-slate-600" x-text="payment.notes"></p></div>
                       <button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="downloadReceipt(payment)">Download</button>
                     </div>
                   </template>
@@ -7037,6 +7091,7 @@
         reconciliations: [],
         partnerPaymentSaving: false,
         partnerPaymentForm: {
+          currencyCode: null,
           landlordId: '',
           amount: '',
           paidAt: '',
@@ -7046,6 +7101,7 @@
         },
         reconciliationSaving: false,
         reconciliationForm: {
+          currencyCode: null,
           landlordId: '',
           periodStart: '',
           periodEnd: '',
@@ -7059,12 +7115,6 @@
           startDate: '',
           endDate: '',
           search: ''
-        },
-        stats: {
-          totalRevenue: 0,
-          monthRevenue: 0,
-          yearRevenue: 0,
-          averagePayment: 0
         }
       };
     }
@@ -7295,7 +7345,7 @@
             managementCompanyId: '',
             countryId: '',
             pricingPlanChoice: '',
-            currencyCode: '',
+            currencyCode: 'USD',
             savedCurrency: '',
             amount: 0,
             paidAt: '',
@@ -7604,7 +7654,7 @@
             vendorPhone: '',
             vendorEmail: '',
             amount: '',
-            currencyCode: 'USD',
+            currencyCode: '',
             notes: ''
           }
         },
@@ -9845,7 +9895,7 @@
             countryId: country?.id || '',
             countryCode: country?.code || '',
             countryName: country?.name || '',
-            currencyCode: country?.currency_code || 'USD',
+            currencyCode: 'USD',
             accountType: this.admin.pricingFilters.accountType || 'landlord',
             planKey: 'starter',
             planName: 'Starter',
@@ -9874,11 +9924,15 @@
           if (!country) return;
           this.admin.pricingForm.countryCode = country.code || '';
           this.admin.pricingForm.countryName = country.name || '';
-          this.admin.pricingForm.currencyCode = country.currency_code || this.admin.pricingForm.currencyCode || 'USD';
+          this.admin.pricingForm.currencyCode = 'USD';
         },
 
         openPricingPlanModal(plan = null) {
           if (!this.isPageAllowed('admin-pricing')) return;
+          if (plan && plan.currency_code !== 'USD') {
+            this.admin.error = 'Use a new plan key for USD pricing. The original prices are preserved.';
+            return;
+          }
           this.admin.error = '';
           this.admin.message = '';
           this.admin.formError = '';
@@ -9892,7 +9946,7 @@
               countryId: plan.country_id || '',
               countryCode: plan.country_code || '',
               countryName: plan.country_name || '',
-              currencyCode: plan.currency_code || 'USD',
+              currencyCode: 'USD',
               accountType: plan.account_type || 'landlord',
               planKey: plan.plan_key || '',
               planName: plan.plan_name || '',
@@ -10241,7 +10295,7 @@
             managementCompanyId: '',
             countryId: '',
             pricingPlanChoice: '',
-            currencyCode: '',
+            currencyCode: 'USD',
             savedCurrency: '',
             amount: 0,
             paidAt: today,
@@ -10276,7 +10330,12 @@
             return;
           }
           const currency = this.platformCurrencyCode(form.currencyCode);
-          if ((!form.id || String(form.currencyCode ?? '').trim()) && !currency) {
+          if (!form.id && (currency !== 'USD' || selectedPlan?.plan?.currency_code !== 'USD')) {
+            this.admin.error = 'Select a USD plan and verify the payment was received in USD.';
+            this.admin.saving = false;
+            return;
+          }
+          if (String(form.currencyCode ?? '').trim() && !currency) {
             this.admin.error = 'Enter the three-letter currency code shown on the original payment.';
             this.admin.saving = false;
             return;
@@ -10476,11 +10535,6 @@
               landlord: { free: [0, 0, ''], starter: [4, 44, ''], growth: [10, 110, ''], portfolio: [22, 242, ''], custom: [0, 0, 'From $50'] },
               ipm: { pro: [15, 165, ''], growth: [35, 385, ''], portfolio: [70, 770, ''], custom: [0, 0, 'From $100'] },
               pmc: { starter: [30, 330, ''], growth: [75, 825, ''], business: [150, 1650, ''], custom: [0, 0, 'From $250'] }
-            },
-            MY: {
-              landlord: { free: [0, 0, ''], starter: [19, 209, ''], growth: [59, 649, ''], portfolio: [149, 1639, ''], custom: [0, 0, 'From RM349'] },
-              ipm: { pro: [129, 1419, ''], growth: [299, 3289, ''], portfolio: [599, 6589, ''], custom: [0, 0, 'From RM899'] },
-              pmc: { starter: [249, 2739, ''], growth: [649, 7139, ''], business: [1299, 14289, ''], custom: [0, 0, 'From RM1,999'] }
             }
           };
           const descriptions = {
@@ -10498,7 +10552,7 @@
                   country_id: country.id || '',
                   country_code: country.code || '',
                   country_name: country.name || '',
-                  currency_code: country.currency_code || (code === 'MY' ? 'MYR' : 'USD'),
+                  currency_code: 'USD',
                   account_type: accountType,
                   plan_key: row.plan_key,
                   plan_name: row.plan_name,
@@ -10608,7 +10662,9 @@
         adminFinancePlanOptions() {
           const accountType = this.adminFinanceAccountType();
           const countryId = this.adminFinanceSelectedAccountCountryId();
-          const rows = this.pricingPlanRows(accountType, countryId);
+          const form = this.admin.financeForm;
+          if (form.id && form.savedCurrency !== 'USD') return [];
+          const rows = this.pricingPlanRows(accountType, countryId).filter(plan => plan.currency_code === 'USD');
           const options = [];
           rows.forEach(plan => {
             const baseKey = this.pricingPlanStableKey(plan);
@@ -10638,19 +10694,14 @@
         resetAdminFinancePlanSelection() {
           this.admin.financeForm.pricingPlanChoice = '';
           this.admin.financeForm.amount = 0;
-          if (!this.admin.financeForm.id) this.admin.financeForm.currencyCode = '';
+          if (!this.admin.financeForm.id) this.admin.financeForm.currencyCode = 'USD';
         },
 
         applyAdminFinancePlanSelection() {
           const option = this.findAdminFinancePlanOption(this.admin.financeForm.pricingPlanChoice);
           if (!option) return;
           this.admin.financeForm.amount = Number(option.amount || 0);
-          if (!this.admin.financeForm.id) {
-            // A synthetic fallback plan is not evidence of the payment currency.
-            const country = this.countryById(this.adminFinanceSelectedAccountCountryId());
-            this.admin.financeForm.currencyCode = this.platformCurrencyCode(option.plan?.id && option.plan.currency_code)
-              || this.platformCurrencyCode(country?.currency_code);
-          }
+          if (!this.admin.financeForm.id) this.admin.financeForm.currencyCode = 'USD';
         },
 
         platformPaymentPlanLabel(payment = {}) {
@@ -10672,7 +10723,7 @@
         filteredPricingPlans() {
           const countryId = this.admin.pricingFilters.countryId;
           const accountType = this.admin.pricingFilters.accountType;
-          return this.pricingPlanRows(accountType, countryId);
+          return this.pricingPlanRows(accountType, countryId).filter(plan => plan.id || plan.country_code === 'ZW');
         },
 
         pricingPlanLimitsSummary(plan) {
@@ -10693,7 +10744,7 @@
           if (customLabel) return customLabel;
           const value = Number(amount || 0);
           if (value === 0) return 'Free';
-          const symbol = String(currencyCode || '').toUpperCase() === 'MYR' ? 'RM' : String(currencyCode || '').toUpperCase() === 'USD' ? '$' : `${currencyCode || ''} `;
+          const symbol = `${currencyCode || ''} `;
           return `${symbol}${value.toLocaleString(undefined, { maximumFractionDigits: value % 1 ? 2 : 0 })}`;
         },
 
@@ -10995,7 +11046,7 @@
             country_id: form.countryId,
             country_code: String(form.countryCode || '').toUpperCase() || null,
             country_name: form.countryName || this.adminCountryName(form.countryId),
-            currency_code: String(form.currencyCode || 'USD').toUpperCase(),
+            currency_code: 'USD',
             account_type: form.accountType,
             plan_key: String(form.planKey || '').trim().toLowerCase(),
             plan_name: form.planName,
@@ -12747,7 +12798,7 @@
             paymentAccess
               ? supabaseClient
                 .from('payment_submissions')
-                .select('id, lease_id, tenant_id, amount_claimed, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, reference_note, proof_image_url, proof_image_path, proof_image_name, proof_image_size, proof_image_uploaded_by, proof_image_uploaded_at, status, rejection_reason, reviewed_by, reviewed_at, created_at, tenants(id, full_name, email), leases(id, landlord_id, monthly_rent, tenants(id, full_name, email), units(id, unit_number, property_id, properties(id, name, address, city)))', { count: 'exact' })
+                .select('id, lease_id, tenant_id, amount_claimed, currency_code, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, reference_note, proof_image_url, proof_image_path, proof_image_name, proof_image_size, proof_image_uploaded_by, proof_image_uploaded_at, status, rejection_reason, reviewed_by, reviewed_at, created_at, tenants(id, full_name, email), leases(id, landlord_id, monthly_rent, currency_code, tenants(id, full_name, email), units(id, unit_number, property_id, properties(id, name, address, city)))', { count: 'exact' })
                 .eq('status', 'pending')
                 .order('created_at', { ascending: false })
                 .limit(8)
@@ -12755,13 +12806,13 @@
             paymentAccess
               ? supabaseClient
                 .from('payments')
-                .select('id, lease_id, submission_id, amount_paid, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, proof_file_path, proof_file_name, proof_file_size, proof_file_uploaded_by, proof_file_uploaded_at, recorded_by, created_at, payment_submissions(id, proof_image_url, proof_image_path, proof_image_name, proof_image_size), leases(id, landlord_id, monthly_rent, tenants(id, full_name, email), units(id, unit_number, property_id, properties(id, name, address, city)))')
+                .select('id, lease_id, submission_id, amount_paid, currency_code, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, proof_file_path, proof_file_name, proof_file_size, proof_file_uploaded_by, proof_file_uploaded_at, recorded_by, created_at, payment_submissions(id, proof_image_url, proof_image_path, proof_image_name, proof_image_size), leases(id, landlord_id, monthly_rent, currency_code, tenants(id, full_name, email), units(id, unit_number, property_id, properties(id, name, address, city)))')
                 .order('payment_date', { ascending: false })
                 .limit(8)
               : Promise.resolve({ data: [], error: null }),
             supabaseClient
               .from('leases')
-              .select('id, landlord_id, start_date, end_date, monthly_rent, deposit_amount, deposit_paid, verified_deposit_total, pending_deposit_total, status, tenants(id, full_name, email, phone), units(id, unit_number, property_id, properties(id, name, address, city))')
+              .select('id, landlord_id, start_date, end_date, monthly_rent, currency_code, deposit_amount, deposit_paid, verified_deposit_total, pending_deposit_total, status, tenants(id, full_name, email, phone), units(id, unit_number, property_id, properties(id, name, address, city))')
               .eq('status', 'active')
               .gte('end_date', today)
               .order('end_date', { ascending: true })
@@ -12934,6 +12985,70 @@
 
         subscriptionDashboardBadgeClass() {
           return this.subscriptionPlanStatusBadgeClass(this.subscription);
+        },
+
+        canSetOperatingCurrency() {
+          return this.profile?.role === 'landlord' || this.profile?.role === 'management_leader'
+            || (this.profile?.role === 'staff' && this.profile.staff_type === 'freelancer');
+        },
+
+        operatingCurrencyOptions() {
+          // Two-decimal ledger. Match the database allowlist on devices with different Intl versions.
+          return 'AED AFN ALL AMD AOA ARS AUD AWG AZN BAM BBD BDT BIF BMD BND BOB BRL BSD BTN BWP BYN BZD CAD CDF CHF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD HKD HNL HRK HTG HUF IDR ILS INR IQD IRR ISK JMD JPY KES KGS KHR KMF KPW KRW KYD KZT LAK LBP LKR LRD LSL MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SOS SRD SSP STN SYP SZL THB TJS TMT TOP TRY TTD TWD TZS UAH UGX USD UYU UZS VES VND VUV WST XAF XCD XCG XOF XPF YER ZAR ZMW ZWG'.split(' ');
+        },
+
+        operatingCurrency() {
+          if (['management_leader','management_staff'].includes(this.profile?.role)) {
+            return this.managementContext.company?.default_currency_code || 'USD';
+          }
+          return this.profile?.default_currency_code || 'USD';
+        },
+
+        landlordCurrency(landlordId = this.currentLandlordId()) {
+          if (!landlordId) return '';
+          if (this.profile?.role === 'landlord') return landlordId === this.profile.id ? this.operatingCurrency() : '';
+          const owner = [...this.staffContext.relationships, ...this.managementContext.relationships]
+            .find(row => row.landlord_id === landlordId);
+          if (!owner && landlordId !== this.currentLandlordId()) return '';
+          return owner?.landlord?.default_currency_code || 'USD';
+        },
+
+        syncOperatingCurrency() {
+          const saved = this.operatingCurrency();
+          const previous = this.settings.currency;
+          if (!previous || previous.id !== this.profile?.id || previous.role !== this.profile?.role) {
+            this.settings.currency = {id:this.profile?.id,role:this.profile?.role,saved,choice:saved,busy:false,error:'',message:''};
+          } else {
+            if (previous.choice === previous.saved) previous.choice = saved;
+            previous.saved = saved;
+          }
+        },
+
+        async saveOperatingCurrency() {
+          const state = this.settings.currency;
+          if (!this.canSetOperatingCurrency() || !state || state.busy || state.choice === state.saved) return;
+          const current = () => this.settings.currency === state && this.profile?.id === state.id
+            && this.user?.id === state.id && this.profile?.role === state.role && this.canSetOperatingCurrency();
+          if (!current() || !this.operatingCurrencyOptions().includes(state.choice)) return;
+          const code = state.choice;
+          state.busy = true;
+          state.error = state.message = '';
+          try {
+            if (!await this.confirmRecentSignIn() || !current()) return;
+            const {data,error} = await supabaseClient.rpc('set_operating_currency', {p_currency_code:code});
+            if (!current()) return;
+            if (error || data !== code) throw new Error();
+            const owner = this.profile.role === 'management_leader' ? this.managementContext.company : this.profile;
+            owner.default_currency_code = code;
+            this.settings.profileSaves ||= {};
+            this.settings.profileSaves.default_currency_code = (this.settings.profileSaves.default_currency_code || 0) + 1;
+            state.choice = state.saved = code;
+            state.message = 'Default currency saved.';
+          } catch {
+            if (current()) state.error = 'Currency could not be saved. Please try again.';
+          } finally {
+            state.busy = false;
+          }
         },
 
         formatCurrency(value, currencyCode = null) {
@@ -13505,6 +13620,13 @@
           return Boolean(this.currentInspectionLease());
         },
 
+        inspectionCurrency(scope) {
+          if (!scope?.lease_id) return '';
+          const leases = this.profile?.role === 'tenant' ? this.tenant.leases : this.propertyUnit.leases;
+          const lease = leases.find(row => row.id === scope.lease_id && row.unit_id === scope.unit_id);
+          return lease?.currency_code || '';
+        },
+
         inspectionLeaseRequiredMessage() {
           return 'Assign a tenant with an active lease before creating inspections for this unit.';
         },
@@ -13983,10 +14105,10 @@
           const canLoadLeases = this.canViewUnits() && (this.canViewTenants() || this.canManageLeases() || this.canViewPayments() || this.canMarkUnitsVacant());
           const leaseTenantJoin = this.canViewTenants() ? ', tenants(id, full_name, email, phone)' : '';
           const unitSelect = this.canViewFinancials()
-            ? 'id, property_id, unit_number, bedrooms, bathrooms, monthly_rent, status, created_at, properties(id, name, address, city)'
+            ? 'id, property_id, unit_number, bedrooms, bathrooms, monthly_rent, currency_code, status, created_at, properties(id, name, address, city)'
             : 'id, property_id, unit_number, bedrooms, bathrooms, status, created_at, properties(id, name, address, city)';
           const leaseSelect = this.canViewFinancials()
-            ? `id, unit_id, tenant_id, landlord_id, start_date, end_date, monthly_rent, deposit_amount, deposit_paid, verified_deposit_total, pending_deposit_total, lease_document_url, lease_document_path, lease_document_name, lease_document_size, lease_document_uploaded_by, lease_document_uploaded_at, status, created_at${leaseTenantJoin}`
+            ? `id, unit_id, tenant_id, landlord_id, start_date, end_date, monthly_rent, currency_code, deposit_amount, deposit_paid, verified_deposit_total, pending_deposit_total, lease_document_url, lease_document_path, lease_document_name, lease_document_size, lease_document_uploaded_by, lease_document_uploaded_at, status, created_at${leaseTenantJoin}`
             : `id, unit_id, tenant_id, landlord_id, start_date, end_date, lease_document_url, lease_document_path, lease_document_name, lease_document_size, lease_document_uploaded_by, lease_document_uploaded_at, status, created_at${leaseTenantJoin}`;
           const results = await Promise.all([
             canLoadProperties
@@ -14011,7 +14133,7 @@
             this.propertyUnit.error = firstError.message;
           }
 
-          this.propertyUnit.properties = propertiesResult.data || [];
+          this.propertyUnit.properties = (propertiesResult.data || []).map(p => ({ ...p, currency_code: this.landlordCurrency(p.landlord_id) }));
           this.propertyUnit.units = (unitsResult.data || []).map(unit => ({
             ...unit,
             property: unit.properties || null
@@ -14251,7 +14373,9 @@
             return;
           }
           if (state.unitDrafts[propertyId]?.scope !== scope) {
-            state.unitDrafts[propertyId] = { scope, unitNumber: '', bedrooms: 1, bathrooms: 1, monthlyRent: 0 };
+            const property = state.properties.find(row => row.id === propertyId);
+            const currencyCode = this.landlordCurrency(property.landlord_id);
+            state.unitDrafts[propertyId] = { scope, currencyCode, unitNumber: '', bedrooms: 1, bathrooms: 1, monthlyRent: 0 };
           }
           state.unitForm = state.unitDrafts[propertyId];
           state.showAddUnitForm = true;
@@ -14271,6 +14395,11 @@
             state.error = 'Open the original property before saving this unit.';
             return;
           }
+          const property = state.properties.find(row => row.id === propertyId);
+          if (form.currencyCode !== this.landlordCurrency(property.landlord_id)) {
+            state.error = 'The landlord currency changed. Cancel this draft and review the rent in a new one.';
+            return;
+          }
           state.saving = true;
           try {
             const { error } = await supabaseClient.from('units').insert({
@@ -14279,6 +14408,7 @@
               bedrooms: Number(form.bedrooms || 0),
               bathrooms: Number(form.bathrooms || 0),
               monthly_rent: Number(form.monthlyRent || 0),
+              ...(form.currencyCode && {currency_code: form.currencyCode}),
               status: 'vacant'
             });
             if (state.unitForm !== form) return;
@@ -14348,6 +14478,7 @@
               start_date: payload.startDate,
               end_date: payload.endDate,
               monthly_rent: Number(payload.monthlyRent || 0),
+              ...(payload.currencyCode && {currency_code: payload.currencyCode}),
               deposit_amount: Number(payload.depositAmount || 0),
               deposit_paid: Boolean(payload.depositPaid),
               lease_document_url: payload.leaseDocumentUrl || null,
@@ -14522,9 +14653,9 @@
             const inspectionSelect = 'id, revises_inspection_id, revision_number, landlord_id, property_id, unit_id, lease_id, tenant_id, maintenance_request_id, inspection_type, status, scheduled_for, scheduled_at, inspected_at, inspector_profile_id, tenant_signature_name, tenant_signed_at, meter_readings, room_conditions, summary_notes, deposit_deduction_amount, deposit_deduction_notes, compared_to_inspection_id, locked_at, locked_by, created_by, updated_by, created_at, updated_at';
             const [paymentsResult, maintenanceResult, assignedStaffResult, inspectionsResult] = await Promise.all([
               activeLease && this.canViewFinancials()
-                ? supabaseClient.from('payments').select('id, lease_id, amount_paid, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, proof_file_path, proof_file_name, proof_file_size, proof_file_uploaded_by, proof_file_uploaded_at, recorded_by, created_at, payment_submissions(id, proof_image_url, proof_image_path, proof_image_name, proof_image_size)').eq('lease_id', activeLease.id).order('payment_date', { ascending: false })
+                ? supabaseClient.from('payments').select('id, lease_id, amount_paid, currency_code, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, proof_file_path, proof_file_name, proof_file_size, proof_file_uploaded_by, proof_file_uploaded_at, recorded_by, created_at, payment_submissions(id, proof_image_url, proof_image_path, proof_image_name, proof_image_size)').eq('lease_id', activeLease.id).order('payment_date', { ascending: false })
                 : Promise.resolve({ data: [], error: null }),
-              supabaseClient.from('maintenance_requests').select('id, unit_id, lease_id, description, photo_url, photo_path, photo_name, photo_size, photo_uploaded_by, photo_uploaded_at, status, priority, resolution_notes, workflow_notes, scheduled_for, final_cost, completed_at, completed_by, cancelled_at, cancellation_reason, created_at, resolved_at, updated_at').eq('unit_id', unit.id).is('archived_at', null).order('created_at', { ascending: false }),
+              supabaseClient.from('maintenance_requests').select('id, unit_id, lease_id, description, photo_url, photo_path, photo_name, photo_size, photo_uploaded_by, photo_uploaded_at, status, priority, resolution_notes, workflow_notes, scheduled_for, final_cost, currency_code, completed_at, completed_by, cancelled_at, cancellation_reason, created_at, resolved_at, updated_at').eq('unit_id', unit.id).is('archived_at', null).order('created_at', { ascending: false }),
               this.canViewUnitAssignedStaff()
                 ? supabaseClient.rpc('unit_assigned_staff', { p_unit_id: unit.id })
                 : Promise.resolve({ data: [], error: null }),
@@ -14583,6 +14714,8 @@
           }
 
           const originalRent = this.canEditUnitRent(unit) ? Number(unit.monthly_rent) : null;
+          const currencyCode = this.landlordCurrency(state.properties.find(p => p.id === unit.property_id)?.landlord_id);
+          const differentCurrency = Boolean(originalRent !== null && currencyCode && currencyCode !== unit.currency_code);
           state.error = '';
           state.editUnitForm = {
             unitId: unit.id,
@@ -14592,7 +14725,8 @@
             unitNumber: unit.unit_number,
             bedrooms: Number(unit.bedrooms || 0),
             bathrooms: Number(unit.bathrooms || 0),
-            monthlyRent: originalRent,
+            monthlyRent: differentCurrency ? '' : originalRent,
+            differentCurrency, currencyCode, originalCurrency: unit.currency_code || null,
             originalRent,
             error: ''
           };
@@ -14616,11 +14750,15 @@
             bathrooms: Number(form.bathrooms || 0)
           };
           // Compare with the opening value. A refresh can bring in another editor's rent.
-          if (form.originalRent !== null) {
+          if (form.originalRent !== null && !(form.differentCurrency && String(form.monthlyRent ?? '').trim() === '')) {
             const rent = Number(form.monthlyRent);
             if (String(form.monthlyRent ?? '').trim() === '' || !Number.isFinite(rent)
                 || rent < 0 || rent > 9999999999.99 || Number(rent.toFixed(2)) !== rent) {
               form.error = 'Enter a monthly rent of zero or more with up to two decimal places.';
+              return;
+            }
+            if (form.differentCurrency && rent === form.originalRent) {
+              form.error = 'Enter a different asking amount or leave it blank to keep the previous rent.';
               return;
             }
             if (rent !== form.originalRent) {
@@ -14628,7 +14766,12 @@
                 form.error = 'Your access to rent changed. Reopen the unit before saving.';
                 return;
               }
+              if (form.currencyCode !== this.landlordCurrency(state.properties.find(p => p.id === unit.property_id)?.landlord_id)) {
+                form.error = 'The landlord currency changed. Reopen the unit and review the rent.';
+                return;
+              }
               changes.monthly_rent = rent;
+              if (form.currencyCode) changes.currency_code = form.currencyCode;
             }
           }
 
@@ -14638,7 +14781,10 @@
           try {
             let update = supabaseClient.from('units').update(changes)
               .eq('id', unit.id).eq('property_id', unit.property_id).is('archived_at', null);
-            if ('monthly_rent' in changes) update = update.eq('monthly_rent', form.originalRent);
+            if ('monthly_rent' in changes) {
+              update = update.eq('monthly_rent', form.originalRent);
+              update = form.originalCurrency ? update.eq('currency_code', form.originalCurrency) : update.is('currency_code',null);
+            }
             const { data, error } = await update.select('id').maybeSingle();
             if (state.editUnitForm !== form || state.detailMode !== 'edit' || state.selectedUnit?.id !== unit.id) return;
             if (error) throw error;
@@ -14686,7 +14832,8 @@
             tenantInviteLink: '',
             startDate: this.toIsoDate(new Date()),
             endDate: '',
-            rent: Number(unit.monthly_rent || 0),
+            rentCurrency: this.landlordCurrency(landlordId),
+            rent: this.suggestedLeaseRent(unit, this.landlordCurrency(landlordId)),
             depositAmount: 0,
             depositPaid: false
           };
@@ -14827,6 +14974,7 @@
           }
           // Pin the form to the tenancy first shown, even across a realtime refresh.
           const unchanged = () => state.selectedUnit?.id === unit.id && state.assignForm === form &&
+            form.rentCurrency === this.landlordCurrency(form.landlordId) &&
             (!form.unitId || (form.unitId === unit.id && form.landlordId === this.currentLandlordId())) &&
             (lease ? form.unitId === unit.id && form.expectedLeaseId === state.currentLease?.id &&
               state.selectedUnit.status === 'occupied' && state.currentLease?.status === 'active' &&
@@ -14878,13 +15026,14 @@
               const {data, error} = await supabaseClient.rpc('replace_unit_tenant', {
                 p_unit_id: unit.id, p_expected_lease_id: expectedLeaseId, p_tenant_id: tenant.id,
                 p_start_date: startDate, p_end_date: endDate, p_monthly_rent: monthlyRent,
+                ...(form.rentCurrency && {p_currency_code: form.rentCurrency}),
                 p_deposit_amount: depositAmount, p_deposit_paid: depositPaid
               });
               if (error) throw error;
               if (typeof data !== 'string' || !data || data === expectedLeaseId) throw new Error('Unconfirmed replacement');
             } else {
               await this.createLease({ unitId: unit.id, tenantId: tenant.id, startDate, endDate,
-                monthlyRent, depositAmount, depositPaid });
+                monthlyRent, depositAmount, depositPaid, currencyCode: form.rentCurrency });
             }
             saved = true;
             if (state.selectedUnit?.id === unit.id && state.detailMode === 'assign') state.detailMode = '';
@@ -14925,7 +15074,7 @@
 
         async findUnitPayment(form) {
           const { data, error } = await supabaseClient.from('payments')
-            .select('id, lease_id, recorded_by, submission_id, amount_paid, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, notes, payment_purpose, purpose_description, is_historical, proof_file_path')
+            .select('id, lease_id, recorded_by, submission_id, amount_paid, currency_code, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, notes, payment_purpose, purpose_description, is_historical, proof_file_path')
             .eq('id', form.paymentId).eq('lease_id', form.leaseId).eq('recorded_by', form.profileId).limit(1);
           if (error || !Array.isArray(data)) throw error || new Error('Payment lookup failed.');
           const row = data[0];
@@ -15140,16 +15289,16 @@
           const [pendingResult, verifiedResult, leasesResult, rentResult] = await Promise.all([
             supabaseClient
               .from('payment_submissions')
-              .select('id, lease_id, tenant_id, amount_claimed, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, reference_note, proof_image_url, proof_image_path, proof_image_name, proof_image_size, proof_image_uploaded_by, proof_image_uploaded_at, status, rejection_reason, reviewed_by, reviewed_at, created_at, tenants(id, full_name, email), leases(id, landlord_id, monthly_rent, tenants(id, full_name, email), units(id, unit_number, property_id, properties(id, name, address, city)))')
+              .select('id, lease_id, tenant_id, amount_claimed, currency_code, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, reference_note, proof_image_url, proof_image_path, proof_image_name, proof_image_size, proof_image_uploaded_by, proof_image_uploaded_at, status, rejection_reason, reviewed_by, reviewed_at, created_at, tenants(id, full_name, email), leases(id, landlord_id, monthly_rent, currency_code, tenants(id, full_name, email), units(id, unit_number, property_id, properties(id, name, address, city)))')
               .eq('status', 'pending')
               .order('created_at', { ascending: false }),
             supabaseClient
               .from('payments')
-              .select('id, lease_id, submission_id, amount_paid, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, proof_file_path, proof_file_name, proof_file_size, proof_file_uploaded_by, proof_file_uploaded_at, recorded_by, created_at, payment_submissions(id, proof_image_url, proof_image_path, proof_image_name, proof_image_size), leases(id, landlord_id, monthly_rent, tenants(id, full_name, email), units(id, unit_number, property_id, properties(id, name, address, city)))')
+              .select('id, lease_id, submission_id, amount_paid, currency_code, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, proof_file_path, proof_file_name, proof_file_size, proof_file_uploaded_by, proof_file_uploaded_at, recorded_by, created_at, payment_submissions(id, proof_image_url, proof_image_path, proof_image_name, proof_image_size), leases(id, landlord_id, monthly_rent, currency_code, tenants(id, full_name, email), units(id, unit_number, property_id, properties(id, name, address, city)))')
               .order('payment_date', { ascending: false }),
             supabaseClient
               .from('leases')
-              .select('id, unit_id, tenant_id, landlord_id, start_date, end_date, monthly_rent, deposit_amount, deposit_paid, verified_deposit_total, pending_deposit_total, status, tenants(id, full_name, email), units(id, unit_number, property_id, properties(id, name, address, city))')
+              .select('id, unit_id, tenant_id, landlord_id, start_date, end_date, monthly_rent, currency_code, deposit_amount, deposit_paid, verified_deposit_total, pending_deposit_total, status, tenants(id, full_name, email), units(id, unit_number, property_id, properties(id, name, address, city))')
               .eq('status', 'active')
               .order('created_at', { ascending: false }),
             this.rentPeriods('get_active_rent_periods').then(data => ({data}), error => ({error}))
@@ -15189,7 +15338,7 @@
             if (r.review_reason) { this.payments.activeReview.push(tenantName + ' / ' + unitNumber); continue; }
             const date = this.dateOnly(r.period_start);
             const overdue = this.monthEnd(date) < new Date(new Date().setHours(0,0,0,0));
-            this.payments.activeRows.push({id:l.id+'-'+r.period_start,leaseId:l.id,tenantId:l.tenant_id,tenantName,lease:l,
+            this.payments.activeRows.push({id:l.id+'-'+r.period_start,leaseId:l.id,tenantId:l.tenant_id,tenantName,lease:l,currency_code:l.currency_code,
               tenantEmail:l.tenant?.email || '',unitNumber,propertyName:l.unit ? l.unit.properties?.name || '-' : this.paymentLeaseReference(l),
               periodStart:r.period_start,periodLabel:this.rentPeriodBaseLabel(date)+' rent',
               monthlyRent:Number(r.charged),verifiedPaid:Number(r.verified_paid),
@@ -15216,7 +15365,7 @@
                   continue;
                 }
                 rows.push({ id: r.lease_id + '-' + r.period_start, leaseId: r.lease_id,
-                  tenantId: r.tenant_id, tenantName, propertyName, unitNumber, ended: true,
+                  tenantId: r.tenant_id, tenantName, propertyName, unitNumber, ended: true, currency_code:r.currency_code,
                   periodStart: r.period_start, periodLabel: this.rentPeriodBaseLabel(r.period_start) + ' rent',
                   monthlyRent: Number(r.charged), verifiedPaid: Number(r.verified_paid),
                   ...this.pendingRentAmounts(Math.round(Number(r.amount_pending) * 100), r.submitted, 'overdue') });
@@ -15264,7 +15413,17 @@
           const current = this.beginFinanceRead();
           this.beginDataLoad('finance', this.finance);
           this.finance.error = '';
-          if (!this.finance.partnerPaymentForm.paidAt) this.resetPartnerPaymentForm();
+          // Seed a blank form from the current account without changing an in-progress entry on refresh.
+          const fee = this.finance.partnerPaymentForm;
+          const statement = this.finance.reconciliationForm;
+          if (fee.currencyCode == null) this.resetPartnerPaymentForm();
+          else if (!fee.landlordId && !fee.amount && !fee.notes) {
+            fee.currencyCode = this.operatingCurrency();
+          }
+          if (statement.currencyCode == null) this.resetOwnerStatementForm();
+          else if (!statement.landlordId && !statement.grossCollected && !statement.managementFee && !statement.expenses && !statement.notes) {
+            statement.currencyCode = this.operatingCurrency();
+          }
 
           const context = this.ownerStatementPartnerContext();
           if (!context || (context.partnerType === 'pmc' && !context.managementCompanyId)) {
@@ -15273,20 +15432,19 @@
             this.finance.reconciliations = [];
             this.finance.byProperty = [];
             this.finance.groupLabels = {};
-            this.finance.stats = { totalRevenue: 0, monthRevenue: 0, yearRevenue: 0, averagePayment: 0 };
             this.finishDataLoad('finance', this.finance);
             return;
           }
 
           let paymentQuery = supabaseClient
             .from('partner_payments')
-            .select('id, partner_type, partner_staff_id, management_company_id, landlord_id, amount_paid, paid_at, period_start, period_end, notes, recorded_by, created_at')
+            .select('id, currency_code, partner_type, partner_staff_id, management_company_id, landlord_id, amount_paid, paid_at, period_start, period_end, notes, recorded_by, created_at')
             .eq('partner_type', context.partnerType)
             .order('paid_at', { ascending: false });
 
           let statementQuery = supabaseClient
             .from('partner_reconciliations')
-            .select('id, partner_type, partner_staff_id, management_company_id, landlord_id, period_start, period_end, gross_collected, management_fee, expenses, owner_distribution, status, notes, submitted_by, reviewed_by, submitted_at, approved_at, rejected_at, paid_at, created_at')
+            .select('id, currency_code, partner_type, partner_staff_id, management_company_id, landlord_id, period_start, period_end, gross_collected, management_fee, expenses, owner_distribution, status, notes, submitted_by, reviewed_by, submitted_at, approved_at, rejected_at, paid_at, created_at')
             .eq('partner_type', context.partnerType)
             .order('period_end', { ascending: false });
 
@@ -15345,6 +15503,7 @@
             return {
               id: payment.id,
               amount: Number(payment.amount_paid || 0),
+              currency_code: this.platformCurrencyCode(payment.currency_code),
               date: payment.paid_at || payment.created_at,
               method: 'Recorded payment',
               period: `${this.formatDate(this.dateOnly(payment.period_start))} - ${this.formatDate(this.dateOnly(payment.period_end))}`,
@@ -15362,10 +15521,6 @@
             };
           });
 
-          const now = new Date();
-          const monthKey = now.toISOString().slice(0, 7);
-          const yearKey = String(now.getFullYear());
-          const totalRevenue = payments.reduce((sum, payment) => sum + payment.amount, 0);
           this.setFinancePayments(payments, statements.map(row => [
             row.landlord_id, profileMap.get(row.landlord_id) || 'Landlord'
           ]));
@@ -15376,12 +15531,6 @@
               ? (companyMap.get(statement.management_company_id) || 'PMC')
               : (profileMap.get(statement.partner_staff_id) || profileMap.get(statement.submitted_by) || 'IPM')
           }));
-          this.finance.stats = {
-            totalRevenue,
-            monthRevenue: payments.filter(payment => String(payment.date || '').slice(0, 7) === monthKey).reduce((sum, payment) => sum + payment.amount, 0),
-            yearRevenue: payments.filter(payment => String(payment.date || '').slice(0, 4) === yearKey).reduce((sum, payment) => sum + payment.amount, 0),
-            averagePayment: payments.length ? totalRevenue / payments.length : 0
-          };
           this.finishDataLoad('finance', this.finance);
         },
 
@@ -15395,11 +15544,11 @@
           const [paymentsResult, statementsResult] = await Promise.all([
             supabaseClient
               .from('payments')
-              .select('id, amount_paid, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, created_at, leases(id, landlord_id, tenants(id, full_name, email), units(id, property_id, unit_number, properties(id, name, address, city)))')
+              .select('id, currency_code, amount_paid, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, created_at, leases(id, landlord_id, tenants(id, full_name, email), units(id, property_id, unit_number, properties(id, name, address, city)))')
               .order('payment_date', { ascending: false }),
             supabaseClient
               .from('partner_reconciliations')
-              .select('id, partner_type, partner_staff_id, management_company_id, landlord_id, period_start, period_end, gross_collected, management_fee, expenses, owner_distribution, status, notes, submitted_by, reviewed_by, submitted_at, approved_at, rejected_at, paid_at, created_at')
+              .select('id, currency_code, partner_type, partner_staff_id, management_company_id, landlord_id, period_start, period_end, gross_collected, management_fee, expenses, owner_distribution, status, notes, submitted_by, reviewed_by, submitted_at, approved_at, rejected_at, paid_at, created_at')
               .order('period_end', { ascending: false })
           ]);
 
@@ -15419,6 +15568,7 @@
             return {
               id: payment.id,
               amount: Number(payment.amount_paid || 0),
+              currency_code: this.platformCurrencyCode(payment.currency_code),
               date: payment.payment_date || payment.created_at,
               method: payment.payment_method,
               period: this.paymentPeriodLabel(payment),
@@ -15462,11 +15612,6 @@
             companyMap = new Map((companies || []).map(row => [row.id, row.company_name || row.leader_name || 'PMC']));
           }
 
-          const now = new Date();
-          const monthKey = now.toISOString().slice(0, 7);
-          const yearKey = String(now.getFullYear());
-          const revenuePayments = payments.filter(payment => payment.isRevenue);
-          const totalRevenue = revenuePayments.reduce((sum, payment) => sum + payment.amount, 0);
           if (!current() || this.profile?.role !== 'landlord') return;
           this.setFinancePayments(payments);
           this.finance.reconciliations = statements.map(statement => ({
@@ -15476,12 +15621,6 @@
               ? (companyMap.get(statement.management_company_id) || 'PMC')
               : (profileMap.get(statement.partner_staff_id) || profileMap.get(statement.submitted_by) || 'IPM')
           }));
-          this.finance.stats = {
-            totalRevenue,
-            monthRevenue: revenuePayments.filter(payment => String(payment.date || '').slice(0, 7) === monthKey).reduce((sum, payment) => sum + payment.amount, 0),
-            yearRevenue: revenuePayments.filter(payment => String(payment.date || '').slice(0, 4) === yearKey).reduce((sum, payment) => sum + payment.amount, 0),
-            averagePayment: revenuePayments.length ? totalRevenue / revenuePayments.length : 0
-          };
           this.finishDataLoad('finance', this.finance);
         },
 
@@ -15531,8 +15670,14 @@
           return Array.from(labels, ([id, label]) => ({ id, label, name: unique.get(id).label })).sort((a, b) => a.label.localeCompare(b.label));
         },
 
+        reviewFinanceCurrency(form) {
+          form.currencyCode = this.operatingCurrency();
+          this.finance.error = '';
+        },
+
         resetOwnerStatementForm() {
           this.finance.reconciliationForm = {
+            currencyCode: this.operatingCurrency(),
             landlordId: '',
             periodStart: '',
             periodEnd: '',
@@ -15546,6 +15691,7 @@
         resetPartnerPaymentForm() {
           const today = this.toIsoDate(new Date());
           this.finance.partnerPaymentForm = {
+            currencyCode: this.operatingCurrency(),
             landlordId: '',
             amount: '',
             paidAt: today,
@@ -15596,6 +15742,11 @@
             return;
           }
 
+          if (!form.currencyCode || form.currencyCode !== this.operatingCurrency()) {
+            this.finance.error = 'The account currency changed. Review the amounts before continuing.';
+            return;
+          }
+
           this.finance.reconciliationSaving = true;
           const { error } = await supabaseClient
             .from('partner_reconciliations')
@@ -15604,6 +15755,7 @@
               partner_staff_id: context.partnerStaffId,
               management_company_id: context.managementCompanyId,
               landlord_id: form.landlordId,
+              currency_code: form.currencyCode,
               period_start: form.periodStart,
               period_end: form.periodEnd,
               gross_collected: grossCollected,
@@ -15675,6 +15827,11 @@
             return;
           }
 
+          if (!form.currencyCode || form.currencyCode !== this.operatingCurrency()) {
+            this.finance.error = 'The account currency changed. Review the amounts before continuing.';
+            return;
+          }
+
           this.finance.partnerPaymentSaving = true;
           const { error } = await supabaseClient
             .from('partner_payments')
@@ -15683,6 +15840,7 @@
               partner_staff_id: context.partnerStaffId,
               management_company_id: context.managementCompanyId,
               landlord_id: form.landlordId,
+              currency_code: form.currencyCode,
               amount_paid: amount,
               paid_at: form.paidAt,
               period_start: form.periodStart,
@@ -15759,7 +15917,7 @@
             if (filters.startDate && String(payment.date || '').slice(0, 10) < filters.startDate) return false;
             if (filters.endDate && String(payment.date || '').slice(0, 10) > filters.endDate) return false;
             if (search) {
-              const haystack = [payment.tenant, payment.landlordName, payment.unit, payment.groupLabel, payment.period, payment.receipt, payment.notes, payment.method, payment.purposeDescription].join(' ').toLowerCase();
+              const haystack = [payment.currency_code, payment.tenant, payment.landlordName, payment.unit, payment.groupLabel, payment.period, payment.receipt, payment.notes, payment.method, payment.purposeDescription].join(' ').toLowerCase();
               if (!haystack.includes(search)) return false;
             }
             return true;
@@ -15767,52 +15925,79 @@
         },
 
         filteredFinanceSummary() {
-          const payments = this.filteredFinancePayments().filter(payment => payment.isRevenue);
-          const now = new Date();
-          const monthKey = now.toISOString().slice(0, 7);
-          const yearKey = String(now.getFullYear());
-          const totalRevenue = payments.reduce((sum, payment) => sum + Number(payment.amount || 0), 0);
-          return {
-            totalRevenue,
-            monthRevenue: payments.filter(payment => String(payment.date || '').slice(0, 7) === monthKey).reduce((sum, payment) => sum + Number(payment.amount || 0), 0),
-            yearRevenue: payments.filter(payment => String(payment.date || '').slice(0, 4) === yearKey).reduce((sum, payment) => sum + Number(payment.amount || 0), 0),
-            averagePayment: payments.length ? totalRevenue / payments.length : 0
-          };
+          const now = new Date().toISOString();
+          const month = now.slice(0, 7), year = now.slice(0, 4);
+          const groups = new Map();
+          let unrecorded = 0;
+          for (const { currency_code, amount, date, isRevenue } of this.filteredFinancePayments()) {
+            if (!isRevenue) continue;
+            if (!currency_code) { unrecorded++; continue; }
+            const group = groups.get(currency_code) || { count: 0, total: 0, month: 0, year: 0 };
+            const cents = Math.round(amount * 100);
+            group.count++;
+            group.total += cents;
+            if (String(date).startsWith(month)) group.month += cents;
+            if (String(date).startsWith(year)) group.year += cents;
+            groups.set(currency_code, group);
+          }
+          const currencies = [...groups.keys()].sort().map(currency_code => {
+            const group = groups.get(currency_code);
+            return {
+              currency_code,
+              totalRevenue: group.total / 100,
+              monthRevenue: group.month / 100,
+              yearRevenue: group.year / 100,
+              averagePayment: group.total / group.count / 100
+            };
+          });
+          return { currencies, unrecorded };
+        },
+
+        financeSummaryLabel(field) {
+          return this.filteredFinanceSummary().currencies
+            .map(row => this.formatCurrency(row[field], row.currency_code)).join('\n') || '—';
         },
 
         financeSubtotals(payments) {
           const groups = new Map();
-          for (const {groupId, groupLabel, amount, isRevenue} of payments) {
+          for (const {groupId, groupLabel, amount, isRevenue, currency_code} of payments) {
             if (!isRevenue) continue;
-            const row = groups.get(groupId) || { groupId, property: groupLabel, count: 0, total: 0 };
+            const key = groupId + ':' + currency_code;
+            const row = groups.get(key) || { key, groupId, property: groupLabel, currency_code, count: 0, cents: 0 };
             row.count++;
-            row.total += Number(amount || 0);
-            groups.set(groupId, row);
+            if (currency_code) row.cents += Math.round(amount * 100);
+            groups.set(key, row);
           }
-          return Array.from(groups.values()).sort((a, b) => b.total - a.total);
+          return [...groups.values()].map(({ cents, ...row }) => ({
+            ...row, total: row.currency_code ? cents / 100 : null
+          })).sort((a, b) => a.currency_code.localeCompare(b.currency_code) || b.total - a.total);
         },
 
         filteredFinanceByProperty() {
           return this.financeSubtotals(this.filteredFinancePayments());
         },
 
-        financeChartBars() {
-          const byMonth = new Map();
-          this.filteredFinancePayments().filter(payment => payment.isRevenue).forEach(payment => {
-            const month = String(payment.date || '').slice(0, 7);
-            if (!month) return;
-            byMonth.set(month, (byMonth.get(month) || 0) + Number(payment.amount || 0));
+        financeChartSeries() {
+          const groups = new Map();
+          for (const {currency_code, amount, date, isRevenue} of this.filteredFinancePayments()) {
+            const month = String(date || '').slice(0, 7);
+            if (!month || !isRevenue || !currency_code) continue;
+            if (!groups.has(currency_code)) groups.set(currency_code, new Map());
+            const byMonth = groups.get(currency_code);
+            byMonth.set(month, (byMonth.get(month) || 0) + Math.round(amount * 100));
+          }
+          // Each currency gets a distinct chart and scale, even for the same property and month.
+          return [...groups.keys()].sort().map(currency_code => {
+            const rows = [...groups.get(currency_code)].sort(([a], [b]) => a.localeCompare(b)).slice(-12);
+            const max = Math.max(...rows.map(([, cents]) => cents), 0);
+            return {
+              currency_code,
+              bars: rows.map(([month, cents]) => ({
+                month, total: cents / 100,
+                height: max > 0 ? Math.max(8, Math.round((cents / max) * 100)) : 0
+              }))
+            };
           });
-          const rows = Array.from(byMonth.entries())
-            .sort(([a], [b]) => a.localeCompare(b))
-            .slice(-12)
-            .map(([month, total]) => ({ month, total }));
-          const max = Math.max(...rows.map(row => row.total), 0);
-          return rows.map(row => ({
-            ...row,
-            label: row.month,
-            height: max > 0 ? Math.max(8, Math.round((row.total / max) * 100)) : 0
-          }));
         },
 
         downloadFinanceCsv() {
@@ -15821,15 +16006,15 @@
           if (rows.length === 0) return;
           const partnerMode = this.partnerFinanceMode();
           const headers = partnerMode
-            ? ['Date', 'Landlord', 'Period', 'Amount', 'Notes']
-            : ['Date', 'Property', 'Unit', 'Tenant', 'Period', 'Amount', 'Method', 'Receipt', 'Notes'];
+            ? ['Date', 'Landlord', 'Period', 'Currency', 'Amount', 'Notes']
+            : ['Date', 'Property', 'Unit', 'Tenant', 'Period', 'Currency', 'Amount', 'Method', 'Receipt', 'Notes'];
           const escapeCell = value => `"${String(value ?? '').replace(/"/g, '""')}"`;
           const csv = [
             headers.map(escapeCell).join(','),
             ...rows.map(row => (
               partnerMode
-                ? [row.date, row.groupLabel, row.period, row.amount, row.notes]
-                : [row.date, row.groupLabel, row.unit, row.tenant, row.period, row.amount, row.method, row.receipt, row.notes]
+                ? [row.date, row.groupLabel, row.period, row.currency_code || 'Unrecorded', row.amount, row.notes]
+                : [row.date, row.groupLabel, row.unit, row.tenant, row.period, row.currency_code || 'Unrecorded', row.amount, row.method, row.receipt, row.notes]
             ).map(escapeCell).join(','))
           ].join('\n');
           const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -15859,10 +16044,10 @@
 
         manualLeaseLabel(lease) {
           const tenant = lease?.tenant?.full_name || '-';
-          if (!lease.unit) return `${tenant} - ${this.paymentLeaseReference(lease)} - ${this.formatCurrency(lease.monthly_rent)}`;
+          if (!lease.unit) return `${tenant} - ${this.paymentLeaseReference(lease)} - ${this.formatCurrency(lease.monthly_rent, lease.currency_code)}`;
           const unit = lease.unit.unit_number || '-';
           const property = lease?.unit?.properties?.name || lease?.unit?.property?.name || '-';
-          return `${tenant} - ${property} / Unit ${unit} - ${this.formatCurrency(lease?.monthly_rent)}`;
+          return `${tenant} - ${property} / Unit ${unit} - ${this.formatCurrency(lease?.monthly_rent, lease?.currency_code)}`;
         },
 
         dateOnly(value) {
@@ -15946,8 +16131,8 @@
           if (state.status === 'unavailable') return 'Balance unavailable';
           if (state.status === 'review') return 'Needs review — deposit records disagree';
           if (state.status === 'none') return 'Not required';
-          if (state.status === 'paid') return this.formatCurrency(lease.deposit_amount) + ' — Paid';
-          return (state.status === 'partial' ? 'Partially paid' : 'Unpaid') + ' — ' + this.formatCurrency(state.due) + ' remaining';
+          if (state.status === 'paid') return this.formatCurrency(lease.deposit_amount, lease.currency_code) + ' — Paid';
+          return (state.status === 'partial' ? 'Partially paid' : 'Unpaid') + ' — ' + this.formatCurrency(state.due, lease.currency_code) + ' remaining';
         },
 
         leaseDepositDue(lease) {
@@ -16000,10 +16185,22 @@
           });
         },
 
+        pendingRentTotals() {
+          const rows = this.pendingRentPayments();
+          if (!rows.length) return '—';
+          const amounts = rows.filter(row => row.currency_code);
+          const unknown = rows.length - amounts.length;
+          const summary = amounts.length ? this.platformPaymentTotals(amounts.map(row => ({
+            currency_code:row.currency_code, amount_paid:row.amountPending
+          }))) : '';
+          return [summary,unknown ? 'Currency unrecorded (' + unknown + ')' : ''].filter(Boolean).join(' · ');
+        },
+
         pendingRentStats() {
           const rows = this.pendingRentPayments();
           return {
-            total: rows.reduce((sum, row) => sum + Math.round(row.amountPending * 100), 0) / 100,
+            total: !rows.length || (rows[0].currency_code && rows.every(r => r.currency_code === rows[0].currency_code))
+              ? rows.reduce((sum, row) => sum + Math.round(row.amountPending * 100), 0) / 100 : null,
             tenants: new Set(rows.map((row) => row.tenantId || row.tenantEmail || row.tenantName)).size,
             periods: rows.length,
             awaitingReview: rows.filter((row) => row.submittedAmount > 0).length
@@ -16238,7 +16435,7 @@
           if (schedule.state === 'review') return 'Rent records need reconciliation. No rent amount has been suggested.';
           if (schedule.state === 'error') return 'Rent periods could not be loaded. Refresh before recording rent.';
           const selected = this.selectedPaymentPeriod(scope);
-          if (selected?.pending > 0) return 'Proof awaiting review: ' + this.formatCurrency(selected.pending)
+          if (selected?.pending > 0) return 'Proof awaiting review: ' + this.formatCurrency(selected.pending, this.paymentCurrency(scope))
             + '. This is not a verified payment. Check the proof before recording or submitting another payment.';
           return schedule.note || '';
         },
@@ -16315,9 +16512,19 @@
           if (form) form.amount = selected.isOther ? '' : selected.amount;
         },
 
+        paymentCurrency(scope) {
+          if (scope === 'tenantPayment') return this.tenant.activeLease?.currency_code;
+          if (scope === 'unitPayment') return this.propertyUnit.currentLease?.currency_code;
+          if (scope === 'manualPayment') {
+            return this.manualPaymentLeases().find(lease => lease.id === this.payments.manualForm.leaseId)?.currency_code;
+          }
+        },
+
         paymentAmountLabel(scope) {
           const selected = this.selectedPaymentPeriod(scope);
-          return selected?.isOther || selected?.isDeposit ? 'Amount' : 'Rent amount';
+          const label = selected?.isOther || selected?.isDeposit ? 'Amount' : 'Rent amount';
+          const currency = this.paymentCurrency(scope);
+          return currency ? label + ' (' + currency + ')' : label;
         },
 
         async openManualPaymentForPending(row) {
@@ -16514,7 +16721,7 @@
           // Recheck the original fee and its scope under the signed-in account's current access.
           const { data, error } = await supabaseClient
             .from('partner_payments')
-            .select('id, landlord_id, amount_paid, paid_at, period_start, period_end, notes')
+            .select('id, landlord_id, amount_paid, currency_code, paid_at, period_start, period_end, notes')
             .eq('id', payment.id)
             .eq('landlord_id', payment.landlordId)
             .eq('partner_type', context.partnerType)
@@ -16542,7 +16749,7 @@
           if (!normalized.lease && payment.id) {
             const { data, error } = await supabaseClient
               .from('payments')
-              .select('id, lease_id, amount_paid, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, recorded_by, created_at, leases(id, landlord_id, monthly_rent, tenants(id, full_name, email), units(id, unit_number, property_id, properties(id, name, address, city)))')
+              .select('id, lease_id, amount_paid, currency_code, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, recorded_by, created_at, leases(id, landlord_id, monthly_rent, currency_code, tenants(id, full_name, email), units(id, unit_number, property_id, properties(id, name, address, city)))')
               .eq('id', payment.id)
               .maybeSingle();
 
@@ -16740,7 +16947,7 @@
           const [requestsResult, propertiesResult, unitsResult, leasesResult, staffResult, assignableUnitsResult, quotesResult, activityResult] = await Promise.all([
             supabaseClient
               .from('maintenance_requests')
-              .select('id, unit_id, lease_id, landlord_id, submitted_by_profile_id, assigned_to_staff_id, description, photo_url, photo_path, photo_name, photo_size, photo_uploaded_by, photo_uploaded_at, status, priority, resolution_notes, workflow_notes, scheduled_for, final_cost, completed_at, completed_by, cancelled_at, cancellation_reason, created_at, resolved_at, updated_at')
+              .select('id, unit_id, lease_id, landlord_id, submitted_by_profile_id, assigned_to_staff_id, description, photo_url, photo_path, photo_name, photo_size, photo_uploaded_by, photo_uploaded_at, status, priority, resolution_notes, workflow_notes, scheduled_for, final_cost, currency_code, completed_at, completed_by, cancelled_at, cancellation_reason, created_at, resolved_at, updated_at')
               .is('archived_at', null)
               .order('created_at', { ascending: false }),
             supabaseClient
@@ -16893,7 +17100,12 @@
           if (type === 'status_changed') return `${this.titleCase(metadata.from || 'none')} to ${this.titleCase(metadata.to || 'none')}`;
           if (type === 'assigned') return metadata.assigned_to_staff_id ? `Assigned to ${this.staffName(metadata.assigned_to_staff_id)}` : 'Assignment cleared';
           if (type === 'scheduled') return metadata.scheduled_for ? `Scheduled for ${this.formatDateTime(metadata.scheduled_for)}` : 'Schedule cleared';
-          if (type === 'final_cost_updated') return metadata.final_cost !== null && metadata.final_cost !== undefined ? `Final cost ${this.formatCurrency(metadata.final_cost)}` : 'Final cost updated';
+          if (type === 'final_cost_updated') {
+            const request = this.maintenance.requests.find(row => row.id === item.maintenance_request_id);
+            return metadata.final_cost != null
+              ? `Final cost ${this.formatCurrency(metadata.final_cost, metadata.currency_code || request?.currency_code)}`
+              : 'Final cost updated';
+          }
           if (type === 'completed') return 'Marked completed';
           if (type === 'cancelled') return item.body ? `Cancelled: ${item.body}` : 'Cancelled';
           if (type === 'workflow_notes_updated') return item.body || 'Workflow notes updated';
@@ -16940,7 +17152,7 @@
             vendorPhone: '',
             vendorEmail: '',
             amount: '',
-            currencyCode: 'USD',
+            currencyCode: request.currency_code || this.landlordCurrency(request.landlord_id),
             notes: ''
           };
           this.maintenance.modal = 'quote';
@@ -16998,7 +17210,7 @@
             vendorPhone: '',
             vendorEmail: '',
             amount: '',
-            currencyCode: 'USD',
+            currencyCode: '',
             notes: ''
           };
         },
@@ -17237,6 +17449,12 @@
             return;
           }
 
+          const currency = request.currency_code || this.landlordCurrency(request.landlord_id);
+          if (!currency || currency !== form.currencyCode) {
+            this.maintenance.error = 'Refresh the request and review its currency before sending a quote.';
+            return;
+          }
+
           this.maintenance.saving = true;
           const { error } = await supabaseClient
             .from('maintenance_quotes')
@@ -17248,7 +17466,7 @@
               vendor_phone: form.vendorPhone || null,
               vendor_email: form.vendorEmail || null,
               amount,
-              currency_code: form.currencyCode || 'USD',
+              currency_code: form.currencyCode,
               notes: form.notes || null,
               status: 'sent_for_approval',
               requested_by: this.profile.id
@@ -17622,7 +17840,7 @@
             const [propertiesResult, tenantsResult, leasesResult, staffResult, inviteTokensResult] = await Promise.all([
               supabaseClient.from('properties').select('id, landlord_id, name, address, city, created_at').is('archived_at', null).order('name', { ascending: true }),
               supabaseClient.from('tenants').select('id, landlord_id, profile_id, country_id, full_name, phone, email, invite_accepted, created_at, archived_at').is('archived_at', null).order('full_name', { ascending: true }),
-              supabaseClient.from('leases').select('id, unit_id, tenant_id, landlord_id, start_date, end_date, monthly_rent, deposit_amount, deposit_paid, verified_deposit_total, pending_deposit_total, lease_document_url, lease_document_path, lease_document_name, lease_document_size, lease_document_uploaded_by, lease_document_uploaded_at, status, created_at, tenants(id, full_name, email, phone), units(id, unit_number, property_id, properties(id, name, address, city))').order('end_date', { ascending: true }),
+              supabaseClient.from('leases').select('id, unit_id, tenant_id, landlord_id, start_date, end_date, monthly_rent, currency_code, deposit_amount, deposit_paid, verified_deposit_total, pending_deposit_total, lease_document_url, lease_document_path, lease_document_name, lease_document_size, lease_document_uploaded_by, lease_document_uploaded_at, status, created_at, tenants(id, full_name, email, phone), units(id, unit_number, property_id, properties(id, name, address, city))').order('end_date', { ascending: true }),
               supabaseClient.from('management_staff_permissions').select(staffSelect).eq('management_company_id', this.managementContext.company.id).eq('status', 'approved').order('accepted_at', { ascending: false }),
               supabaseClient.from('invite_tokens').select('id, token, email, role, metadata, landlord_id, created_at, expires_at').eq('role', 'management_staff').eq('used', false).eq('metadata->>management_company_id', this.managementContext.company.id).order('created_at', { ascending: false })
             ]);
@@ -18344,7 +18562,7 @@
           }
           const [leaseResult, owners] = await Promise.all([
             supabaseClient.from('leases')
-              .select('id, unit_id, tenant_id, landlord_id, start_date, end_date, monthly_rent, deposit_amount, deposit_paid, verified_deposit_total, pending_deposit_total, lease_document_url, lease_document_path, lease_document_name, lease_document_size, lease_document_uploaded_by, lease_document_uploaded_at, status, created_at, units(id, unit_number, property_id, properties(id, name, address, city))')
+              .select('id, unit_id, tenant_id, landlord_id, start_date, end_date, monthly_rent, currency_code, deposit_amount, deposit_paid, verified_deposit_total, pending_deposit_total, lease_document_url, lease_document_path, lease_document_name, lease_document_size, lease_document_uploaded_by, lease_document_uploaded_at, status, created_at, units(id, unit_number, property_id, properties(id, name, address, city))')
               .in('tenant_id', tenantRows.map(row => row.id))
               .order('created_at', { ascending: false }),
             supabaseClient.rpc('tenant_landlord_relationships')
@@ -18373,17 +18591,17 @@
               .order('due_date', { ascending: true }),
             supabaseClient
               .from('payments')
-              .select('id, lease_id, submission_id, amount_paid, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, recorded_by, created_at, leases(id, landlord_id, monthly_rent, tenants(id, full_name, email), units(id, unit_number, property_id, properties(id, name, address, city)))')
+              .select('id, lease_id, submission_id, amount_paid, currency_code, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, recorded_by, created_at, leases(id, landlord_id, monthly_rent, currency_code, tenants(id, full_name, email), units(id, unit_number, property_id, properties(id, name, address, city)))')
               .in('lease_id', [balanceLease.id])
               .order('payment_date', { ascending: false }),
             supabaseClient
               .from('payment_submissions')
-              .select('id, lease_id, tenant_id, amount_claimed, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, reference_note, proof_image_url, proof_image_path, proof_image_name, proof_image_size, proof_image_uploaded_by, proof_image_uploaded_at, status, rejection_reason, reviewed_at, created_at')
+              .select('id, lease_id, tenant_id, amount_claimed, currency_code, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, reference_note, proof_image_url, proof_image_path, proof_image_name, proof_image_size, proof_image_uploaded_by, proof_image_uploaded_at, status, rejection_reason, reviewed_at, created_at')
               .in('lease_id', [balanceLease.id])
               .order('created_at', { ascending: false }),
             supabaseClient
               .from('maintenance_requests')
-              .select('id, unit_id, lease_id, landlord_id, submitted_by_profile_id, description, photo_url, photo_path, photo_name, photo_size, photo_uploaded_by, photo_uploaded_at, status, priority, resolution_notes, workflow_notes, scheduled_for, final_cost, completed_at, completed_by, cancelled_at, cancellation_reason, created_at, resolved_at, updated_at')
+              .select('id, unit_id, lease_id, landlord_id, submitted_by_profile_id, description, photo_url, photo_path, photo_name, photo_size, photo_uploaded_by, photo_uploaded_at, status, priority, resolution_notes, workflow_notes, scheduled_for, final_cost, currency_code, completed_at, completed_by, cancelled_at, cancellation_reason, created_at, resolved_at, updated_at')
               .in('lease_id', [balanceLease.id])
               .is('archived_at', null)
               .order('created_at', { ascending: false }),
@@ -18514,7 +18732,7 @@
         tenantBalanceLabel() {
           if (!this.tenant.activeLease) return this.formatCurrency(0);
           if (this.tenant.rentBalanceId !== this.tenant.activeLease.id || this.tenant.rentBalance == null) return this.tenant.loading ? 'Checking…' : 'Needs review';
-          return this.formatCurrency(this.tenant.rentBalance);
+          return this.formatCurrency(this.tenant.rentBalance, this.tenant.activeLease.currency_code);
         },
 
         tenantEvidenceMissing(kind, row) {
@@ -18697,13 +18915,13 @@
               ? supabaseClient.from('properties').select('id, landlord_id, name, address, city, created_at').is('archived_at', null).order('name', { ascending: true })
               : Promise.resolve({ data: [], error: null }),
             canLoadUnits
-              ? supabaseClient.from('units').select('id, property_id, unit_number, bedrooms, bathrooms, monthly_rent, status, properties(id, name, address, city)').is('archived_at', null).order('unit_number', { ascending: true })
+              ? supabaseClient.from('units').select('id, property_id, unit_number, bedrooms, bathrooms, monthly_rent, currency_code, status, properties(id, name, address, city)').is('archived_at', null).order('unit_number', { ascending: true })
               : Promise.resolve({ data: [], error: null }),
             canLoadTenants
               ? supabaseClient.from('tenants').select('id, landlord_id, profile_id, country_id, full_name, phone, email, has_signup_invitation, invite_accepted, created_at, archived_at').is('archived_at', null).order('created_at', { ascending: false })
               : Promise.resolve({ data: [], error: null }),
             canLoadLeases
-              ? supabaseClient.from('leases').select('id, unit_id, tenant_id, landlord_id, start_date, end_date, monthly_rent, deposit_amount, deposit_paid, verified_deposit_total, pending_deposit_total, lease_document_url, lease_document_path, lease_document_name, lease_document_size, lease_document_uploaded_by, lease_document_uploaded_at, status, created_at, tenants(id, full_name, email, phone), units(id, unit_number, property_id, properties(id, name, address, city))').order('created_at', { ascending: false })
+              ? supabaseClient.from('leases').select('id, unit_id, tenant_id, landlord_id, start_date, end_date, monthly_rent, currency_code, deposit_amount, deposit_paid, verified_deposit_total, pending_deposit_total, lease_document_url, lease_document_path, lease_document_name, lease_document_size, lease_document_uploaded_by, lease_document_uploaded_at, status, created_at, tenants(id, full_name, email, phone), units(id, unit_number, property_id, properties(id, name, address, city))').order('created_at', { ascending: false })
               : Promise.resolve({ data: [], error: null })
           ]);
 
@@ -18712,7 +18930,7 @@
           const firstError = propertiesResult.error || unitsResult.error || tenantsResult.error || leasesResult.error;
           if (firstError) this.tenantLease.error = firstError.message;
 
-          this.tenantLease.properties = propertiesResult.data || [];
+          this.tenantLease.properties = (propertiesResult.data || []).map(p => ({ ...p, currency_code: this.landlordCurrency(p.landlord_id) }));
           this.tenantLease.units = (unitsResult.data || []).map(unit => ({ ...unit, property: unit.properties || null }));
           this.tenantLease.tenants = (tenantsResult.data || []).map(tenant => ({
             ...tenant,
@@ -19533,7 +19751,9 @@
           const unit = this.leaseUnitLabel(lease);
           const payments = this.tenantLease.selectedLeasePayments || [];
           const rentPayments = payments.filter(payment => this.isRentPayment(payment));
-          const totalPaid = rentPayments.reduce((sum, payment) => sum + Number(payment.amount_paid || 0), 0);
+          const totalPaid = rentPayments.length
+            ? this.platformPaymentTotals(rentPayments)
+            : this.formatCurrency(0, lease.currency_code);
           let y = 18;
           doc.setFontSize(18);
           doc.text('Tenant Rental History', 14, y);
@@ -19544,8 +19764,8 @@
             ['Property', property],
             ['Unit', unit],
             ['Lease period', `${this.formatDate(lease.start_date)} - ${this.formatDate(lease.end_date)}`],
-            ['Monthly rent', this.formatCurrency(lease.monthly_rent)],
-            ['Verified rent paid', this.formatCurrency(totalPaid)]
+            ['Monthly rent', this.formatCurrency(lease.monthly_rent, lease.currency_code)],
+            ['Verified rent paid', totalPaid]
           ].forEach(([label, value]) => {
             doc.text(`${label}: ${value || '-'}`, 14, y);
             y += 7;
@@ -19560,7 +19780,7 @@
               doc.addPage();
               y = 18;
             }
-            doc.text(`${this.formatDate(payment.payment_date)} | ${this.paymentPeriodLabel(payment)} | ${this.formatCurrency(payment.amount_paid)} | ${this.titleCase(payment.payment_method || '')}`, 14, y);
+            doc.text(`${this.formatDate(payment.payment_date)} | ${this.paymentPeriodLabel(payment)} | ${this.formatCurrency(payment.amount_paid, payment.currency_code)} | ${this.titleCase(payment.payment_method || '')}`, 14, y);
             y += 6;
           });
           if (!payments.length) doc.text('No payments recorded.', 14, y);
@@ -19779,7 +19999,7 @@
 
           const { data, error } = await supabaseClient
             .from('payments')
-            .select('id, lease_id, amount_paid, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, created_at')
+            .select('id, lease_id, amount_paid, currency_code, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, created_at')
             .in('lease_id', leaseIds)
             .order('payment_date', { ascending: false });
 
@@ -19800,6 +20020,7 @@
           state.error = '';
           state.formError = '';
           state.leaseForm = newLeaseForm(this.profile.id, landlordId);
+          state.leaseForm.rentCurrency = this.landlordCurrency(landlordId);
           state.showLeaseForm = true;
         },
 
@@ -19849,9 +20070,36 @@
             && (!propertyId || unit.property_id === propertyId));
         },
 
+        suggestedLeaseRent(unit, currency) {
+          // An older asking rent is not a quote in the new currency.
+          if (currency && currency !== unit?.currency_code) return '';
+          return Number(unit?.monthly_rent || 0);
+        },
+
+        leaseFormCurrency() {
+          const form = this.tenantLease.leaseForm;
+          return form.rentCurrency || '';
+        },
+
+        resetLeaseUnit() {
+          // Never carry amounts entered for a different property into the next lease.
+          const form = this.tenantLease.leaseForm;
+          form.unitId = '';
+          form.rent = 0;
+          form.depositAmount = 0;
+          form.depositPaid = false;
+        },
+
         prefillLeaseRent() {
           const unit = this.tenantLease.units.find(item => item.id === this.tenantLease.leaseForm.unitId);
-          if (unit) this.tenantLease.leaseForm.rent = Number(unit.monthly_rent || 0);
+          const form = this.tenantLease.leaseForm;
+          const currency = this.landlordCurrency(form.landlordId);
+          if (form.rentCurrency !== currency) {
+            form.depositAmount = 0;
+            form.depositPaid = false;
+          }
+          form.rentCurrency = currency;
+          form.rent = this.suggestedLeaseRent(unit, currency);
         },
 
         leaseAiOptionLabel(lease) {
@@ -19962,7 +20210,7 @@
             [form.includeNoiseRules, 'Noise and common areas']
           ].filter(([selected]) => selected).map(([, name]) => name);
           const financials = this.canViewFinancials() ? [
-            'Monthly rent: ' + this.formatCurrency(lease.monthly_rent), 'Deposit amount: ' + this.formatCurrency(lease.deposit_amount),
+            'Monthly rent: ' + this.formatCurrency(lease.monthly_rent, lease.currency_code), 'Deposit amount: ' + this.formatCurrency(lease.deposit_amount, lease.currency_code),
             'Deposit status: ' + this.leaseDepositLabel(lease)
           ] : [];
           return [
@@ -20031,6 +20279,10 @@
             state.error = 'Check the landlord, tenant, property and vacant unit before saving.';
             return;
           }
+          if (form.rentCurrency !== this.landlordCurrency(form.landlordId) || form.rent === '' || form.rent == null) {
+            state.error = 'Select the unit again and enter the agreed rent in the landlord’s current currency.';
+            return;
+          }
           const file = form.documentFile;
           if (file && !this.canUploadLeaseDocuments()) {
             state.error = 'Remove the PDF or ask the landlord for upload access.';
@@ -20042,7 +20294,7 @@
             if (file) this.validateLeaseDocumentFile(file);
             const lease = await this.createLease({
               unitId: form.unitId, tenantId: form.tenantId,
-              startDate: form.startDate, endDate: form.endDate, monthlyRent: form.rent,
+              startDate: form.startDate, endDate: form.endDate, monthlyRent: form.rent, currencyCode: form.rentCurrency,
               depositAmount: form.depositAmount, depositPaid: form.depositPaid
             });
 
@@ -20087,7 +20339,7 @@
           if (!this.canViewFinancials()) return this.loadSelectedLeaseLifecycleData();
           const { data, error } = await supabaseClient
             .from('payments')
-            .select('id, lease_id, amount_paid, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, created_at')
+            .select('id, lease_id, amount_paid, currency_code, payment_date, payment_method, rent_period_start, rent_period_end, rent_period_label, payment_purpose, purpose_description, is_historical, notes, receipt_number, created_at')
             .eq('lease_id', lease.id)
             .order('payment_date', { ascending: false });
 
@@ -20224,6 +20476,7 @@
           this.settings.message = '';
           const previous = this.settings.profileSource;
           this.syncProfileForm();
+          this.syncOperatingCurrency();
           // A background reconnect must not erase an in-progress password change or its result.
           if (!this.realtimeRefreshInProgress || !['settings', 'tenant-settings'].includes(this.currentPage)
               || (previous && (previous.id !== this.profile?.id || previous.role !== this.profile?.role))) {
@@ -20946,7 +21199,7 @@
           if (settings !== this.settings || userId !== this.user?.id) return false;
           // Apply access changes even when the profile read predates a successful edit.
           if (profile.id === this.profile?.id) {
-            for (const key of ['full_name', 'phone']) {
+            for (const key of ['full_name', 'phone', 'default_currency_code']) {
               if (saves[key] !== settings.profileSaves?.[key]) profile[key] = this.profile[key];
             }
           }
@@ -21121,7 +21374,7 @@
           const countryId = kind === 'staff' ? this.adminStaffCountryId(account) : account?.country_id;
           const country = countryId ? this.countryById(countryId) : null;
           const plans = account && country?.code === 'ZW'
-            ? this.pricingPlanRows(payerType, countryId).filter(plan => plan.public_active && Number(plan.monthly_amount) > 0)
+            ? this.pricingPlanRows(payerType, countryId).filter(plan => plan.public_active && plan.currency_code === 'USD' && Number(plan.monthly_amount) > 0)
             : [];
           const actor = this.user.id;
           window.MushavoMonthlyBilling.open({
@@ -21524,7 +21777,7 @@
           const results = await this.withTimeout(Promise.all([
             supabaseClient
               .from('staff_permissions')
-              .select('*, landlord:profiles!staff_permissions_landlord_id_fkey(id, full_name, email, phone, landlord_code)')
+              .select('*, landlord:profiles!staff_permissions_landlord_id_fkey(id, default_currency_code, full_name, email, phone, landlord_code)')
               .eq('staff_profile_id', staffProfileId)
               .eq('status', 'approved')
               .order('accepted_at', { ascending: true }),
@@ -21575,7 +21828,7 @@
         async loadManagementPermissions(leaderProfileId) {
           const { data: company, error: companyError } = await supabaseClient
             .from('management_companies')
-            .select('id, leader_profile_id, country_id, company_name, phone, max_landlords, max_properties, max_staff, subscription_status, subscription_expires_at, access_suspended_at, access_suspended_by, notes, created_at')
+            .select('id, leader_profile_id, default_currency_code, country_id, company_name, phone, max_landlords, max_properties, max_staff, subscription_status, subscription_expires_at, access_suspended_at, access_suspended_by, notes, created_at')
             .eq('leader_profile_id', leaderProfileId)
             .is('archived_at', null)
             .maybeSingle();
@@ -21600,7 +21853,7 @@
             notes: company.notes || ''
           };
 
-          const permissionSelect = 'id, management_company_id, leader_profile_id, landlord_id, all_properties, property_ids, can_view_properties, can_add_properties, can_edit_properties, can_archive_properties, can_view_units, can_add_units, can_edit_units, can_archive_units, can_mark_units_vacant, can_view_tenants, can_add_tenants, can_edit_tenants, can_archive_tenants, can_view_leases, can_create_leases, can_edit_leases, can_terminate_leases, can_view_lease_documents, can_upload_lease_documents, can_manage_maintenance, can_create_maintenance, can_assign_maintenance, can_add_resolution_notes, can_view_payments, can_log_payments, can_reject_payments, can_view_payment_proofs, can_verify_payments, can_manage_leases, can_manage_staff, can_publish_listings, can_manage_leads, can_schedule_viewings, can_view_finance, status, accepted_at, landlord:profiles!management_landlord_permissions_landlord_id_fkey(id, full_name, email, phone, landlord_code)';
+          const permissionSelect = 'id, management_company_id, leader_profile_id, landlord_id, all_properties, property_ids, can_view_properties, can_add_properties, can_edit_properties, can_archive_properties, can_view_units, can_add_units, can_edit_units, can_archive_units, can_mark_units_vacant, can_view_tenants, can_add_tenants, can_edit_tenants, can_archive_tenants, can_view_leases, can_create_leases, can_edit_leases, can_terminate_leases, can_view_lease_documents, can_upload_lease_documents, can_manage_maintenance, can_create_maintenance, can_assign_maintenance, can_add_resolution_notes, can_view_payments, can_log_payments, can_reject_payments, can_view_payment_proofs, can_verify_payments, can_manage_leases, can_manage_staff, can_publish_listings, can_manage_leads, can_schedule_viewings, can_view_finance, status, accepted_at, landlord:profiles!management_landlord_permissions_landlord_id_fkey(id, default_currency_code, full_name, email, phone, landlord_code)';
           const [permissionsResult, requestsResult] = await Promise.all([
             supabaseClient
               .from('management_landlord_permissions')
@@ -21641,7 +21894,7 @@
         },
 
         async loadManagementStaffPermissions(staffProfileId) {
-          const staffSelect = 'id, management_company_id, staff_profile_id, all_properties, property_ids, can_view_properties, can_add_properties, can_edit_properties, can_archive_properties, can_view_units, can_add_units, can_edit_units, can_archive_units, can_mark_units_vacant, can_view_tenants, can_add_tenants, can_edit_tenants, can_archive_tenants, can_view_leases, can_create_leases, can_edit_leases, can_terminate_leases, can_view_lease_documents, can_upload_lease_documents, can_manage_maintenance, can_create_maintenance, can_assign_maintenance, can_add_resolution_notes, can_view_payments, can_log_payments, can_reject_payments, can_view_payment_proofs, can_verify_payments, can_manage_leases, can_manage_staff, can_publish_listings, can_manage_leads, can_schedule_viewings, can_view_finance, status, company:management_companies!management_staff_permissions_management_company_id_fkey(id, leader_profile_id, country_id, company_name, subscription_status, subscription_expires_at, access_suspended_at)';
+          const staffSelect = 'id, management_company_id, staff_profile_id, all_properties, property_ids, can_view_properties, can_add_properties, can_edit_properties, can_archive_properties, can_view_units, can_add_units, can_edit_units, can_archive_units, can_mark_units_vacant, can_view_tenants, can_add_tenants, can_edit_tenants, can_archive_tenants, can_view_leases, can_create_leases, can_edit_leases, can_terminate_leases, can_view_lease_documents, can_upload_lease_documents, can_manage_maintenance, can_create_maintenance, can_assign_maintenance, can_add_resolution_notes, can_view_payments, can_log_payments, can_reject_payments, can_view_payment_proofs, can_verify_payments, can_manage_leases, can_manage_staff, can_publish_listings, can_manage_leads, can_schedule_viewings, can_view_finance, status, company:management_companies!management_staff_permissions_management_company_id_fkey(id, default_currency_code, leader_profile_id, country_id, company_name, subscription_status, subscription_expires_at, access_suspended_at)';
           const { data: staffPermission, error: staffError } = await supabaseClient
             .from('management_staff_permissions')
             .select(staffSelect)
@@ -21679,7 +21932,7 @@
 
           const { data: landlordPermission, error: landlordError } = await supabaseClient
             .from('management_landlord_permissions')
-            .select('id, management_company_id, leader_profile_id, landlord_id, all_properties, property_ids, can_view_properties, can_add_properties, can_edit_properties, can_archive_properties, can_view_units, can_add_units, can_edit_units, can_archive_units, can_mark_units_vacant, can_view_finance, can_view_payments, can_view_payment_proofs, can_view_lease_documents, can_upload_lease_documents, can_manage_leases, can_manage_maintenance, can_verify_payments, can_reject_payments, status, landlord:profiles!management_landlord_permissions_landlord_id_fkey(id, full_name, email, landlord_code)')
+            .select('id, management_company_id, leader_profile_id, landlord_id, all_properties, property_ids, can_view_properties, can_add_properties, can_edit_properties, can_archive_properties, can_view_units, can_add_units, can_edit_units, can_archive_units, can_mark_units_vacant, can_view_finance, can_view_payments, can_view_payment_proofs, can_view_lease_documents, can_upload_lease_documents, can_manage_leases, can_manage_maintenance, can_verify_payments, can_reject_payments, status, landlord:profiles!management_landlord_permissions_landlord_id_fkey(id, default_currency_code, full_name, email, landlord_code)')
             .eq('management_company_id', staffPermission.management_company_id)
             .eq('landlord_id', this.profile.landlord_id)
             .eq('status', 'approved')
@@ -21779,7 +22032,7 @@
 
         listingAskingRent(listing) {
           const country = this.publicCountries.find(item => item.id === listing?.country_id);
-          return this.formatCurrency(listing?.monthly_rent, country?.currency_code);
+          return this.formatCurrency(listing?.monthly_rent, listing?.currency_code || country?.currency_code);
         },
 
         selectedListingUnit() {

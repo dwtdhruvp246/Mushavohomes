@@ -15,7 +15,7 @@ const id = n => '10000000-0000-4000-8000-' + String(n).padStart(12, '0');
 async function editor({owner = false, finance = false, loaded = true} = {}) {
   const property = {id:id(11), landlord_id:id(1), name:'North House', archived_at:null};
   const record = {id:id(21), property_id:property.id, properties:property, unit_number:'C2',
-    status:'occupied', bedrooms:2, bathrooms:1, monthly_rent:850};
+    status:'occupied', bedrooms:2, bathrooms:1, currency_code:'USD', monthly_rent:850};
   const writes = [], reply = {data:{id:record.id}, error:null};
   const db = {from(table) {
     return {
@@ -212,3 +212,18 @@ for (const role of ['management_leader','management_staff']) {
     assert.equal(saved(f).monthly_rent, 875);
   });
 }
+
+test('revising an asking rent after a currency change needs a fresh amount', async () => {
+  const f = await editor({owner:true});
+  f.app.profile.default_currency_code = 'ZAR';
+  f.app.startEditSelectedUnit();
+  assert.equal(f.state.editUnitForm.monthlyRent,'');
+  f.state.editUnitForm.bedrooms = 4;
+  await f.save();
+  assert.ok(!('monthly_rent' in saved(f)));
+  f.app.startEditSelectedUnit();
+  f.state.editUnitForm.monthlyRent = 17000;
+  await f.save();
+  assert.equal(f.writes[1].values.currency_code,'ZAR');
+  assert.equal(f.writes[1].filters.currency_code,'USD');
+});

@@ -4,6 +4,8 @@ begin;
 
 update storage.buckets set public = false where id = 'listing-photos';
 
+-- A replay can encounter the later projection with an extra currency column.
+drop function if exists public.get_public_unit_listings(uuid,text,numeric,numeric,numeric,text);
 create or replace function public.get_public_unit_listings(
   p_country_id uuid default null,
   p_area text default null,
@@ -78,6 +80,9 @@ as $$
     and (p_availability is null or p_availability = '' or ul.availability_status = p_availability)
   order by ul.published_at desc nulls last, ul.created_at desc
 $$;
+
+revoke all on function public.get_public_unit_listings(uuid,text,numeric,numeric,numeric,text) from public;
+grant execute on function public.get_public_unit_listings(uuid,text,numeric,numeric,numeric,text) to anon,authenticated;
 
 -- Public visitors use the projection, which applies the listing's visibility choices.
 drop policy if exists "unit listings public published read" on public.unit_listings;
