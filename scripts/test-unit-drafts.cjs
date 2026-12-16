@@ -63,7 +63,7 @@ test('switching buildings isolates all fields and saves only the intended draft'
   state.unitForm.unitNumber = 'B-14';
   open('A');
   await app.addUnit('A');
-  assert.deepEqual(writes,[{property_id:'A',unit_number:'A-12',monthly_rent:850,bedrooms:3,bathrooms:2,status:'vacant'}]);
+  assert.deepEqual(writes,[{property_id:'A',unit_number:'A-12',currency_code:'USD',monthly_rent:850,bedrooms:3,bathrooms:2,status:'vacant'}]);
   assert.equal(state.showAddUnitForm,false);
   open('B');
   assert.equal(state.unitForm.unitNumber,'B-14');

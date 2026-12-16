@@ -8,8 +8,8 @@ const html = readFileSync(join(__dirname, '..', 'client.html'), 'utf8');
 const source = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
   .map(m => m[1]).find(script => script.includes('function mushavoApp()'));
 const program = new vm.Script(source+'\nmushavoApp()');
-const lease = {id:'active',status:'active',tenant_id:'tenant',landlord_id:'owner'};
-const period = {lease_id:lease.id,period_start:'2020-01-01',charged:850.10,verified_paid:100.04,submitted:750.06};
+const lease = {id:'active',currency_code:'USD',status:'active',tenant_id:'tenant',landlord_id:'owner'};
+const period = {lease_id:lease.id,currency_code:'USD',period_start:'2020-01-01',charged:850.10,verified_paid:100.04,submitted:750.06};
 
 async function payments(active, ended = []) {
   const db = {
@@ -75,4 +75,11 @@ test('paid and void periods omitted by the RPC stay absent, and reconciliation f
   const flagged = await payments([{...period,review_reason:'Review required.'}]);
   assert.equal(flagged.payments.activeReview.length,1);
   assert.equal(flagged.pendingRentStats().total,0);
+});
+
+test('amounts in different currencies and old unrecorded balances have separate totals', async () => {
+  const app = await payments([period],[{...period,lease_id:'old',currency_code:'ZAR',amount_pending:50},
+    {...period,lease_id:'unknown',currency_code:null,amount_pending:2000}]);
+  assert.equal(app.pendingRentStats().total,null);
+  assert.equal(app.pendingRentTotals(),'USD 750.06 · ZAR 50.00 · Currency unrecorded (1)');
 });

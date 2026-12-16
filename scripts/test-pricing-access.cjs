@@ -16,8 +16,8 @@ function fixture(role) {
   const db = {from(table) {
     assert.equal(table, 'pricing_plans');
     return {
-      update(fields) { calls.push(['update',fields.updated_by]); return {eq: () => ({})}; },
-      upsert(fields) { calls.push(['upsert',fields.updated_by]); return {}; }
+      update(fields) { assert.equal(fields.currency_code,'USD'); calls.push(['update',fields.updated_by]); return {eq: () => ({})}; },
+      upsert(fields) { assert.equal(fields.currency_code,'USD'); calls.push(['upsert',fields.updated_by]); return {}; }
     };
   }};
   const localStorage = {getItem: () => pricing, setItem() {}};
@@ -52,13 +52,29 @@ test('admin staff cannot restore, navigate to, open or submit the pricing editor
 test('super admin keeps pricing access and can still edit and add plans', async () => {
   const {app,calls} = fixture('super_admin');
   assert.equal(app.restorePage(home),pricing);
-  app.openPricingPlanModal({id:'plan',country_id:'zw',account_type:'landlord',plan_key:'growth',plan_name:'Growth'});
+  app.openPricingPlanModal({id:'plan',country_id:'zw',currency_code:'USD',account_type:'landlord',plan_key:'growth',plan_name:'Growth'});
   assert.equal(app.admin.modal,'pricing-plan');
   await app.savePricingPlan();
   app.openPricingPlanModal();
   Object.assign(app.admin.pricingForm,{countryId:'zw',planKey:'custom',planName:'Custom'});
   await app.savePricingPlan();
   assert.deepEqual(calls,[['update','one'],['refresh'],['upsert','one'],['refresh']]);
+});
+
+test('platform pricing stays in USD across market changes and never relabels old tariffs', async () => {
+  const {app,calls} = fixture('super_admin');
+  app.admin.countries.push({id:'my',code:'MY',name:'Malaysia',currency_code:'MYR'});
+  app.openPricingPlanModal({id:'old',country_id:'my',currency_code:'MYR',monthly_amount:19});
+  assert.notEqual(app.admin.modal,'pricing-plan');
+  assert.match(app.admin.error,/new plan key/);
+  app.openPricingPlanModal();
+  app.admin.pricingForm.countryId='my';
+  app.syncPricingFormCountry();
+  assert.equal(app.admin.pricingForm.currencyCode,'USD');
+  app.admin.pricingForm.planKey='new-plan';
+  await app.savePricingPlan();
+  assert.deepEqual(calls,[['upsert','one'],['refresh']]);
+  assert.equal(app.admin.countries[1].currency_code,'MYR');
 });
 
 test('changing role or account during confirmation cancels a pending price change', async () => {

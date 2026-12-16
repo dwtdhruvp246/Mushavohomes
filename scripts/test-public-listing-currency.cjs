@@ -70,3 +70,13 @@ test('a delayed country lookup cannot relabel another country’s results',async
   resolveOld({data:{currency_code:'USD'}});await oldSearch;
   assert.match(el('listings').cards[0].field.textContent,/MYR/);
 });
+
+test('the recorded unit currency takes priority over listing country and follows each offer',async()=>{
+  const {loadListings,el,fixtures}=fixture();
+  el('countryFilter').value='MY';
+  fixtures.rows=async()=>({data:[{...row('MY'),currency_code:'ZAR'},{...row('MY','b'),currency_code:'BWP'}]});
+  await loadListings();
+  const cards=el('listings').cards;
+  assert.match(cards[0].field.textContent,/ZAR/);
+  assert.match(cards[1].field.textContent,/BWP/);
+});

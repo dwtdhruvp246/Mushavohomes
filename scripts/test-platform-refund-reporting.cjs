@@ -45,11 +45,15 @@ before(async () => {
   const original = await receipt(zw,'USD',100,lastMonth);
   const duplicate = await receipt(zw,'USD',100,lastMonth);
   await receipt(null,'USD',30,today); // historic receipt: use payer's country if the receipt omitted it.
+  // Only this isolated history fixture predates USD-only platform billing.
+  await db.exec('alter table platform_payments disable trigger platform_receipt_usd');
   await receipt(my,'MYR',12,today);
   // Seed an old pre-currency receipt, exactly as a database upgraded in place can contain.
   await db.exec('alter table platform_payments disable trigger platform_payment_currency_guard');
   await receipt(zw,null,1000,today);
   await db.exec('alter table platform_payments enable trigger platform_payment_currency_guard');
+  await db.exec('alter table platform_payments enable trigger platform_receipt_usd');
+  await assert.rejects(receipt(my,'MYR',12,today),/USD/);
 
   const quote = randomUUID();
   await db.query(`insert into mushavo_private.billing_quotes

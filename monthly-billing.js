@@ -110,7 +110,7 @@
       ['Service period (UTC)', quote.period_start + ' through ' + quote.period_end], ['Recurring monthly fee', money(quote.recurring_amount, quote.currency)],
       ...milestones.map((milestone, index) => ['Setup ' + (index + 1), milestone.label + ' — ' + money(milestone.amount, quote.currency)]),
       ['Total including tax and fees', money(total, quote.currency)], ['Taxes and fees', offer.tax_summary],
-      ['Payment instructions', offer.payment_instructions], ['Terms version', quote.terms_version],
+      ['Payment instructions', quote.currency !== 'USD' && !quote.paid_at ? 'Do not pay this document. Request a new USD quote from Mushavo.' : offer.payment_instructions], ['Terms version', quote.terms_version],
       ['Issued', quote.issued_at], ['Accepted', quote.accepted_at], ['Declined', quote.declined_at], ['Correction or reason', quote.decline_reason], ['Paid', quote.paid_at]
     ];
   }
@@ -206,7 +206,7 @@
   function quoteForm(parent, state) {
     if (!state.mayQuote) return;
     if (!state.plans.length) {
-      parent.append(el('p', 'No active monthly price is available for this account type in Zimbabwe.', 'text-sm text-slate-600'));
+      parent.append(el('p', 'No active monthly USD price is available for this account type in Zimbabwe.', 'text-sm text-slate-600'));
       return;
     }
     addActionForm(parent, 'Issue monthly quote', form => {
@@ -241,9 +241,9 @@
       const instructions = field(form, 'Manual payment instructions', { tag: 'textarea' });
       return () => {
         const row = state.plans.find(planOption => planOption.plan_key === plan.value);
-        if (!row) return;
+        if (!row || row.currency_code !== 'USD') return;
         mutate(state, 'billing_issue_quote', {
-          p_account_id: state.accountId, p_plan: plan.value, p_currency: row.currency_code,
+          p_account_id: state.accountId, p_plan: plan.value, p_currency: 'USD',
           p_recurring_amount: Number(recurring.value), p_setup_milestones: Array.from(milestones.values(),
             milestone => ({ label: milestone.name.value.trim(), amount: Number(milestone.amount.value) })),
           p_terms_version: termsVersion, p_offer: { start_date: date.value, service_description: service.value.trim(),
@@ -265,16 +265,21 @@
     box.append(conditions, button('Download billing document', () => downloadQuote(quote, state)));
     const cancelled = agreements.some(agreement => agreement.id === quote.agreement_id && agreement.cancelled_at);
     if (!state.admin && !quote.accepted_at && !quote.declined_at && !cancelled && !expired && quote.terms_version === termsVersion) {
-      addActionForm(box, 'Accept ' + (quote.kind === 'invoice' ? 'invoice' : 'quote'), form => {
-        confirmField(form, 'I accept this amount, service period and monthly terms. I will pay manually.');
-        return () => mutate(state, 'billing_accept_quote', { p_quote_id: quote.id }, 'Acceptance recorded.');
-      });
+      if (quote.currency === 'USD') {
+        addActionForm(box, 'Accept ' + (quote.kind === 'invoice' ? 'invoice' : 'quote'), form => {
+          confirmField(form, 'I accept this amount, service period and monthly terms. I will pay manually in USD.');
+          return () => mutate(state, 'billing_accept_quote', { p_quote_id: quote.id }, 'Acceptance recorded.');
+        });
+      }
       addActionForm(box, 'Decline or request a correction', form => {
         const reason = field(form, 'Reason or correction (optional)', { tag: 'textarea', required: false, maxLength: 500 });
         return () => mutate(state, 'billing_decline_quote', { p_quote_id: quote.id, p_reason: reason.value.trim() || 'Declined' }, 'Your response was recorded.');
       });
     }
-    if (state.admin && quote.accepted_at && !quote.declined_at && !quote.paid_at) {
+    if (quote.currency !== 'USD' && !quote.declined_at && !quote.paid_at && !cancelled) {
+      box.append(el('p', 'Do not pay this document. Request a new USD quote from Mushavo.', 'text-sm font-semibold text-slate-700'));
+    }
+    if (state.admin && quote.currency === 'USD' && quote.accepted_at && !quote.declined_at && !quote.paid_at) {
       addActionForm(box, 'Record verified payment', form => {
         if (cancelled) form.append(el('p', 'This agreement was cancelled. Recording cleared funds opens a full refund and leaves access closed.', 'text-sm text-slate-700'));
         const reference = field(form, 'Payment transaction reference');
@@ -308,7 +313,7 @@
       const quotes = state.data.quotes.filter(quote => quote.agreement_id === agreement.id);
       const today = new Date().toISOString().slice(0, 10);
       const outstanding = quotes.some(quote => !quote.declined_at && !quote.paid_at && quote.period_end >= today);
-      if (quotes.length && !outstanding) {
+      if (quotes.length && !outstanding && quotes.every(quote => quote.currency === 'USD')) {
         addActionForm(box, 'Issue next monthly invoice', form => {
           confirmField(form, 'Issue the next monthly invoice at the agreed recurring price.');
           return () => mutate(state, 'billing_issue_invoice', { p_agreement_id: agreement.id }, 'Next invoice issued.', true);
@@ -350,7 +355,7 @@
   function renderPayment(parent, state, payment) {
     const box = panel((payment.duplicate_of ? 'Duplicate receipt' : 'Payment') + ' · ' + money(payment.amount, payment.currency));
     detailRows(box, [['Receipt',payment.id],['Invoice or quote',payment.quote_id],['Reference',payment.reference],['Funds received', payment.received_at], ['Verified', payment.verified_at],['Original receipt',payment.duplicate_of]]);
-    if (state.admin && !payment.duplicate_of) {
+    if (state.admin && payment.currency === 'USD' && !payment.duplicate_of) {
       addActionForm(box, 'Record duplicate payment', form => {
         const reference = field(form, 'Separate payment transaction reference');
         confirmField(form, 'I verified a second transfer of the same amount from the same payer.');
@@ -433,9 +438,12 @@
     const list = el('div','','mt-3 space-y-3');
     const status = el('p','Loading billing records…','my-2 text-sm');
     status.setAttribute('aria-live','polite');
-    const state = { ...options, dialog, list, status, keys: new Map(), busy: false };
+    const plans = (options.plans || []).filter(plan => plan.currency_code === 'USD');
+    const state = { ...options, plans, dialog, list, status, keys: new Map(), busy: false };
     state.reload = button('Refresh billing records', () => refresh(state));
-    dialog.append(header,el('p',options.accountName,'mb-3 break-words font-medium'),state.reload,status,list);
+    dialog.append(header,el('p',options.accountName,'mb-3 break-words font-medium'),
+      el('p','Pay Mushavo platform fees in USD. Your property and client currencies are separate.', 'mb-3 text-sm text-slate-600'),
+      state.reload,status,list);
     dialog.addEventListener('close', () => {
       if (current === state) current = null;
       dialog.remove();

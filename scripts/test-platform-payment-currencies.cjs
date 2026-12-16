@@ -56,7 +56,7 @@ test('totals and history: group by snapshot, not payer country; never add unknow
   assert.equal(app.platformPaymentTotals([]), 'No payments');
 });
 
-test('new entry suggests a stored plan currency, then configured payer market, or asks explicitly', async () => {
+test('new platform receipts require USD irrespective of market and plan source', async () => {
   const { app, writes } = fixture();
   app.admin.landlords = [{ profile_id: 'payer', country_id: 'my' }];
   Object.assign(app.admin.financeForm, { payerType: 'landlord', accountId: 'payer' });
@@ -65,24 +65,49 @@ test('new entry suggests a stored plan currency, then configured payer market, o
   app.admin.countries = [{ id: 'my', currency_code: 'MYR' }];
   app.applyAdminFinancePlanSelection();
   assert.equal(app.admin.financeForm.currencyCode, 'USD');
-  plan.id = ''; // synthetic fallback plan does not prove a receipt currency
+  plan.id = '';
   app.applyAdminFinancePlanSelection();
-  assert.equal(app.admin.financeForm.currencyCode, 'MYR');
+  assert.equal(app.admin.financeForm.currencyCode, 'USD');
   app.admin.countries = [];
   app.applyAdminFinancePlanSelection();
-  assert.equal(app.admin.financeForm.currencyCode, '');
+  assert.equal(app.admin.financeForm.currencyCode, 'USD');
+  for (const code of ['mxn', 'MYR', '']) {
+    app.admin.financeForm.currencyCode = code;
+    await app.recordPlatformPayment();
+    assert.match(app.admin.error, /USD/);
+    assert.equal(writes.length, 0);
+  }
+  app.admin.financeForm.currencyCode = 'USD';
+  plan.currency_code = 'MYR';
   await app.recordPlatformPayment();
   assert.equal(writes.length, 0);
-  app.admin.financeForm.currencyCode = 'mxn'; // explicitly confirmed receipt code
+  plan.currency_code = 'USD';
   await app.recordPlatformPayment();
   assert.equal(writes.length, 1);
-  assert.equal(writes[0].data.currency_code, 'MXN');
+  assert.equal(writes[0].data.currency_code, 'USD');
   assert.equal(writes[0].data.amount_paid, 19);
   assert.equal(writes[0].data.landlord_id, 'payer');
 });
 
+test('only USD plans can be billed to landlords, IPMs or PMCs', () => {
+  for (const [payerType,account_type] of [['landlord','landlord'], ['staff','ipm'], ['management','pmc']]) {
+    const { app } = fixture();
+    app.admin.financeForm.payerType = payerType;
+    app.admin.pricingPlans = ['USD','MYR'].map(currency_code => ({
+      id: currency_code, currency_code, account_type, monthly_amount: 10, plan_name: currency_code,
+      country_id: 'zw', plan_key: currency_code.toLowerCase(), public_active: true
+    }));
+    app.admin.countries = [{id: 'zw', code: 'ZW', currency_code: 'ZAR'}];
+    const choices = app.adminFinancePlanOptions();
+    assert.equal(choices.length, 1);
+    assert.equal(choices[0].plan.currency_code, 'USD');
+    app.resetAdminFinancePlanSelection();
+    assert.equal(app.admin.financeForm.currencyCode, 'USD');
+  }
+});
+
 test('edit preserves snapshots and original recorder; verified legacy currency is opt-in', async () => {
-  for (const [stored, entered, expected] of [[null, '', undefined], [null, 'MYR', 'MYR'], ['USD', 'USD', undefined]]) {
+  for (const [stored, entered, expected] of [[null, '', undefined], [null, 'MYR', 'MYR'], ['USD', 'USD', undefined], ['MYR', 'MYR', undefined]]) {
     const { app, writes } = fixture();
     const pay = { id: 'pay', payer_type: 'landlord', landlord_id: 'payer', amount_paid: 32,
       billing_cycle: 'monthly', currency_code: stored, recorded_by: 'other', plan_name: 'Retired' };

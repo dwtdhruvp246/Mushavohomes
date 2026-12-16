@@ -1617,7 +1617,7 @@ test('IPM can keep a lease draft or discard its PDF before switching landlords',
   const portfolio = name => {
     const owner = randomUUID();
     const property = {id:randomUUID(),landlord_id:owner,name:'House '+name};
-    const unit = {id:randomUUID(),property_id:property.id,properties:property,unit_number:name+'2',status:'vacant',monthly_rent:850};
+    const unit = {id:randomUUID(),property_id:property.id,properties:property,unit_number:name+'2',status:'vacant',currency_code:'USD',monthly_rent:850};
     const tenant = {id:randomUUID(),landlord_id:owner,profile_id:randomUUID(),invite_accepted:true,full_name:'Resident '+name};
     const grant = {id:randomUUID(),landlord_id:owner,landlord:{id:owner,full_name:'Owner '+name},
       staff_profile_id:user.id,status:'approved',all_properties:true,can_view_properties:true,can_view_units:true,
@@ -1933,7 +1933,7 @@ test('Add Unit keeps numbers and rent with the original building on desktop and 
   assert.equal(writes.length,0);
   await save.click();
   await field('Unit number').waitFor({state:'hidden'});
-  assert.deepEqual(writes,[{property_id:properties[0].id,unit_number:'N-12',bedrooms:3,bathrooms:2,monthly_rent:850,status:'vacant'}]);
+  assert.deepEqual(writes,[{property_id:properties[0].id,unit_number:'N-12',bedrooms:3,bathrooms:2,monthly_rent:850,currency_code:'USD',status:'vacant'}]);
   await add.click();
   assert.equal(await field('Unit number').inputValue(),'');
 });
@@ -2497,13 +2497,14 @@ for (const partner of [false,true]) {
       const id = randomUUID();
       const grant = {id:randomUUID(),landlord_id:id,landlord:{id,full_name:'Same name'},staff_profile_id:user.id,
         status:'approved',all_properties:true,can_view_properties:true,can_view_units:true,can_view_payments:true};
-      const payment = {id:randomUUID(),payment_date:'2026-01-12',amount_paid:amount,receipt_number:'Receipt '+i,
+      const currency_code = i ? 'USD' : 'ZAR';
+      const payment = {id:randomUUID(),currency_code,payment_date:'2026-01-12',amount_paid:amount,receipt_number:'Receipt '+i,
         payment_method:'cash',payment_purpose:'rent',notes:'Entry '+i,
         leases:{id:randomUUID(),landlord_id:user.id,tenants:{full_name:'Resident '+i},
           units:{id:randomUUID(),property_id:id,unit_number:'12',properties:{id,name:'Terrace'}}}};
-      const fee = {id:randomUUID(),landlord_id:id,partner_type:'ipm',partner_staff_id:user.id,amount_paid:amount,
+      const fee = {id:randomUUID(),currency_code,landlord_id:id,partner_type:'ipm',partner_staff_id:user.id,amount_paid:amount,
         paid_at:'2026-01-12',period_start:'2026-01-01',period_end:'2026-01-31',notes:'Entry '+i};
-      return {id,grant,payment,fee,amount};
+      return {id,grant,payment,fee,amount,currency_code};
     });
     const {page,visit} = await journey(t,{session:session(),respond(call) {
       if (call.path.endsWith('/record_audit_event')) return healthy(true);
@@ -2511,7 +2512,7 @@ for (const partner of [false,true]) {
         if (call.path === '/rest/v1/profiles') {
           if (call.url.searchParams.get('id')?.startsWith('in.')) return healthy(world.map(row=>row.grant.landlord));
           return healthy([{id:user.id,role:'staff',staff_type:'freelancer',landlord_id:world[0].id,
-            email:user.email,full_name:'Portfolio Manager',country_id:country.id}]);
+            email:user.email,full_name:'Portfolio Manager',country_id:country.id,default_currency_code:'ZAR'}]);
         }
         if (call.path === '/rest/v1/staff_permissions') return healthy(world.map(row=>row.grant));
         if (call.path === '/rest/v1/partner_payments') return healthy(world.map(row=>row.fee));
@@ -2529,6 +2530,14 @@ for (const partner of [false,true]) {
     assert.equal(new Set(labels).size,2);
     assert.ok(labels.every(label=>label.startsWith(partner?'Same name':'Terrace')));
     const total = page.getByRole('article').filter({hasText:partner?'Total Received':'Total Revenue'});
+    assert.match(await total.innerText(),/ZAR 500/);
+    assert.match(await total.innerText(),/USD 700/);
+    if (partner) {
+      for (const name of ['partnerPaymentForm','reconciliationForm']) {
+        const currency = page.locator('form').filter({has:page.locator('select[x-model="finance.'+name+'.landlordId"]')}).locator('input[readonly]');
+        assert.equal(await currency.inputValue(),'ZAR');
+      }
+    }
     for (const [i,group] of world.entries()) {
       if (i) await page.setViewportSize({width:390,height:844});
       await filter.selectOption(group.id);
@@ -2540,6 +2549,7 @@ for (const partner of [false,true]) {
       const csv = fs.readFileSync(await download.path(),'utf8');
       assert.equal(csv.split('\n').length,2);
       assert.ok(csv.includes(caption));
+      assert.ok(csv.includes('"'+group.currency_code+'","'+group.amount+'"'));
       assert.ok(csv.includes('Entry '+i));
       assert.ok(!csv.includes('Entry '+(1-i)));
     }
@@ -3021,3 +3031,81 @@ test('a personal staff invitation on mobile keeps the draft until the landlord c
   assert.equal(writes[0].metadata.all_properties,false);
   assert.deepEqual(writes[0].metadata.property_ids,[building.id]);
 });
+
+for (const [kind,role,initial] of [
+  ['landlord','landlord',null], ['IPM','staff','ZAR'], ['PMC','management_leader','EUR'],
+  ['personal staff','staff'], ['PMC staff','management_staff'], ['tenant','tenant']
+]) {
+  test(kind+' operating currency in Settings respects ownership and saved values',async t => {
+    const owner = {id:randomUUID(),full_name:'Linked owner',default_currency_code:'BWP'};
+    const company = {id:randomUUID(),leader_profile_id:kind==='PMC'?user.id:randomUUID(),
+      company_name:'Example PMC',subscription_status:'active',default_currency_code:initial ?? 'ZAR'};
+    const profile = {id:user.id,full_name:'Fixture member',email:user.email,role,country_id:country.id,
+      default_currency_code:kind==='PMC'?null:initial};
+    if (role==='staff') profile.staff_type = kind==='IPM'?'freelancer':'landlord';
+    if (role==='staff' || role==='management_staff') profile.landlord_id = owner.id;
+    const grant = {id:randomUUID(),landlord_id:owner.id,landlord:owner,staff_profile_id:user.id,
+      status:'approved',all_properties:true,can_view_properties:true,can_view_finance:true};
+    const writes = [];
+    let reject = kind==='landlord';
+    const {page,visit} = await journey(t,{session:session(),respond(call) {
+      if (call.path.endsWith('/rpc/set_operating_currency')) {
+        writes.push(call.body);
+        if (reject) return healthy({code:'23514',message:'Currency update declined.'},400);
+        const account = kind==='PMC'?company:profile;
+        account.default_currency_code = call.body.p_currency_code;
+        return healthy(account.default_currency_code);
+      }
+      if (call.method==='GET') {
+        if (call.path==='/rest/v1/profiles' && call.url.searchParams.has('id')) return healthy([profile]);
+        if (call.path==='/rest/v1/staff_permissions') return healthy([grant]);
+        if (call.path==='/rest/v1/management_companies') {
+          const fields = call.url.searchParams.get('select') || '*';
+          return healthy([{...company,default_currency_code:fields==='*' || fields.includes('default_currency_code')
+            ? company.default_currency_code:undefined}]);
+        }
+        if (call.path==='/rest/v1/management_landlord_permissions') return healthy([{...grant,management_company_id:company.id}]);
+        if (call.path==='/rest/v1/management_staff_permissions') return healthy([{...grant,company,management_company_id:company.id}]);
+      }
+      if (call.path.endsWith('/tenant_landlord_relationships') || call.path.endsWith('/tenant_unit_contacts')) return healthy([]);
+      return accountReads(call,role);
+    }});
+    const picker = page.locator('select[data-operating-currency]');
+    const save = page.locator('button[data-save-currency]');
+    const open = async () => {
+      await page.getByRole('button',{name:'Settings',exact:true}).first().click();
+      await page.getByRole('heading',{name:'Settings',exact:true}).waitFor();
+    };
+    await page.setViewportSize({width:1366,height:900});
+    await visit('client.html');
+    await open();
+    if (initial===undefined) {
+      assert.equal(await picker.isVisible(),false);
+      assert.equal(await save.isVisible(),false);
+      assert.deepEqual(writes,[]);
+      return;
+    }
+    await picker.waitFor();
+    assert.equal(await picker.inputValue(),initial || 'USD');
+    await page.setViewportSize({width:360,height:760});
+    assert.ok(await picker.evaluate(el=>el.getBoundingClientRect().right<=innerWidth && document.documentElement.scrollWidth<=innerWidth));
+    await picker.selectOption('GBP');
+    if (reject) {
+      await save.click();
+      await page.locator('[role="alert"]:visible, [x-text="settings.error"]:visible').first().waitFor();
+      assert.equal(profile.default_currency_code,null);
+      assert.deepEqual(writes,[{p_currency_code:'GBP'}]);
+      reject = false;
+      await picker.selectOption('GBP');
+    }
+    await save.click();
+    await page.waitForFunction(()=>Alpine.$data(document.querySelector('[x-data="mushavoApp()"]')).operatingCurrency()==='GBP');
+    assert.deepEqual(writes,Array(kind==='landlord'?2:1).fill({p_currency_code:'GBP'}));
+    assert.equal(owner.default_currency_code,'BWP');
+    await page.setViewportSize({width:1366,height:900});
+    await page.reload();
+    await open();
+    await picker.waitFor();
+    assert.equal(await picker.inputValue(),'GBP');
+  });
+}

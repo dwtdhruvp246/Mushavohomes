@@ -27,7 +27,7 @@ function fixture(role = 'super_admin') {
     profile: { id: 'actor', role },
     requestConfirm: async () => { calls.push('decision'); return true; },
     confirmRecentSignIn: async () => { calls.push('identity'); return false; },
-    findAdminFinancePlanOption: () => ({ plan: { id: 'plan' }, cycle: 'monthly' }),
+    findAdminFinancePlanOption: () => ({ plan: { id: 'plan', currency_code: 'USD' }, cycle: 'monthly' }),
     staffFormPayload: () => ({ all_properties: true }),
     externalAssignmentConflict: () => false, staffAssignmentValidationError: () => '',
     loadStaffData() {}, closeStaffModal() {}, loadSuperAdminData() {},
