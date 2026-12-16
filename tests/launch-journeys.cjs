@@ -668,6 +668,30 @@ test('staff landlord country cards select a populated assigned market and keep o
   assert.equal(await countries.locator('option:checked').textContent(),'Zimbabwe');
 });
 
+test('admin navigation stays open when a pending refresh finishes', async t => {
+  const {page,visit} = await journey(t,{session:session(),respond:call=>accountReads(call,'super_admin')});
+  await visit('client.html');
+  await page.locator('#super-admin-dashboard').waitFor();
+  const release = Promise.withResolvers();
+  const countries = api.origin + '/rest/v1/countries?*';
+  await page.route(countries, async route => {
+    await release.promise;
+    return route.fallback();
+  });
+  const blocked = page.waitForRequest(countries);
+  const refresh = page.locator('[x-data="mushavoApp()"]').evaluate(el => Alpine.$data(el).refreshCurrentPagePreservingView());
+  const staff = page.getByRole('navigation').getByRole('button',{name:'Staff',exact:true});
+  try {
+    await blocked;
+    await page.getByRole('button',{name:'Open navigation'}).click();
+    await staff.waitFor();
+  } finally {
+    release.resolve();
+    await refresh;
+  }
+  assert.ok(await staff.isVisible());
+});
+
 test('admin activity extends the session but 15 idle minutes remove private content', async t => {
   const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
     if (call.path === '/auth/v1/logout') return healthy(null,204);
