@@ -3001,6 +3001,91 @@ test('ordinary sign-in and a later role change both discard stored super-admin P
   assert.ok(!calls.some(c => c.path === '/rest/v1/pricing_plans' && c.method !== 'GET'));
 });
 
+test('admin pricing has just the account filter and keeps retired prices out of the plan list', async t => {
+  const zw = {id:randomUUID(),name:'Zimbabwe',code:'ZW',currency_code:'USD'};
+  const plan = {country_id:zw.id,country_code:'ZW',country_name:'Zimbabwe',currency_code:'USD',
+    account_type:'landlord',plan_key:'growth',plan_name:'Growth',monthly_amount:10,description:'Growth plan',public_active:true};
+  const prices = [
+    {...plan,id:randomUUID(),country_id:country.id,country_code:'MY',country_name:'Malaysia',
+      currency_code:'MYR',monthly_amount:59,public_active:false},
+    {...plan,id:randomUUID()},
+    {...plan,id:randomUUID(),account_type:'ipm',plan_key:'pro',plan_name:'Pro',public_active:false}
+  ];
+  const receipts = [1,2,3].map(month=>({id:randomUUID(),pricing_plan_id:prices[0].id,
+    country_id:country.id,currency_code:'MYR',amount_paid:59,paid_at:`2026-0${month}-01`}));
+  const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
+    if (call.path === '/rest/v1/countries') return healthy([country,zw]);
+    if (call.path === '/rest/v1/platform_payments' && call.method === 'GET') return healthy(receipts);
+    if (call.path === '/rest/v1/pricing_plans') {
+      if (call.method === 'GET') return healthy(prices);
+      if (call.method === 'PATCH' && call.url.searchParams.get('id') === 'eq.'+prices[1].id) {
+        Object.assign(prices[1],call.body);
+        return healthy(null,204);
+      }
+      if (call.method === 'POST') {
+        prices.push({...call.body,id:randomUUID()});
+        return healthy(null,204);
+      }
+    }
+    return accountReads(call,'super_admin');
+  }});
+  await visit('client.html');
+  await page.getByRole('button',{name:'Open navigation'}).click();
+  await page.getByRole('button',{name:'Pricing',exact:true}).first().click();
+  const list = page.locator('#super-admin-pricing');
+  await list.getByText('Growth',{exact:true}).waitFor();
+  for (const width of [390,1366]) {
+    await page.setViewportSize({width,height:844});
+    assert.equal(await list.locator('select').count(),1);
+    assert.equal(await list.getByRole('combobox',{name:/Country/i}).count(),0);
+    assert.equal(await list.getByRole('columnheader',{name:/Country/i}).count(),0);
+    assert.doesNotMatch(await list.innerText(),/MYR|Malaysia|Zimbabwe/);
+    assert.equal(await list.locator('tbody tr').count(),2);
+    const filter = list.getByRole('combobox',{name:/Account type/i});
+    await filter.selectOption('ipm');
+    assert.equal(await list.locator('tbody tr').count(),1);
+    assert.match(await list.locator('tbody').innerText(),/Pro/);
+    await filter.selectOption('');
+  }
+  const writes = () => calls.filter(c=>c.path==='/rest/v1/pricing_plans' && c.method!=='GET');
+  assert.deepEqual(writes(),[]);
+  const save = page.getByRole('button',{name:'Save Plan',exact:true});
+  const form = page.locator('form').filter({has:save});
+  for (const edit of [true,false]) {
+    if (edit) {
+      await list.getByRole('row').filter({hasText:'Growth'}).getByRole('button',{name:'Edit'}).click();
+    } else {
+      await page.setViewportSize({width:390,height:844});
+      await list.getByRole('button',{name:'Add Plan'}).click();
+    }
+    await form.waitFor();
+    assert.equal(await form.getByLabel(/country/i).count(),0);
+    assert.doesNotMatch(await form.innerText(),/Malaysia|Zimbabwe/);
+    const currency = form.getByLabel(/Currency code/i);
+    assert.equal(await currency.inputValue(),'USD');
+    assert.equal(await currency.isEditable(),false);
+    const key = form.getByLabel('Plan key',{exact:true});
+    if (edit) assert.equal(await key.inputValue(),'growth');
+    else await key.fill('enterprise');
+    const name = edit?'Growth revised':'Enterprise';
+    await form.getByLabel('Plan name',{exact:true}).fill(name);
+    await form.getByLabel('Monthly amount',{exact:true}).fill(edit?'12':'35');
+    await form.getByLabel('Description',{exact:true}).fill(name+' plan');
+    await save.click();
+    await form.waitFor({state:'hidden'});
+    await list.getByText(name,{exact:true}).waitFor();
+  }
+  assert.deepEqual(writes().map(({method,body})=>[method,body.plan_key,body.monthly_amount,body.public_active]),
+    [['PATCH','growth',12,true],['POST','enterprise',35,true]]);
+  for (const {body} of writes()) {
+    assert.deepEqual([body.country_id,body.country_code,body.country_name,body.currency_code],[zw.id,'ZW','Zimbabwe','USD']);
+  }
+  assert.ok(!calls.some(c=>c.path==='/rest/v1/platform_payments' && c.method!=='GET'));
+  const linked = await list.evaluate(el=>Alpine.$data(el).admin.financePayments.map(row=>
+    [row.id,row.pricing_plan_id,row.currency_code,row.amount_paid]));
+  assert.deepEqual(linked,receipts.map(row=>[row.id,prices[0].id,'MYR',59]));
+});
+
 test('tenant settings keep profile edits when a notification refreshes the landlord list', async t => {
   let refresh = false;
   const profile = {id:user.id,role:'tenant',full_name:'Fixture Member',phone:'100',email:user.email,country_id:country.id};
