@@ -2321,6 +2321,180 @@ test('a PMC leader edits a B employee from portfolio A with only the assigned B 
   assert.deepEqual(writes.map(row=>row.property_ids),[[properties[1].id]]);
 });
 
+for (const mobile of [false,true]) for (const editing of [false,true]) {
+  test('MC6.1 '+(mobile?'mobile':'desktop')+' downgrade locks and reviews a '+(editing?'foreign property edit':'new property draft'), async t => {
+    const abroad = {id:randomUUID(),name:'South Africa',code:'ZA',currency_code:'ZAR'};
+    const properties = editing ? [{id:randomUUID(),landlord_id:user.id,name:'Fixture House',address:'Original',
+      city:'Cape Town',country_id:abroad.id,currency_code:'ZAR',effective_currency_code:'ZAR'}] : [];
+    const growth = {landlord_id:user.id,status:'active',subscription_plan:'growth',property_limit:6,unit_limit:35,expires_at:'2099-12-31'};
+    let plan = growth;
+    const {page,visit,calls} = await journey(t,{session:session(),touch:mobile,respond(call) {
+      if (call.path === '/rest/v1/countries') return healthy([country,abroad]);
+      if (call.path === '/rest/v1/landlord_subscriptions') return healthy([plan]);
+      if (call.path.endsWith('/rpc/property_market_settings')) {
+        return healthy([{country_id:country.id,default_currency_code:'USD',multi_country:plan === growth}]);
+      }
+      if (call.path === '/rest/v1/properties') {
+        if (call.method === 'GET') return healthy(properties);
+        if (call.method === 'POST' && !editing) {
+          properties.push({id:randomUUID(),...call.body,effective_currency_code:'USD'});
+          return healthy(null,204);
+        }
+        if (call.method === 'PATCH' && editing) {
+          Object.assign(properties[0],call.body);
+          return healthy([{id:properties[0].id}]);
+        }
+      }
+      return accountReads(call,'landlord');
+    }});
+    await page.setViewportSize({width:1366,height:900});
+    await visit('client.html');
+    await page.getByRole('button',{name:'Properties',exact:true}).first().click();
+    if (mobile) await page.setViewportSize({width:360,height:760});
+    if (editing) await page.getByRole('article').filter({hasText:'Fixture House'}).getByRole('button',{name:'Edit',exact:true}).click();
+    else await page.getByRole('button',{name:'Add Property',exact:true}).click();
+    const form = page.locator('[data-property-form]');
+    const location = form.locator('[data-property-country]');
+    const currency = form.locator('[data-property-currency]');
+    const address = form.getByLabel('Address',{exact:true});
+    const city = form.getByLabel('City',{exact:true});
+    const submit = form.locator('[type=submit]');
+    const writes = () => calls.filter(c => c.path === '/rest/v1/properties' && ['POST','PATCH'].includes(c.method));
+    await currency.waitFor();
+    await location.selectOption(editing ? country.id : abroad.id);
+    await currency.selectOption('EUR');
+    await form.getByLabel('Property name').fill('Draft House');
+    await address.fill('25 Garden Road');
+    await city.fill(editing ? 'Kuala Lumpur' : 'Cape Town');
+
+    // The application reloads the subscription through the fixture. Leave the draft open.
+    plan = {...growth,subscription_plan:'free',property_limit:1,unit_limit:1};
+    await page.locator('[x-data="mushavoApp()"]').evaluate((el,subscription) => {
+      Alpine.$data(el).handleRealtimeChange({table:'landlord_subscriptions',eventType:'UPDATE',new:subscription});
+    },plan);
+    const review = form.getByRole('checkbox');
+    await review.waitFor();
+    await page.waitForFunction(id => document.querySelector('[data-property-country]')?.value === id,editing ? abroad.id : country.id);
+    assert.ok(await location.isDisabled());
+    assert.equal(await currency.count(),0);
+    assert.equal(await address.inputValue(),'25 Garden Road');
+    assert.equal(await city.inputValue(),editing ? 'Kuala Lumpur' : 'Cape Town');
+    assert.ok(await submit.isDisabled());
+    assert.equal(await review.isChecked(),false);
+    assert.ok(await form.evaluate(el => el.getBoundingClientRect().right <= innerWidth && document.documentElement.scrollWidth <= innerWidth));
+    const lock = form.locator('[data-country-lock]');
+    if (mobile) await lock.tap();
+    else await lock.hover();
+    await lock.getByRole('tooltip').filter({hasText:'Upgrade to use multiple countries.'}).waitFor();
+    const corrected = editing ? 'Cape Town' : 'Kuala Lumpur';
+    await city.fill(corrected);
+    assert.equal(writes().length,0);
+    await review.check();
+    await submit.click();
+    await form.waitFor({state:'hidden'});
+    assert.equal(writes().length,1);
+    const [write] = writes();
+    const fields = {name:'Draft House',address:'25 Garden Road',city:corrected};
+    assert.equal(write.method,editing ? 'PATCH' : 'POST');
+    assert.deepEqual(write.body,editing ? fields : {...fields,landlord_id:user.id,country_id:country.id});
+    if (editing) {
+      assert.equal(write.url.searchParams.get('id'),'eq.'+properties[0].id);
+      assert.equal(write.url.searchParams.get('landlord_id'),'eq.'+user.id);
+      assert.deepEqual([properties[0].country_id,properties[0].currency_code],[abroad.id,'ZAR']);
+    }
+    assert.ok(!calls.some(c=>c.path === '/rest/v1/profiles' && c.method === 'PATCH'));
+  });
+}
+
+for (const mobile of [false,true]) {
+  for (const lease of [false,true]) {
+    test(`MC6.1 ${mobile?'mobile':'desktop'} downgrade blocks stale ${lease?'lease and deposit':'unit rent'} amounts`, async t => {
+      const owner = {...user,role:'landlord',country_id:country.id,full_name:'Test owner',default_currency_code:'MYR'};
+      const away = {id:randomUUID(),name:'South Africa',code:'ZA',currency_code:'ZAR'};
+      const property = {id:randomUUID(),landlord_id:owner.id,name:'Test House',country_id:away.id,currency_code:'ZAR'};
+      const unit = {id:randomUUID(),property_id:property.id,unit_number:'A',status:'vacant',monthly_rent:7500,currency_code:'ZAR'};
+      const tenant = {id:randomUUID(),landlord_id:owner.id,full_name:'Test resident',profile_id:randomUUID(),invite_accepted:true};
+      const paid = {landlord_id:owner.id,status:'active',subscription_plan:'growth',expires_at:'2099-12-31',property_limit:6,unit_limit:35};
+      const free = {...paid,subscription_plan:'free',property_limit:1,unit_limit:1};
+      let plan = paid;
+      const writes = [];
+      const {page,visit} = await journey(t,{session:session(),touch:mobile,respond(call) {
+        if (call.method === 'GET') {
+          if (call.path === '/rest/v1/countries') return healthy([country,away]);
+          if (call.path === '/rest/v1/profiles') return healthy([owner]);
+          if (call.path === '/rest/v1/landlord_subscriptions') return healthy([plan]);
+          if (call.path === '/rest/v1/properties') return healthy([{...property,effective_currency_code:plan===paid?'ZAR':'MYR'}]);
+          if (call.path === '/rest/v1/units') return healthy(lease?[unit]:[]);
+          if (call.path === '/rest/v1/tenants') return healthy([tenant]);
+        }
+        if (call.method==='POST' && call.path===(lease?'/rest/v1/leases':'/rest/v1/units')) {
+          writes.push(call.body);
+          return lease ? healthy({id:randomUUID(),landlord_id:owner.id},201) : healthy(null,204);
+        }
+        return accountReads(call,'landlord');
+      }});
+      await page.setViewportSize({width:1366,height:900});
+      await visit('client.html');
+      const button = name => page.getByRole('button',{name,exact:true});
+      await button(lease?'Leases':'Properties').first().click();
+      if (mobile) await page.setViewportSize({width:390,height:844});
+      if (!lease) await button('Open Units').click();
+      const label = lease?'Add Lease':'Add Unit';
+      const open = button(label).and(page.locator('button[type="button"]'));
+      const save = button(label).and(page.locator('button[type="submit"]'));
+      const rent = page.getByLabel(lease?'Rent':'Monthly rent',{exact:true}).filter({visible:true});
+      const form = save.locator('xpath=ancestor::form');
+      const select = name => form.getByRole('combobox',{name,exact:true});
+      const deposit = page.getByLabel('Deposit',{exact:true}).filter({visible:true});
+      const depositPaid = page.getByRole('checkbox',{name:/Full deposit already paid/});
+      await open.click();
+      if (lease) {
+        await select('Tenant').selectOption(tenant.id);
+        await select('Property').selectOption(property.id);
+        await select('Vacant unit').selectOption(unit.id);
+        await form.getByLabel('Start date',{exact:true}).fill('2027-01-01');
+        await form.getByLabel('End date',{exact:true}).fill('2027-12-31');
+        await deposit.fill('3000');
+        await depositPaid.check();
+      } else {
+        await page.getByLabel('Unit number',{exact:true}).filter({visible:true}).fill('A');
+        await rent.fill('7500');
+      }
+      assert.equal(await rent.getAttribute('aria-description'),'ZAR');
+      assert.equal(await rent.inputValue(),'7500');
+
+      // Trigger the subscription handler without refreshing the property list or editing the draft.
+      plan = free;
+      await page.locator('[x-data="mushavoApp()"]').evaluate((el,event) => Alpine.$data(el).handleRealtimeChange(event),
+        {table:'landlord_subscriptions',eventType:'UPDATE',old:paid,new:free});
+      await page.waitForFunction(() => Alpine.$data(document.querySelector('[x-data="mushavoApp()"]')).subscription?.subscription_plan==='free');
+      await save.click();
+      await page.getByText(lease?/Select the unit again and enter the agreed rent/:/The property currency changed\. Cancel this draft/).filter({visible:true}).first().waitFor();
+      assert.equal(writes.length,0);
+      assert.equal(await rent.getAttribute('aria-description'),'ZAR');
+      if (lease) {
+        await select('Vacant unit').selectOption('');
+        await select('Vacant unit').selectOption(unit.id);
+        assert.equal(await deposit.inputValue(),'0');
+        assert.equal(await depositPaid.isChecked(),false);
+      } else {
+        await button('Cancel').click();
+        await rent.waitFor({state:'hidden'});
+        await open.click();
+        await page.getByLabel('Unit number',{exact:true}).filter({visible:true}).fill('A');
+      }
+      assert.equal(await rent.getAttribute('aria-description'),'MYR');
+      assert.equal(await rent.inputValue(),lease?'':'0');
+      await rent.fill('1800');
+      await save.click();
+      await save.waitFor({state:'hidden'});
+      assert.equal(writes.length,1);
+      assert.deepEqual([writes[0].monthly_rent,writes[0].currency_code],[1800,'MYR']);
+      if (lease) assert.deepEqual([writes[0].deposit_amount,writes[0].deposit_paid],[0,false]);
+    });
+  }
+}
+
 for (const paid of [false,true]) {
   test((paid ? 'Paid' : 'Free')+' property country and currency stay with the property on create and edit', async t => {
     const second = {id:randomUUID(),name:'South Africa',code:'ZA',currency_code:'ZAR'};
