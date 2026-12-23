@@ -3327,9 +3327,18 @@
                           <span>Account currency</span> <strong x-text="propertyUnit.market?.default_currency_code"></strong>
                         </p>
                         <p class="mt-1 text-xs text-slate-500" x-show="propertyUnit.market?.multi_country">Existing agreements and payments keep their currency.</p>
+                        <template x-if="propertyUnit.market?.needsReview">
+                          <label class="mt-2 block rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+                            Your plan changed to Free. Check the country and currency before saving.
+                            <span class="mt-2 flex items-start gap-2">
+                              <input type="checkbox" class="mt-1" x-model="propertyUnit.market.reviewed" :disabled="propertyUnit.saving" required>
+                              I’ve checked that the country and currency shown are correct for this address.
+                            </span>
+                          </label>
+                        </template>
                       </div>
                       <div class="flex flex-col gap-2 self-end sm:flex-row md:flex-col xl:flex-row">
-                        <button class="rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="!propertyUnit.market || propertyUnit.saving || propertyUnit.switchingLandlord" x-text="propertyUnit.editPropertyId ? 'Save Changes' : 'Add Property'"></button>
+                        <button class="rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="!propertyUnit.market || propertyUnit.market.missingCountry || (propertyUnit.market.needsReview && !propertyUnit.market.reviewed) || propertyUnit.saving || propertyUnit.switchingLandlord" x-text="propertyUnit.editPropertyId ? 'Save Changes' : 'Add Property'"></button>
                         <button x-show="propertyUnit.editPropertyId || propertyUnit.showPropertyForm" class="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" :disabled="propertyUnit.switchingLandlord || propertyUnit.saving" @click="cancelPropertyEdit">Cancel</button>
                       </div>
                     </form>
@@ -7247,6 +7256,7 @@
         realtimeChannel: null,
         realtimeRefreshTimer: null,
         realtimeProfileTimer: null,
+        landlordRefreshId: 0,
         realtimeUnreadTimer: null,
         realtimeRefreshInProgress: false,
         confirmDialog: {
@@ -13081,6 +13091,8 @@
         },
 
         propertyCurrency(propertyId, landlordId = this.currentLandlordId(), properties = this.propertyUnit.properties) {
+          // A realtime downgrade can arrive while a draft still holds the paid property list.
+          if (this.isFreeActiveLandlordAccount()) return this.landlordCurrency(landlordId);
           const property = properties.find(p => p.id === propertyId && p.landlord_id === landlordId);
           // The server resolves overrides against the owner's current plan, including after a downgrade.
           if (property?.effective_currency_code && (property.currency_code || this.profile?.role !== 'landlord')) {
@@ -13096,6 +13108,31 @@
         propertyCountries() {
           const used = new Set(this.propertyUnit.properties.map(property => property.country_id));
           return this.publicCountries.filter(country => used.has(country.id));
+        },
+
+        lockFreePropertyDraft() {
+          const state = this.propertyUnit;
+          const market = state.market;
+          if (!state.showPropertyForm || !market || !this.isFreeActiveLandlordAccount()
+              || market.actor !== this.profile.id || market.owner !== this.profile.id) return;
+          const currency = this.operatingCurrency();
+          if (market.default_currency_code !== currency) {
+            market.default_currency_code = currency;
+            market.reviewed = false;
+          }
+          if (!market.multi_country) return;
+          // Preserve address edits and the saved location. Keep the market object for any pending save.
+          market.multi_country = false;
+          market.missingCountry = !market.originalCountry;
+          market.needsReview = !market.missingCountry && (state.propertyForm.countryId !== market.originalCountry
+            || state.propertyForm.currencyCode !== market.originalCurrency);
+          market.reviewed = false;
+          state.countryHint = false;
+          state.propertyForm.countryId = market.originalCountry;
+          state.propertyForm.currencyCode = '';
+          if (market.missingCountry) {
+            state.error = 'Registration country missing. Contact support before adding a property.';
+          }
         },
 
         async loadPropertyMarket(property = null) {
@@ -13123,6 +13160,8 @@
             if (!this.publicCountries.length) throw new Error();
             state.market = { ...settings, owner, actor, originalCountry:form.countryId,
               propertyId:property?.id || '', originalCurrency:property?.currency_code || '' };
+            // A paid response may have been in flight when the plan changed.
+            this.lockFreePropertyDraft();
           } catch {
             if (current()) state.error = 'Could not check the landlord’s country and plan. Cancel and try again.';
           }
@@ -13133,7 +13172,8 @@
           if (!market || market.actor !== this.profile?.id || market.propertyId !== editPropertyId ||
               (!editPropertyId && market.owner !== draftLandlordId)) return null;
           if (!market.multi_country) {
-            if (form.currencyCode || form.countryId !== market.originalCountry) return null;
+            if (market.missingCountry || (market.needsReview && !market.reviewed)
+                || form.currencyCode || form.countryId !== market.originalCountry) return null;
             // Keep the original location of existing properties after a downgrade.
             return editPropertyId ? {} : {country_id:market.country_id};
           }
@@ -13173,6 +13213,7 @@
             if (error || data !== code) throw new Error();
             const owner = this.profile.role === 'management_leader' ? this.managementContext.company : this.profile;
             owner.default_currency_code = code;
+            this.lockFreePropertyDraft();
             this.settings.profileSaves ||= {};
             this.settings.profileSaves.default_currency_code = (this.settings.profileSaves.default_currency_code || 0) + 1;
             state.choice = state.saved = code;
@@ -21452,6 +21493,9 @@
         async refreshAccountContextFromRealtime() {
           if (!this.user?.id || ['login', 'invite'].includes(this.currentShell)) return false;
           const userId = this.user.id;
+          // An older paid response must not undo a newer downgrade in this tab.
+          const request = this.profile?.role === 'landlord' ? ++this.landlordRefreshId : null;
+          const current = () => userId === this.user?.id && (request === null || request === this.landlordRefreshId);
           const snapshot = this.captureViewState();
           const settings = this.settings;
           const saves = { ...settings.profileSaves };
@@ -21469,7 +21513,7 @@
             .eq('id', this.user.id)
             .maybeSingle();
 
-          if (userId !== this.user?.id) return false;
+          if (!current()) return false;
           if (window.MushavoSessionSecurity.expiredResponse({ error })) {
             await window.MushavoSessionSecurity.expired();
             return false;
@@ -21481,7 +21525,7 @@
           }
           if (profile.role === 'admin_staff') profile = await this.attachAdminStaffCountries(profile);
 
-          if (settings !== this.settings || userId !== this.user?.id) return false;
+          if (settings !== this.settings || !current()) return false;
           // Apply access changes even when the profile read predates a successful edit.
           if (profile.id === this.profile?.id) {
             for (const key of ['full_name', 'phone', 'default_currency_code']) {
@@ -21493,7 +21537,7 @@
 
           let hasAccess = true;
           if (profile.role === 'landlord') {
-            hasAccess = await this.checkLandlordSubscription(profile.id);
+            hasAccess = await this.checkLandlordSubscription(profile.id, current);
           } else if (profile.role === 'staff') {
             hasAccess = await this.loadStaffPermissions(profile.id);
           } else if (profile.role === 'management_leader') {
@@ -21511,7 +21555,7 @@
             }
           }
 
-          if (userId !== this.user?.id) return false;
+          if (!current()) return false;
           if (!hasAccess || previousScope !== accessScope()) {
             await window.MushavoSessionSecurity.restricted();
             return false;
@@ -22011,7 +22055,7 @@
           this.booting = false;
         },
 
-        async checkLandlordSubscription(landlordId) {
+        async checkLandlordSubscription(landlordId, current = () => true) {
           // Time out the read itself. A late result must never change the account state.
           const actor = this.user?.id;
           const result = await this.withTimeout(supabaseClient
@@ -22019,7 +22063,7 @@
             .select('status, expires_at, access_suspended_at, access_suspended_by, notes, subscription_plan, property_limit, unit_limit, personal_staff_limit, partner_connection_limit')
             .eq('landlord_id', landlordId)
             .maybeSingle(), 12000, 'Subscription check timed out.').catch(() => null);
-          if (actor !== this.user?.id || landlordId !== this.currentLandlordId()) return false;
+          if (!current() || actor !== this.user?.id || landlordId !== this.currentLandlordId()) return false;
           if (window.MushavoSessionSecurity.expiredResponse(result)) {
             await window.MushavoSessionSecurity.expired();
             return false;
@@ -22028,6 +22072,7 @@
           const data = result?.data;
           if (result?.error || !data) return this.markAccessCheckUnavailable();
           this.subscription = data;
+          this.lockFreePropertyDraft();
           if (this.isSubscriptionAccessSuspended(data)) {
             this.markAccountSuspended();
             return false;
