@@ -2992,7 +2992,7 @@ for (const role of ['super_admin','admin_staff']) {
     const ipm = {id:randomUUID(),role:'staff',staff_type:'freelancer',full_name:'City Manager',email:'ipm@example.invalid',country_id:zw.id};
     const pmc = {id:randomUUID(),company_name:'River Homes',country_id:zw.id};
     const tenant = {id:randomUUID(),landlord_id:randomUUID(),full_name:'Resident'};
-    const properties = markets.map(() => ({id:randomUUID(),landlord_id:tenant.landlord_id}));
+    const properties = markets.map(market=>({id:randomUUID(),landlord_id:tenant.landlord_id,country_id:market.id}));
     const receipts = markets.map((market,i) => ({
       id:randomUUID(),country_id:market.id,amount_paid:i ? 60 : 40,currency_code:'USD',paid_at:'2026-01-15'
     }));
@@ -3036,7 +3036,9 @@ for (const role of ['super_admin','admin_staff']) {
     const market = dashboard.getByRole('combobox',{name:'Properties by country'});
     await market.selectOption(zw.id);
     assert.equal(await market.inputValue(),zw.id);
-    assert.match(await market.locator('option:checked').innerText(),/Zimbabwe.*1/);
+    assert.match(await market.locator('option:checked').textContent(),/Zimbabwe.*1/);
+    await market.selectOption(country.id);
+    assert.match(await market.locator('option:checked').textContent(),/Malaysia.*1/);
     await dashboard.getByText('USD 91.00',{exact:true}).waitFor();
     for (const amount of ['USD 40.00','USD 60.00']) await dashboard.getByRole('cell',{name:amount}).waitFor();
     await go('IPM');
