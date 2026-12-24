@@ -2930,10 +2930,19 @@ for (const partner of [false,true]) {
       assert.match(await total.innerText(),/ZAR 500/);
       assert.match(await total.innerText(),/USD 700/);
     } else assert.equal(await page.locator('[data-convert-revenue]').isVisible(),false);
+    const checkMobileNote = async i => {
+      const note = page.getByText('Entry '+i,{exact:true});
+      const row = page.locator('tbody tr').filter({has:note});
+      const toggle = row.locator('[data-row-toggle]');
+      await toggle.waitFor();
+      if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+      await note.waitFor();
+    };
     for (const [i,group] of world.entries()) {
       if (i) await page.setViewportSize({width:390,height:844});
       await filter.selectOption(group.id);
-      await page.getByText('Entry '+i,{exact:true}).waitFor();
+      if (i) await checkMobileNote(i);
+      else await page.getByText('Entry '+i,{exact:true}).waitFor();
       assert.equal(await page.getByText('Entry '+(1-i),{exact:true}).count(),0);
       assert.match(await total.innerText(),new RegExp(String(group.amount)));
       const caption = await filter.locator('option:checked').innerText();
@@ -2954,7 +2963,7 @@ for (const partner of [false,true]) {
     assert.equal(await button('Download CSV').isDisabled(),true);
     world.push(removed);
     await button('Refresh').click();
-    await page.getByText('Entry 1',{exact:true}).waitFor();
+    await checkMobileNote(1);
     assert.equal(await filter.inputValue(),removed.id);
     assert.equal(await page.getByText('Entry 0',{exact:true}).count(),0);
   });
@@ -4127,7 +4136,7 @@ for (const [kind,role] of [
     }
     t.diagnostic('UI4 unit table '+kind+' '+JSON.stringify(measurements));
     for (const width of widths) {
-      if (width<768) assert.ok(measurements[width].overflow<=1,'Card overflow at '+width);
+      assert.ok(measurements[width].overflow<=1,'Unit list overflow at '+width);
     }
     const header = table.locator('thead th').first();
     const order = () => table.locator('tbody tr td:first-child').allTextContents();

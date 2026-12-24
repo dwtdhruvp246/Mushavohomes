@@ -396,7 +396,15 @@
       table td[data-actions] :is(button,summary) { white-space: nowrap; }
       :is(#super-admin-shell,#tenant-shell,#landlord-staff-shell) td[data-actions] > div:has(select) { min-width: 18rem; }
     }
+    @media (min-width: 48rem) and (max-width: 74.999rem) {
+      .overflow-x-auto > table :is(th, td:not([colspan])) { padding-inline: .375rem; }
+      :is(#super-admin-shell,#tenant-shell,#landlord-staff-shell) td[data-actions] > div.flex:has(details:not([open])) {
+        min-width: 9.5rem;
+        max-width: 13rem;
+      }
+    }
     @media (max-width: 47.999rem) {
+      table td :is(button.rounded-lg, [data-row-toggle]), [data-row-actions] summary { padding-inline: .5rem; }
       .overflow-x-auto:has(> table) { margin-inline: 0; padding-inline: 0; }
       select[data-list-sort] {
         display: block;
@@ -1332,7 +1340,7 @@
                           <button x-show="row.can_replace_invite" class="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="useAdminInvite(row)">Replace invite</button>
                           <button x-show="row.invite_link && !row.accepted" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="useAdminInvite(row.invite_link)">Copy Invite</button>
                           <details data-row-actions x-show="row.accepted || row.invite_link || canUseAdminDestructiveActions()">
-                            <summary>More actions</summary>
+                            <summary aria-label="More actions">More</summary>
                             <div>
                               <button x-show="profile?.role === 'super_admin' && row.accepted" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50" type="button" @click="openMonthlyBilling('landlord', row)">Monthly billing</button>
                               <button x-show="row.accepted" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openAccountPaymentHistory('landlord', row)">View Payments</button>
@@ -1610,7 +1618,7 @@
                         <div class="flex flex-wrap gap-2">
                           <button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="downloadPlatformReceipt(payment)">Download Receipt</button>
                           <details data-row-actions x-show="profile?.role === 'super_admin'">
-                            <summary>More actions</summary>
+                            <summary aria-label="More actions">More</summary>
                             <div>
                               <button x-show="profile?.role === 'super_admin'" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="editPlatformPayment(payment)">Edit</button>
                               <button x-show="profile?.role === 'super_admin'" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="deletePlatformPayment(payment)">Delete</button>
@@ -2116,7 +2124,7 @@
                           <button x-show="company.can_replace_invite" class="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="useAdminInvite(company)">Replace invite</button>
                           <button x-show="company.invite_link && !company.accepted" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="useAdminInvite(company.invite_link)">Copy Invite</button>
                           <details data-row-actions x-show="company.accepted || company.invite_link || canUseAdminDestructiveActions()">
-                            <summary>More actions</summary>
+                            <summary aria-label="More actions">More</summary>
                             <div>
                               <button x-show="profile?.role === 'super_admin' && company.accepted && company.leader_profile_id" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50" type="button" @click="openMonthlyBilling('management', company)">Monthly billing</button>
                               <button x-show="company.accepted" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openAccountPaymentHistory('management', company)">View Payments</button>
@@ -2447,7 +2455,7 @@
                           <button x-show="staffRow.can_replace_invite" class="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="useAdminInvite(staffRow)">Replace invite</button>
                           <button x-show="staffRow.accepted === false && staffRow.invite_link" class="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="useAdminInvite(staffRow.invite_link)">Copy Link</button>
                           <details data-row-actions x-show="staffRow.accepted != null">
-                            <summary>More actions</summary>
+                            <summary aria-label="More actions">More</summary>
                             <div>
                               <button x-show="staffRow.accepted === false && staffRow.invite_link" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="useAdminInvite(staffRow.invite_link, 'Staff invite QR code')">QR</button>
                               <button x-show="staffRow.accepted && !staffRow.archived_at && staffRow.staff_subscription_status !== 'suspended'" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="suspendAdminTeamStaff(staffRow)">Suspend</button>
@@ -2560,7 +2568,7 @@
                           <button x-show="enquiry.status !== 'in_progress'" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="updateEnquiryStatus(enquiry, 'in_progress')">In Progress</button>
                           <button x-show="enquiry.status !== 'resolved'" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="updateEnquiryStatus(enquiry, 'resolved')">Resolved</button>
                           <details data-row-actions>
-                            <summary>More actions</summary>
+                            <summary aria-label="More actions">More</summary>
                             <div>
                               <button x-show="enquiry.status !== 'new'" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-100" type="button" @click="updateEnquiryStatus(enquiry, 'new')">Mark New</button>
                               <button x-show="enquiry.status !== 'archived'" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="updateEnquiryStatus(enquiry, 'archived')">Archive</button>
@@ -2637,7 +2645,7 @@
                           <button x-show="canScheduleViewings(lead)" :disabled="!canActOnLead(lead)" class="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100" type="button" @click="promptScheduleLead(lead)">Schedule</button>
                           <button :disabled="!canActOnLead(lead)" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-100" type="button" @click="promptLeadFollowup(lead)">Follow Up</button>
                           <details data-row-actions>
-                            <summary>More actions</summary>
+                            <summary aria-label="More actions">More</summary>
                             <div>
                               <button :disabled="!canActOnLead(lead)" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="toggleLeadSaved(lead)" x-text="lead.saved ? 'Unsave' : 'Save'"></button>
                               <button x-show="lead.status !== 'converted'" :disabled="!canActOnLead(lead)" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="convertListingLead(lead)">Convert</button>
@@ -2734,7 +2742,7 @@
                           <button x-show="staffRow.can_replace_invite" class="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="useAdminInvite(staffRow)">Replace invite</button>
                           <button x-show="staffRow.accepted === false && staffRow.invite_link" class="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="useAdminInvite(staffRow.invite_link)">Copy Link</button>
                           <details data-row-actions x-show="staffRow.accepted !== false || staffRow.invite_link || canUseAdminDestructiveActions()">
-                            <summary>More actions</summary>
+                            <summary aria-label="More actions">More</summary>
                             <div>
                               <button x-show="profile?.role === 'super_admin' && staffRow.accepted !== false && staffRow.id" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50" type="button" @click="openMonthlyBilling('staff', staffRow)">Monthly billing</button>
                               <button x-show="staffRow.accepted !== false && staffRow.id" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openAccountPaymentHistory('staff', staffRow)">View Payments</button>
@@ -3819,7 +3827,7 @@
                                   <button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="viewUnit(unit)">View</button>
                                   <button x-show="canAssignTenantToUnit() && unit.status === 'vacant'" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="prepareAssignTenant(unit)">Assign Tenant</button>
                                   <details data-row-actions x-show="(canMarkUnitsVacant() && unit.status === 'occupied') || canArchiveUnits()">
-                                    <summary>More actions</summary>
+                                    <summary aria-label="More actions">More</summary>
                                     <div>
                                       <button x-show="canMarkUnitsVacant() && unit.status === 'occupied'" class="rounded-lg border border-yellow-200 bg-yellow-50 px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-yellow-100" type="button" @click="markUnitVacant(unit)">Mark Vacant</button>
                                       <button x-show="canArchiveUnits()" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="deleteUnit(unit)">Archive</button>
@@ -5870,7 +5878,7 @@
                                   <button x-show="canScheduleViewings(lead)" :disabled="!canActOnLead(lead)" class="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100" type="button" @click="promptScheduleLead(lead)">Schedule</button>
                                   <button :disabled="!canActOnLead(lead)" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-100" type="button" @click="promptLeadFollowup(lead)">Follow Up</button>
                                   <details data-row-actions>
-                                    <summary>More actions</summary>
+                                    <summary aria-label="More actions">More</summary>
                                     <div>
                                       <button :disabled="!canActOnLead(lead)" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="toggleLeadSaved(lead)" x-text="lead.saved ? 'Unsave' : 'Save'"></button>
                                       <button x-show="lead.status !== 'converted'" :disabled="!canActOnLead(lead)" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="convertListingLead(lead)">Convert</button>
@@ -6003,7 +6011,7 @@
                                   <button x-show="maintenancePhotoPath(request)" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openMaintenancePhoto(request)">Photo</button>
                                   <button x-show="canUpdateMaintenanceRequest(request)" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openMaintenanceEditModal(request)">Update</button>
                                   <details data-row-actions x-show="canCreateMaintenanceQuote(request) || canDeleteMaintenance()">
-                                    <summary>More actions</summary>
+                                    <summary aria-label="More actions">More</summary>
                                     <div>
                                       <button x-show="canCreateMaintenanceQuote(request)" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openMaintenanceQuoteModal(request)">Quote</button>
                                       <button x-show="canDeleteMaintenance()" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60" type="button" @click="deleteMaintenanceRequest(request)" :disabled="maintenance.saving">Delete</button>
@@ -6537,7 +6545,7 @@
                                   <button x-show="!member.accepted && member.request_id" class="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50" type="button" @click="rejectStaffRequest(member)">Reject</button>
                                   <button x-show="!member.accepted && member.invite_link" class="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="copyText(member.invite_link)">Copy Link</button>
                                   <details data-row-actions x-show="member.accepted || member.invite_link || member.invite_id">
-                                    <summary>More actions</summary>
+                                    <summary aria-label="More actions">More</summary>
                                     <div>
                                       <button x-show="!member.accepted && member.invite_link" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openQrDialog(member.invite_link, 'Staff invite QR code')">QR</button>
                                       <button x-show="member.accepted || member.invite_id" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="removeStaff(member)">Delete</button>
