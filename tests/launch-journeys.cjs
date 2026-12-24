@@ -1329,7 +1329,10 @@ test('a super admin records a verified refund once through the payer account', a
   await visit('client.html');
   await page.getByRole('button',{name:'Open navigation'}).click();
   await page.getByRole('button',{name:'Landlords',exact:true}).first().click();
-  await page.getByRole('row').filter({hasText:'Monthly Payer'}).getByRole('button',{name:'Monthly billing'}).click();
+  const payer = page.getByRole('row').filter({hasText:'Monthly Payer'});
+  await payer.locator('[data-row-actions] summary').click();
+  await payer.getByRole('button',{name:'Monthly billing'}).click();
+  assert.equal(await payer.locator('details[open]').count(),0);
   const dialog = page.getByRole('dialog',{name:'Monthly billing'});
   await dialog.locator('summary').filter({hasText:/^Refund · USD 4.00/}).click();
   await dialog.locator('summary').filter({hasText:'Record completed refund transfer'}).click();
@@ -2840,6 +2843,8 @@ test('admin invitations expire separately from plans and only fresh links can be
     await button(nav).click();
     const row = page.locator('#super-admin-'+id).getByRole('row').filter({hasText:role+'@example.invalid'});
     await row.getByText('Invite expired',{exact:true}).first().waitFor();
+    const menu = row.locator('[data-row-actions] summary');
+    if (await menu.isVisible()) await menu.click();
     assert.equal(await row.getByRole('button',{name:/^Copy|^QR$/}).count(),0);
     await row.getByRole('button',{name:'Replace invite'}).click();
     await page.locator('input[type=email]:visible').first().waitFor();
@@ -2925,10 +2930,19 @@ for (const partner of [false,true]) {
       assert.match(await total.innerText(),/ZAR 500/);
       assert.match(await total.innerText(),/USD 700/);
     } else assert.equal(await page.locator('[data-convert-revenue]').isVisible(),false);
+    const checkMobileNote = async i => {
+      const note = page.getByText('Entry '+i,{exact:true});
+      const row = page.locator('tbody tr').filter({has:note});
+      const toggle = row.locator('[data-row-toggle]');
+      await toggle.waitFor();
+      if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
+      await note.waitFor();
+    };
     for (const [i,group] of world.entries()) {
       if (i) await page.setViewportSize({width:390,height:844});
       await filter.selectOption(group.id);
-      await page.getByText('Entry '+i,{exact:true}).waitFor();
+      if (i) await checkMobileNote(i);
+      else await page.getByText('Entry '+i,{exact:true}).waitFor();
       assert.equal(await page.getByText('Entry '+(1-i),{exact:true}).count(),0);
       assert.match(await total.innerText(),new RegExp(String(group.amount)));
       const caption = await filter.locator('option:checked').innerText();
@@ -2949,7 +2963,7 @@ for (const partner of [false,true]) {
     assert.equal(await button('Download CSV').isDisabled(),true);
     world.push(removed);
     await button('Refresh').click();
-    await page.getByText('Entry 1',{exact:true}).waitFor();
+    await checkMobileNote(1);
     assert.equal(await filter.inputValue(),removed.id);
     assert.equal(await page.getByText('Entry 0',{exact:true}).count(),0);
   });
@@ -3047,6 +3061,7 @@ for (const role of ['super_admin','admin_staff']) {
     await go('PMC');
     const companies = page.locator('#super-admin-management');
     const river = companies.getByRole('row').filter({hasText:'River Homes'});
+    if (mobile) await river.getByRole('button',{name:'Show details'}).click();
     assert.equal(await river.getByRole('cell').nth(5).innerText(),'1');
     await companies.getByRole('combobox',{name:'Status'}).selectOption('pending');
     await companies.getByText('No PMCs yet.').waitFor();
@@ -3282,7 +3297,9 @@ test('admin pricing has just the account filter and keeps retired prices out of 
   await list.getByText('Growth',{exact:true}).waitFor();
   for (const width of [390,1366]) {
     await page.setViewportSize({width,height:844});
-    assert.equal(await list.locator('select').count(),1);
+    await list.locator('[data-list-sort]').waitFor({state:width === 390 ? 'visible' : 'detached'});
+    assert.equal(await list.locator('select').count(),width === 390 ? 2 : 1);
+    assert.equal(await list.locator('select:not([data-list-sort])').count(),1);
     assert.equal(await list.getByRole('combobox',{name:/Country/i}).count(),0);
     assert.equal(await list.getByRole('columnheader',{name:/Country/i}).count(),0);
     assert.doesNotMatch(await list.innerText(),/MYR|Malaysia|Zimbabwe/);
@@ -3941,7 +3958,8 @@ for (const [kind,role] of [
     }
     if (dashboard && !admin && role !== 'tenant') {
       const statuses = kind === 'free landlord' ? ['vacant'] : ['occupied','vacant','occupied'];
-      tables.units = statuses.map(status=>({id:randomUUID(),property_id:property.id,status}));
+      tables.units = statuses.map((status,i)=>({id:randomUUID(),property_id:property.id,status,
+        unit_number:'Suite '+[21,3,12][i],bedrooms:2,bathrooms:1,monthly_rent:850}));
       tables.maintenance_requests = ['open','in_progress','resolved'].map(status=>({id:randomUUID(),status}));
     }
     if (dashboard && admin) {
@@ -4066,6 +4084,104 @@ for (const [kind,role] of [
         assert.ok(gap >= 0 && gap <= 5,width+'px Finance label gap '+gap);
       }
     }
+  });
+
+  if (['paid landlord','personal staff','PMC leader'].includes(kind)) test('UI4 list layout for '+kind, async t => {
+    const {page,shell,language} = await openAccount(t,true);
+    const button = name => shell.getByRole('button',{name,exact:true});
+    const widths = [320,360,390,768,1024,1366];
+    const resize = width => page.setViewportSize({width,height:width < 768 ? 844 : 900});
+    const empty = shell.getByText('No recent payments.',{exact:true});
+    const sizes = {};
+    if (kind === 'paid landlord') {
+      await empty.waitFor();
+      for (const width of widths) {
+        await resize(width);
+        sizes[width] = await empty.evaluate(el=>Math.round(el.closest('table').parentElement.getBoundingClientRect().height));
+      }
+      t.diagnostic('UI4 empty heights '+JSON.stringify(sizes));
+      assert.ok(Object.values(sizes).every(size=>size>0 && size<=64));
+    }
+    await resize(1366);
+    await shell.locator('#landlord-staff-sidebar').getByRole('button',{name:'Properties',exact:true}).click();
+    if (kind === 'PMC leader') {
+      const search = shell.locator('input[x-model\\.trim="propertyUnit.filters.search"]');
+      await search.waitFor();
+      const size = await search.evaluate(el=>Math.round(el.getBoundingClientRect().width));
+      t.diagnostic('UI4 property search '+size);
+      assert.ok(size>=240 && size<=576);
+      await search.fill('Nobody');
+      await shell.getByText('No properties yet.',{exact:true}).waitFor();
+      await search.fill('Court');
+      for (const width of widths) {
+        await resize(width);
+        assert.ok(await search.evaluate(el=>{
+          const filters=el.closest('[data-list-filters]');
+          return filters.scrollWidth<=filters.clientWidth+1 && filters.getBoundingClientRect().right<=innerWidth+1;
+        }), 'Property filters at '+width);
+      }
+    }
+    await button('Open Units').click();
+    const row = shell.getByRole('row').filter({hasText:'Suite 21'});
+    const table = shell.locator('table').filter({has:page.getByText('Suite 21',{exact:true})});
+    await row.waitFor();
+    await row.locator('td[data-actions]').waitFor();
+    const measurements = {};
+    for (const width of widths) {
+      await resize(width);
+      measurements[width] = await table.evaluate(el=>({
+        overflow:el.parentElement.scrollWidth - el.parentElement.clientWidth,
+        row:Math.round(el.tBodies[0].rows[0].getBoundingClientRect().height)
+      }));
+    }
+    t.diagnostic('UI4 unit table '+kind+' '+JSON.stringify(measurements));
+    for (const width of widths) {
+      assert.ok(measurements[width].overflow<=1,'Unit list overflow at '+width);
+    }
+    const header = table.locator('thead th').first();
+    const order = () => table.locator('tbody tr td:first-child').allTextContents();
+    assert.equal(await table.locator('th[data-actions]').getAttribute('tabindex'),null);
+    await header.press('Enter');
+    assert.equal(await header.getAttribute('aria-sort'),'ascending');
+    assert.deepEqual(await order(),['Suite 3','Suite 12','Suite 21']);
+    await header.press('Space');
+    assert.deepEqual(await order(),['Suite 21','Suite 12','Suite 3']);
+    await resize(360);
+    const sort = shell.locator('[data-list-sort]:visible');
+    await sort.selectOption('0-asc');
+    assert.deepEqual(await order(),['Suite 3','Suite 12','Suite 21']);
+    assert.equal(await sort.locator('option[value^="6-"]').count(),0);
+    const extra = row.locator('td[data-secondary]').first();
+    assert.equal(await extra.isVisible(),false);
+    await row.getByRole('button',{name:'Show details'}).click();
+    assert.equal(await extra.isVisible(),true);
+    const rent = row.locator('td').nth(4);
+    const menu = row.locator('[data-row-actions] summary');
+    if (kind === 'personal staff') {
+      assert.equal(await rent.isVisible(),false);
+      assert.equal(await sort.locator('option[value^="4-"]').count(),0);
+      assert.equal(await menu.isVisible(),false);
+    } else if (kind === 'paid landlord') {
+      assert.equal(await rent.isVisible(),true);
+      assert.equal(await sort.locator('option[value^="4-"]').count(),2);
+      await menu.click();
+      const archive = row.getByRole('button',{name:'Archive',exact:true});
+      await archive.waitFor();
+      assert.ok(await archive.evaluate(el=>el.getBoundingClientRect().height>=44));
+      await archive.press('Escape');
+      assert.equal(await menu.evaluate(el=>el===document.activeElement && !el.parentElement.open),true);
+      await menu.click();
+      await extra.click();
+      assert.equal(await archive.isVisible(),false);
+    }
+    for (const [code,heading] of [['ms','Bilik Tidur'],['zh','卧室'],['en','Bedrooms']]) {
+      await language.selectOption(code);
+      await row.locator('td[data-label="'+heading+'"]').waitFor();
+      assert.ok(await table.evaluate(el=>el.parentElement.scrollWidth<=el.parentElement.clientWidth+1));
+    }
+    await row.getByRole('button',{name:'Hide details'}).click();
+    assert.equal(await extra.isVisible(),false);
+    assert.equal(await row.getByRole('button',{name:'View',exact:true}).isVisible(),true);
   });
 
   test('UI3 dashboard measurements for '+kind, async t => {

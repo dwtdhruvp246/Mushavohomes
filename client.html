@@ -277,10 +277,6 @@
       -webkit-overflow-scrolling: touch;
       scrollbar-width: thin;
     }
-    .overflow-x-auto > table {
-      width: max-content;
-      min-width: 100%;
-    }
     #super-admin-shell,
     #landlord-staff-shell,
     #tenant-shell {
@@ -342,36 +338,157 @@
     #tenant-shell .flex {
       min-width: 0;
     }
-    section.rounded-xl.border:has(.overflow-x-auto > table),
-    article.rounded-xl.border:has(.overflow-x-auto > table),
-    div.rounded-xl.border:has(.overflow-x-auto > table) {
-      min-height: 11rem;
+    /* Account lists reserve space only while the first rows are loading. */
+    .overflow-x-auto:has(> table) { min-width: 0; max-width: 100%; }
+    .overflow-x-auto:has(> table[aria-busy=true]):not(:has(> table td:not([colspan]))) { min-height: 6rem; }
+    .overflow-x-auto > table { width: 100%; min-width: 100%; }
+    .overflow-x-auto > table :is(th,td) { padding: .5rem .625rem; vertical-align: middle; }
+    table td[colspan] { padding: .875rem .75rem; }
+    table:not(:has(tbody td:not([colspan]))) thead { display: none; }
+    table thead th[tabindex] { cursor: pointer; user-select: none; }
+    table thead th[tabindex]::after {
+      content: "↕" / "";
+      margin-inline-start: .2rem;
+      font-size: .75rem;
+      opacity: .6;
     }
-    .overflow-x-auto:has(> table) {
-      max-width: min(100%, calc(100vw - 2rem));
-      min-height: 9.5rem;
+    table thead th[aria-sort="ascending"]::after { content: "↑" / ""; opacity: 1; }
+    table thead th[aria-sort="descending"]::after { content: "↓" / ""; opacity: 1; }
+    table th:focus-visible, [data-row-actions] summary:focus-visible, [data-row-toggle]:focus-visible {
+      outline: 2px solid #047857;
+      outline-offset: -2px;
     }
-    td, th { vertical-align: top; }
-    table thead th {
+    table td :is(button.rounded-lg, [data-row-toggle]), [data-row-actions] summary {
+      min-height: var(--control-height);
+      padding: .375rem .625rem;
+      max-width: 100%;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    table td > div.flex.flex-wrap, [data-row-actions] > div { gap: .375rem; align-items: center; }
+    [data-row-actions] summary, [data-row-toggle] {
+      width: fit-content;
+      border: 1px solid #cbd5e1;
+      border-radius: .5rem;
+      color: #334155;
+      font-size: .8125rem;
+      font-weight: 600;
+      background: white;
+      line-height: 1.25rem;
       cursor: pointer;
-      user-select: none;
-      white-space: nowrap;
     }
-    table thead th::after {
-      content: "↕";
-      display: inline-block;
-      margin-left: 0.35rem;
-      font-size: 0.7rem;
-      opacity: 0.45;
-      transform: translateY(-0.05rem);
+    [data-row-actions] summary { display: flex; gap: .375rem; align-items: center; }
+    [data-row-actions] summary::-webkit-details-marker { display: none; }
+    [data-row-actions] summary::after { content: "▾" / ""; }
+    [data-row-actions][open] summary::after { transform: rotate(180deg); }
+    [data-row-actions] summary:hover, [data-row-toggle]:hover { background: #f1f5f9; }
+    [data-row-actions][open] { flex-basis: 100%; }
+    [data-row-actions] > div { display: flex; flex-wrap: wrap; margin-top: .375rem; }
+    [data-row-toggle], [data-list-sort] { display: none; }
+    [data-row-toggle][aria-expanded=false] span:last-child,
+    [data-row-toggle][aria-expanded=true] span:first-child { display: none; }
+    @media (min-width: 48rem) {
+      /* Keep long content readable and confine any scrolling to the table. */
+      table td:not([colspan]) { min-width: 4.25rem; overflow-wrap: break-word; }
+      table td[data-actions] { width: 1%; white-space: nowrap; }
+      :is(#super-admin-shell,#tenant-shell,#landlord-staff-shell) td[data-actions] > div.flex { min-width: max-content; }
+      :is(#super-admin-shell,#tenant-shell,#landlord-staff-shell) td[data-actions]:has(details[open]) > div.flex { min-width: 16rem; max-width: 23rem; }
+      table td[data-actions] :is(button,summary) { white-space: nowrap; }
+      :is(#super-admin-shell,#tenant-shell,#landlord-staff-shell) td[data-actions] > div:has(select) { min-width: 18rem; }
     }
-    table thead th[data-sort-direction="asc"]::after {
-      content: "↑";
-      opacity: 0.9;
+    @media (min-width: 48rem) and (max-width: 74.999rem) {
+      .overflow-x-auto > table :is(th, td:not([colspan])) { padding-inline: .375rem; }
+      :is(#super-admin-shell,#tenant-shell,#landlord-staff-shell) td[data-actions] > div.flex:has(details:not([open])) {
+        min-width: 9.5rem;
+        max-width: 13rem;
+      }
     }
-    table thead th[data-sort-direction="desc"]::after {
-      content: "↓";
-      opacity: 0.9;
+    @media (max-width: 47.999rem) {
+      table td :is(button.rounded-lg, [data-row-toggle]), [data-row-actions] summary { padding-inline: .5rem; }
+      .overflow-x-auto:has(> table) { margin-inline: 0; padding-inline: 0; }
+      select[data-list-sort] {
+        display: block;
+        max-width: calc(100% - 1.5rem);
+        margin: .5rem .75rem;
+        border: 1px solid #cbd5e1;
+        border-radius: .5rem;
+        font-size: 1rem;
+        background: white;
+        color: #334155;
+      }
+      /* Keep the real header and its associations for assistive technology. */
+      table[data-cards], table[data-cards] tbody { display: block; }
+      table[data-cards] thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        clip-path: inset(50%);
+        overflow: hidden;
+      }
+      table[data-cards] tbody tr {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: .5rem .75rem;
+        padding: .75rem;
+        align-items: start;
+      }
+      table[data-cards] tbody td {
+        padding: 0;
+        min-width: 0;
+        max-width: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      table[data-cards] td:is([colspan], [data-actions]), table[data-cards] td:only-child,
+      table[data-cards] td:has(input,textarea) { grid-column: 1 / -1; }
+      table[data-cards] td[data-label]::before {
+        content: attr(data-label) / "";
+        display: block;
+        margin-bottom: .125rem;
+        font-size: .75rem;
+        font-weight: 600;
+        color: #475569;
+      }
+      table[data-cards] td :is(input, select, .inline-flex, div) { max-width: 100%; min-width: 0; }
+      table[data-cards] td[data-actions] { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; }
+      table[data-cards] td[data-actions] > div.flex { display: contents; }
+      table[data-cards] td[data-actions] > button { margin: 0; }
+      table[data-cards] td[data-actions]:empty { display: none; }
+      [data-row-toggle] { display: inline-flex; align-items: center; }
+      table[data-cards] tr:not([data-expanded]) td[data-secondary] { display: none; }
+    }
+    /* Wrap according to available panel width and the controls this account can see. */
+    main [data-list-filters] {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: end;
+      gap: .625rem;
+    }
+    main [data-list-filters].border-b { padding: .625rem .75rem; }
+    main [data-list-filters].mt-5,
+    main label.mt-5:has(> [data-property-country-filter]) { margin-top: .75rem; }
+    [data-list-filters="search"] > label:first-child { flex: 2 1 16rem; max-width: 36rem; }
+    [data-list-filters="search"] > label:nth-child(2) { flex: 1 1 12rem; max-width: 13.75rem; }
+    [data-list-filters="search"] > label:nth-child(3) { flex: 1 1 12rem; max-width: 20rem; }
+    [data-list-filters="maintenance"] > label { flex: 1 1 10.25rem; max-width: 20rem; }
+    [data-list-filters="maintenance"] > label:first-child { flex-basis: 11.5rem; max-width: 13.75rem; }
+    [data-list-filters="maintenance"] > label:nth-child(2) { flex-basis: 9rem; max-width: 11rem; }
+    /* Isolated controls can share the line with their caption when both fit. */
+    [data-list-filters="single"] > label,
+    label:has(> [data-property-country-filter]) {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: .25rem .625rem;
+      width: 100%;
+      max-width: 100%;
+    }
+    [data-list-filters="single"] > label > span.mb-2,
+    label:has(> [data-property-country-filter]) > span.mb-2 { margin-bottom: 0; }
+    [data-list-filters="single"] input { flex: 1 1 20rem; max-width: 32rem; }
+    [data-list-filters="single"] select, select[data-property-country-filter] {
+      flex: 1 1 11rem;
+      max-width: 13.75rem;
     }
     td, th, p, span, h1, h2, h3, h4, label, button, a {
       min-width: 0;
@@ -397,10 +514,6 @@
       .overflow-x-auto {
         margin-inline: -0.25rem;
         padding-inline: 0.25rem;
-      }
-      .overflow-x-auto:has(> table) {
-        max-width: calc(100vw - 2rem);
-        min-height: 11.5rem;
       }
       #landlord-staff-page-content,
       #tenant-shell > section,
@@ -1033,7 +1146,7 @@
           </section>
 
           <section class="mt-6 rounded-2xl border border-white/70 bg-white/75 shadow-soft backdrop-blur-xl">
-            <div class="grid gap-4 border-b border-slate-200 p-4 md:grid-cols-3">
+            <div data-list-filters="search" class="grid gap-4 border-b border-slate-200 p-4 md:grid-cols-3">
               <label class="block text-sm font-medium text-slate-700">Search
                 <input class="mt-2 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none transition focus:border-emerald-300 focus:ring-4 focus:ring-emerald-100" x-model="admin.noteFilters.search" type="search" placeholder="Title, details, staff">
               </label>
@@ -1159,7 +1272,7 @@
                 <span x-show="admin.loading">Loading...</span>
               </button>
             </div>
-            <div class="grid gap-3 border-b border-slate-200 p-3 sm:p-4 md:grid-cols-3">
+            <div data-list-filters="search" class="grid gap-3 border-b border-slate-200 p-3 sm:p-4 md:grid-cols-3">
               <label class="block">
                 <span class="mb-2 block text-sm font-medium text-slate-700">Search</span>
                 <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="search" x-model.trim="admin.filters.landlordSearch" placeholder="Name, email, phone">
@@ -1180,20 +1293,20 @@
             </div>
 
             <div class="overflow-x-auto">
-              <table class="min-w-[1500px] divide-y divide-slate-200 text-left text-[13px]">
+              <table :aria-busy="admin.loading" class="min-w-[1500px] divide-y divide-slate-200 text-left text-[13px]">
                 <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                   <tr>
                     <th class="px-4 py-3 font-semibold">Name</th>
                     <th class="px-4 py-3 font-semibold">Registered country</th>
-                    <th class="px-4 py-3 font-semibold">Email</th>
-                    <th class="px-4 py-3 font-semibold">Phone</th>
-                    <th class="px-4 py-3 font-semibold">Properties</th>
-                    <th class="px-4 py-3 font-semibold">Tenants</th>
-                    <th class="px-4 py-3 font-semibold">Staff</th>
-                    <th class="px-4 py-3 font-semibold">Date Added</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Email</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Phone</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Properties</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Tenants</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Staff</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Date Added</th>
                     <th class="px-4 py-3 font-semibold">Plan / Status</th>
                     <th class="px-4 py-3 font-semibold">Expiry</th>
-                    <th class="px-4 py-3 font-semibold">Actions</th>
+                    <th data-actions data-no-sort class="px-4 py-3 font-semibold">Actions</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200 bg-white">
@@ -1224,16 +1337,21 @@
                         <div class="flex flex-wrap gap-2">
                           <button x-show="!row.archived_at" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openEditLandlord(row)">Edit</button>
                           <button x-show="row.accepted && !row.archived_at" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openSubscriptionModal(row)">Manage Subscription</button>
-                          <button x-show="profile?.role === 'super_admin' && row.accepted" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50" type="button" @click="openMonthlyBilling('landlord', row)">Monthly billing</button>
-                          <button x-show="row.accepted" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openAccountPaymentHistory('landlord', row)">View Payments</button>
-                          <button x-show="row.accepted && !row.archived_at && landlordSubscriptionStatus(row) !== 'suspended'" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="suspendLandlord(row)">Suspend</button>
-                          <button x-show="row.accepted && !row.archived_at && landlordSubscriptionStatus(row) === 'suspended'" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="unsuspendLandlord(row)">Unsuspend</button>
-                          <button x-show="canUseAdminDestructiveActions() && row.accepted && !row.archived_at" class="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50" type="button" @click="deleteLandlord(row)">Archive</button>
-                          <button x-show="canUseAdminDestructiveActions() && row.archived_at" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="unarchiveLandlord(row)">Unarchive</button>
-                          <button x-show="canUseAdminDestructiveActions()" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="permanentlyDeleteLandlord(row)">Delete</button>
                           <button x-show="row.can_replace_invite" class="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="useAdminInvite(row)">Replace invite</button>
                           <button x-show="row.invite_link && !row.accepted" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="useAdminInvite(row.invite_link)">Copy Invite</button>
-                          <button x-show="row.invite_link && !row.accepted" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="useAdminInvite(row.invite_link, 'Landlord invite QR code')">QR</button>
+                          <details data-row-actions x-show="row.accepted || row.invite_link || canUseAdminDestructiveActions()">
+                            <summary aria-label="More actions">More</summary>
+                            <div>
+                              <button x-show="profile?.role === 'super_admin' && row.accepted" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50" type="button" @click="openMonthlyBilling('landlord', row)">Monthly billing</button>
+                              <button x-show="row.accepted" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openAccountPaymentHistory('landlord', row)">View Payments</button>
+                              <button x-show="row.invite_link && !row.accepted" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="useAdminInvite(row.invite_link, 'Landlord invite QR code')">QR</button>
+                              <button x-show="row.accepted && !row.archived_at && landlordSubscriptionStatus(row) !== 'suspended'" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="suspendLandlord(row)">Suspend</button>
+                              <button x-show="row.accepted && !row.archived_at && landlordSubscriptionStatus(row) === 'suspended'" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="unsuspendLandlord(row)">Unsuspend</button>
+                              <button x-show="canUseAdminDestructiveActions() && row.accepted && !row.archived_at" class="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50" type="button" @click="deleteLandlord(row)">Archive</button>
+                              <button x-show="canUseAdminDestructiveActions() && row.archived_at" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="unarchiveLandlord(row)">Unarchive</button>
+                              <button x-show="canUseAdminDestructiveActions()" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="permanentlyDeleteLandlord(row)">Delete</button>
+                            </div>
+                          </details>
                         </div>
                       </td>
                     </tr>
@@ -1266,7 +1384,7 @@
           </template>
 
           <div class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
-            <div class="border-b border-slate-200 p-4">
+            <div data-list-filters="single" class="border-b border-slate-200 p-4">
               <label class="block sm:max-w-xs">
                 <span class="mb-2 block text-sm font-medium text-slate-700">Account type</span>
                 <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="admin.pricingFilters.accountType" x-effect='$nextTick(() => { $el.value = admin.pricingFilters.accountType ?? "" })'>
@@ -1278,16 +1396,16 @@
               </label>
             </div>
             <div class="overflow-x-auto">
-              <table class="min-w-[1120px] divide-y divide-slate-200 text-left text-[13px]">
+              <table :aria-busy="admin.loading" class="min-w-[1120px] divide-y divide-slate-200 text-left text-[13px]">
                 <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                   <tr>
                     <th class="px-4 py-3 font-semibold">Account</th>
                     <th class="px-4 py-3 font-semibold">Plan</th>
                     <th class="px-4 py-3 font-semibold">Monthly</th>
                     <th class="px-4 py-3 font-semibold">Yearly</th>
-                    <th class="px-4 py-3 font-semibold">Limits</th>
-                    <th class="px-4 py-3 font-semibold">Public</th>
-                    <th class="px-4 py-3 font-semibold">Actions</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Limits</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Public</th>
+                    <th data-actions data-no-sort class="px-4 py-3 font-semibold">Actions</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200 bg-white">
@@ -1368,7 +1486,7 @@
             <h2 class="text-lg font-bold text-slate-900">Platform cash receipts</h2>
             <p class="mt-1 text-sm text-slate-600">Totals cover all receipts in the selected country view. A completed refund is counted on its return date in UTC.</p>
             <div class="mt-3 overflow-x-auto">
-              <table class="w-full text-left text-sm">
+              <table data-no-sort class="w-full text-left text-sm">
                 <thead><tr><th scope="col" class="p-2">Cash movement</th><th scope="col" class="p-2">All time</th><th scope="col" class="p-2">This month (UTC)</th></tr></thead>
                 <tbody>
                   <tr class="border-t"><th scope="row" class="p-2">Gross receipts</th><td class="p-2" x-text="adminCashTotal('gross')"></td><td class="p-2" x-text="adminCashTotal('gross','month')"></td></tr>
@@ -1452,7 +1570,7 @@
           </section>
 
           <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
-            <div class="grid gap-3 border-b border-slate-200 p-4 md:grid-cols-3">
+            <div data-list-filters="search" class="grid gap-3 border-b border-slate-200 p-4 md:grid-cols-3">
               <label class="block">
                 <span class="mb-2 block text-sm font-medium text-slate-700">Search</span>
                 <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="search" x-model.trim="admin.filters.financeSearch" placeholder="Account, email, notes">
@@ -1468,18 +1586,18 @@
               </label>
             </div>
             <div class="overflow-x-auto">
-              <table class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
+              <table :aria-busy="admin.loading" class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
                 <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                   <tr>
-                    <th class="px-4 py-3 font-semibold">Country</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Country</th>
                     <th class="px-4 py-3 font-semibold">Type</th>
                     <th class="px-4 py-3 font-semibold">Account</th>
-                    <th class="px-4 py-3 font-semibold">Subscription Plan</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Subscription Plan</th>
                     <th class="px-4 py-3 font-semibold">Amount</th>
                     <th class="px-4 py-3 font-semibold">Paid Date</th>
-                    <th class="px-4 py-3 font-semibold">Period</th>
-                    <th class="px-4 py-3 font-semibold">Notes</th>
-                    <th class="px-4 py-3 font-semibold">Actions</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Period</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Notes</th>
+                    <th data-actions data-no-sort class="px-4 py-3 font-semibold">Actions</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200">
@@ -1499,8 +1617,13 @@
                       <td class="px-4 py-3">
                         <div class="flex flex-wrap gap-2">
                           <button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="downloadPlatformReceipt(payment)">Download Receipt</button>
-                          <button x-show="profile?.role === 'super_admin'" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="editPlatformPayment(payment)">Edit</button>
-                          <button x-show="profile?.role === 'super_admin'" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="deletePlatformPayment(payment)">Delete</button>
+                          <details data-row-actions x-show="profile?.role === 'super_admin'">
+                            <summary aria-label="More actions">More</summary>
+                            <div>
+                              <button x-show="profile?.role === 'super_admin'" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="editPlatformPayment(payment)">Edit</button>
+                              <button x-show="profile?.role === 'super_admin'" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="deletePlatformPayment(payment)">Delete</button>
+                            </div>
+                          </details>
                         </div>
                       </td>
                     </tr>
@@ -1545,10 +1668,10 @@
                       <th class="px-4 py-3 font-semibold">Subscription Plan</th>
                       <th class="px-4 py-3 font-semibold">Amount</th>
                       <th class="px-4 py-3 font-semibold">Paid Date</th>
-                      <th class="px-4 py-3 font-semibold">From</th>
-                      <th class="px-4 py-3 font-semibold">To</th>
-                      <th class="px-4 py-3 font-semibold">Notes</th>
-                      <th class="px-4 py-3 font-semibold">Actions</th>
+                      <th data-secondary class="px-4 py-3 font-semibold">From</th>
+                      <th data-secondary class="px-4 py-3 font-semibold">To</th>
+                      <th data-secondary class="px-4 py-3 font-semibold">Notes</th>
+                      <th data-actions data-no-sort class="px-4 py-3 font-semibold">Actions</th>
                     </tr>
                   </thead>
                   <tbody class="divide-y divide-slate-200">
@@ -1942,7 +2065,7 @@
           </div>
 
           <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
-            <div class="grid gap-3 border-b border-slate-200 p-3 sm:p-4 md:grid-cols-3">
+            <div data-list-filters="search" class="grid gap-3 border-b border-slate-200 p-3 sm:p-4 md:grid-cols-3">
               <label class="block">
                 <span class="mb-2 block text-sm font-medium text-slate-700">Search</span>
                 <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="search" x-model.trim="admin.filters.managementSearch" placeholder="Company, leader, email">
@@ -1962,20 +2085,20 @@
               </label>
             </div>
             <div class="overflow-x-auto">
-              <table class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
+              <table :aria-busy="admin.loading" class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
                 <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                   <tr>
                     <th class="px-4 py-3 font-semibold">Company</th>
                     <th class="px-4 py-3 font-semibold">Country</th>
-                    <th class="px-4 py-3 font-semibold">Leader</th>
-                    <th class="px-4 py-3 font-semibold">Landlords</th>
-                    <th class="px-4 py-3 font-semibold">Properties</th>
-                    <th class="px-4 py-3 font-semibold">Tenants</th>
-                    <th class="px-4 py-3 font-semibold">Staff</th>
-                    <th class="px-4 py-3 font-semibold">Limits</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Leader</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Landlords</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Properties</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Tenants</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Staff</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Limits</th>
                     <th class="px-4 py-3 font-semibold">Status</th>
                     <th class="px-4 py-3 font-semibold">Expiry</th>
-                    <th class="px-4 py-3 font-semibold">Actions</th>
+                    <th data-actions data-no-sort class="px-4 py-3 font-semibold">Actions</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200">
@@ -1998,16 +2121,21 @@
                         <div class="flex flex-wrap gap-2">
                           <button x-show="!company.archived_at" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openManagementEdit(company)">Edit</button>
                           <button x-show="company.accepted && !company.archived_at" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openManagementLimit(company)">Manage</button>
-                          <button x-show="profile?.role === 'super_admin' && company.accepted && company.leader_profile_id" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50" type="button" @click="openMonthlyBilling('management', company)">Monthly billing</button>
-                          <button x-show="company.accepted" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openAccountPaymentHistory('management', company)">View Payments</button>
-                          <button x-show="company.accepted && !company.archived_at && pmcSubscriptionDisplayStatus(company) !== 'suspended'" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="suspendManagementCompany(company)">Suspend</button>
-                          <button x-show="company.accepted && !company.archived_at && pmcSubscriptionDisplayStatus(company) === 'suspended'" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="unsuspendManagementCompany(company)">Unsuspend</button>
-                          <button x-show="canUseAdminDestructiveActions() && company.accepted && !company.archived_at" class="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50" type="button" @click="archiveManagementCompany(company)">Archive</button>
-                          <button x-show="canUseAdminDestructiveActions() && company.archived_at" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="unarchiveManagementCompany(company)">Unarchive</button>
-                          <button x-show="canUseAdminDestructiveActions()" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="permanentlyDeleteManagementCompany(company)">Delete</button>
                           <button x-show="company.can_replace_invite" class="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="useAdminInvite(company)">Replace invite</button>
                           <button x-show="company.invite_link && !company.accepted" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="useAdminInvite(company.invite_link)">Copy Invite</button>
-                          <button x-show="company.invite_link && !company.accepted" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="useAdminInvite(company.invite_link, 'PMC invite QR code')">QR</button>
+                          <details data-row-actions x-show="company.accepted || company.invite_link || canUseAdminDestructiveActions()">
+                            <summary aria-label="More actions">More</summary>
+                            <div>
+                              <button x-show="profile?.role === 'super_admin' && company.accepted && company.leader_profile_id" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50" type="button" @click="openMonthlyBilling('management', company)">Monthly billing</button>
+                              <button x-show="company.accepted" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openAccountPaymentHistory('management', company)">View Payments</button>
+                              <button x-show="company.invite_link && !company.accepted" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="useAdminInvite(company.invite_link, 'PMC invite QR code')">QR</button>
+                              <button x-show="company.accepted && !company.archived_at && pmcSubscriptionDisplayStatus(company) !== 'suspended'" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="suspendManagementCompany(company)">Suspend</button>
+                              <button x-show="company.accepted && !company.archived_at && pmcSubscriptionDisplayStatus(company) === 'suspended'" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="unsuspendManagementCompany(company)">Unsuspend</button>
+                              <button x-show="canUseAdminDestructiveActions() && company.accepted && !company.archived_at" class="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50" type="button" @click="archiveManagementCompany(company)">Archive</button>
+                              <button x-show="canUseAdminDestructiveActions() && company.archived_at" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="unarchiveManagementCompany(company)">Unarchive</button>
+                              <button x-show="canUseAdminDestructiveActions()" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="permanentlyDeleteManagementCompany(company)">Delete</button>
+                            </div>
+                          </details>
                         </div>
                       </td>
                     </tr>
@@ -2032,7 +2160,7 @@
           </template>
 
           <section class="rounded-2xl border border-white/70 bg-white/75 shadow-soft backdrop-blur-xl">
-            <div class="grid gap-4 border-b border-slate-200 p-4 md:grid-cols-2">
+            <div data-list-filters="search" class="grid gap-4 border-b border-slate-200 p-4 md:grid-cols-2">
               <label class="block text-sm font-medium text-slate-700">
                 Search
                 <input class="mt-2 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none transition focus:border-emerald-300 focus:ring-4 focus:ring-emerald-100" x-model="admin.audit.search" type="search" placeholder="Actor, action, table, record">
@@ -2053,7 +2181,7 @@
             </div>
 
             <div class="overflow-x-auto">
-              <table class="min-w-[980px] w-full text-left text-sm">
+              <table :aria-busy="admin.audit.loading" class="min-w-[980px] w-full text-left text-sm">
                 <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                   <tr>
                     <th class="px-4 py-3">Date</th>
@@ -2062,7 +2190,7 @@
                     <th class="px-4 py-3">Action</th>
                     <th class="px-4 py-3">Table</th>
                     <th class="px-4 py-3">Record</th>
-                    <th class="px-4 py-3">Details</th>
+                    <th data-no-sort class="px-4 py-3">Details</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -2132,15 +2260,15 @@
               <p class="mt-1 text-sm text-slate-600">Admin staff can view and run checks. Only the main admin can edit rule settings.</p>
             </div>
             <div class="overflow-x-auto">
-              <table class="min-w-[980px] w-full text-left text-sm">
+              <table :aria-busy="!admin.automationLoaded" class="min-w-[980px] w-full text-left text-sm">
                 <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                   <tr>
                     <th class="px-4 py-3">Rule</th>
-                    <th class="px-4 py-3">Enabled</th>
-                    <th class="px-4 py-3">Timing</th>
-                    <th class="px-4 py-3">Audience</th>
-                    <th class="px-4 py-3">Updated</th>
-                    <th class="px-4 py-3">Actions</th>
+                    <th data-no-sort class="px-4 py-3">Enabled</th>
+                    <th data-no-sort class="px-4 py-3">Timing</th>
+                    <th data-secondary class="px-4 py-3">Audience</th>
+                    <th data-secondary class="px-4 py-3">Updated</th>
+                    <th data-actions data-no-sort class="px-4 py-3">Actions</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -2227,7 +2355,7 @@
               <h2 class="text-lg font-bold text-slate-900">Recent Runs</h2>
             </div>
             <div class="overflow-x-auto">
-              <table class="min-w-[760px] w-full text-left text-sm">
+              <table :aria-busy="!admin.automationLoaded" class="min-w-[760px] w-full text-left text-sm">
                 <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                   <tr>
                     <th class="px-4 py-3">Date</th>
@@ -2279,7 +2407,7 @@
           </template>
 
           <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
-            <div class="grid gap-3 border-b border-slate-200 p-4 md:grid-cols-3">
+            <div data-list-filters="search" class="grid gap-3 border-b border-slate-200 p-4 md:grid-cols-3">
               <label class="block">
                 <span class="mb-2 block text-sm font-medium text-slate-700">Search</span>
                 <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="search" x-model.trim="admin.filters.adminTeamSearch" placeholder="Name, email, phone, country">
@@ -2297,16 +2425,16 @@
               </label>
             </div>
             <div class="overflow-x-auto">
-              <table class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
+              <table :aria-busy="admin.loading" class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
                 <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                   <tr>
                     <th class="px-4 py-3 font-semibold">Staff</th>
-                    <th class="px-4 py-3 font-semibold">Email</th>
-                    <th class="px-4 py-3 font-semibold">Phone</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Email</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Phone</th>
                     <th class="px-4 py-3 font-semibold">Country</th>
                     <th class="px-4 py-3 font-semibold">Status</th>
-                    <th class="px-4 py-3 font-semibold">Joined</th>
-                    <th class="px-4 py-3 font-semibold">Actions</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Joined</th>
+                    <th data-actions data-no-sort class="px-4 py-3 font-semibold">Actions</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200">
@@ -2326,12 +2454,17 @@
                           <button x-show="!staffRow.archived_at" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openAdminTeamStaffEdit(staffRow)">Edit</button>
                           <button x-show="staffRow.can_replace_invite" class="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="useAdminInvite(staffRow)">Replace invite</button>
                           <button x-show="staffRow.accepted === false && staffRow.invite_link" class="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="useAdminInvite(staffRow.invite_link)">Copy Link</button>
-                          <button x-show="staffRow.accepted === false && staffRow.invite_link" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="useAdminInvite(staffRow.invite_link, 'Staff invite QR code')">QR</button>
-                          <button x-show="staffRow.accepted && !staffRow.archived_at && staffRow.staff_subscription_status !== 'suspended'" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="suspendAdminTeamStaff(staffRow)">Suspend</button>
-                          <button x-show="staffRow.accepted && !staffRow.archived_at && staffRow.staff_subscription_status === 'suspended'" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="reactivateAdminTeamStaff(staffRow)">Reactivate</button>
-                          <button x-show="staffRow.accepted && !staffRow.archived_at" class="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50" type="button" @click="archiveAdminTeamStaff(staffRow)">Archive</button>
-                          <button x-show="staffRow.accepted && staffRow.archived_at" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="unarchiveAdminTeamStaff(staffRow)">Unarchive</button>
-                          <button x-show="staffRow.accepted === false" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="deleteAdminTeamStaffInvite(staffRow)">Delete Invite</button>
+                          <details data-row-actions x-show="staffRow.accepted != null">
+                            <summary aria-label="More actions">More</summary>
+                            <div>
+                              <button x-show="staffRow.accepted === false && staffRow.invite_link" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="useAdminInvite(staffRow.invite_link, 'Staff invite QR code')">QR</button>
+                              <button x-show="staffRow.accepted && !staffRow.archived_at && staffRow.staff_subscription_status !== 'suspended'" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="suspendAdminTeamStaff(staffRow)">Suspend</button>
+                              <button x-show="staffRow.accepted && !staffRow.archived_at && staffRow.staff_subscription_status === 'suspended'" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="reactivateAdminTeamStaff(staffRow)">Reactivate</button>
+                              <button x-show="staffRow.accepted && !staffRow.archived_at" class="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50" type="button" @click="archiveAdminTeamStaff(staffRow)">Archive</button>
+                              <button x-show="staffRow.accepted && staffRow.archived_at" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="unarchiveAdminTeamStaff(staffRow)">Unarchive</button>
+                              <button x-show="staffRow.accepted === false" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="deleteAdminTeamStaffInvite(staffRow)">Delete Invite</button>
+                            </div>
+                          </details>
                         </div>
                       </td>
                     </tr>
@@ -2374,7 +2507,7 @@
           </div>
 
           <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
-            <div class="grid gap-3 border-b border-slate-200 p-4 md:grid-cols-3">
+            <div data-list-filters="search" class="grid gap-3 border-b border-slate-200 p-4 md:grid-cols-3">
               <label class="block">
                 <span class="mb-2 block text-sm font-medium text-slate-700">Search</span>
                 <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="search" x-model.trim="admin.filters.enquirySearch" placeholder="Name, email, country, message">
@@ -2401,16 +2534,16 @@
               </label>
             </div>
             <div class="overflow-x-auto">
-              <table class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
+              <table :aria-busy="admin.loading" class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
                 <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                   <tr>
                     <th class="px-4 py-3 font-semibold">Contact</th>
-                    <th class="px-4 py-3 font-semibold">Country</th>
-                    <th class="px-4 py-3 font-semibold">Type</th>
-                    <th class="px-4 py-3 font-semibold">Message</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Country</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Type</th>
+                    <th data-no-sort class="px-4 py-3 font-semibold">Message</th>
                     <th class="px-4 py-3 font-semibold">Status</th>
                     <th class="px-4 py-3 font-semibold">Submitted</th>
-                    <th class="px-4 py-3 font-semibold">Actions</th>
+                    <th data-actions data-no-sort class="px-4 py-3 font-semibold">Actions</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200">
@@ -2432,10 +2565,15 @@
                       <td class="px-4 py-3 text-slate-700" x-text="formatDateTime(enquiry.created_at)"></td>
                       <td class="px-4 py-3">
                         <div class="flex flex-wrap gap-2">
-                          <button x-show="enquiry.status !== 'new'" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-100" type="button" @click="updateEnquiryStatus(enquiry, 'new')">Mark New</button>
                           <button x-show="enquiry.status !== 'in_progress'" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="updateEnquiryStatus(enquiry, 'in_progress')">In Progress</button>
                           <button x-show="enquiry.status !== 'resolved'" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="updateEnquiryStatus(enquiry, 'resolved')">Resolved</button>
-                          <button x-show="enquiry.status !== 'archived'" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="updateEnquiryStatus(enquiry, 'archived')">Archive</button>
+                          <details data-row-actions>
+                            <summary aria-label="More actions">More</summary>
+                            <div>
+                              <button x-show="enquiry.status !== 'new'" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-100" type="button" @click="updateEnquiryStatus(enquiry, 'new')">Mark New</button>
+                              <button x-show="enquiry.status !== 'archived'" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="updateEnquiryStatus(enquiry, 'archived')">Archive</button>
+                            </div>
+                          </details>
                         </div>
                       </td>
                     </tr>
@@ -2470,7 +2608,7 @@
           </div>
 
           <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
-            <div class="grid gap-3 border-b border-slate-200 p-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div data-list-filters="single" class="grid gap-3 border-b border-slate-200 p-4 sm:grid-cols-2 lg:grid-cols-4">
               <label class="block">
                 <span class="mb-2 block text-sm font-medium text-slate-700">Status</span>
                 <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="leads.filterStatus" @change="loadLeadsPage" x-effect='$nextTick(() => { $el.value = leads.filterStatus ?? "" })'>
@@ -2482,9 +2620,9 @@
               </label>
             </div>
             <div class="overflow-x-auto">
-              <table class="min-w-[1100px] w-full divide-y divide-slate-200 text-left text-[13px]">
+              <table :aria-busy="leads.loading" class="min-w-[1100px] w-full divide-y divide-slate-200 text-left text-[13px]">
                 <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                  <tr><th class="px-4 py-3 font-semibold">Lead</th><th class="px-4 py-3 font-semibold">Listing</th><th class="px-4 py-3 font-semibold">Country</th><th class="px-4 py-3 font-semibold">Status</th><th class="px-4 py-3 font-semibold">Viewing</th><th class="px-4 py-3 font-semibold">Follow Up</th><th class="px-4 py-3 font-semibold">Actions</th></tr>
+                  <tr><th class="px-4 py-3 font-semibold">Lead</th><th class="px-4 py-3 font-semibold">Listing</th><th data-secondary class="px-4 py-3 font-semibold">Country</th><th class="px-4 py-3 font-semibold">Status</th><th class="px-4 py-3 font-semibold">Viewing</th><th data-secondary class="px-4 py-3 font-semibold">Follow Up</th><th data-actions data-no-sort class="px-4 py-3 font-semibold">Actions</th></tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200">
                   <template x-if="leads.loading && !leads.items.length"><tr><td class="px-4 py-8 text-center text-sm text-slate-500" colspan="7" role="status">Loading...</td></tr></template>
@@ -2501,13 +2639,18 @@
                       <td class="px-4 py-3 text-slate-700" x-text="lead.followup_due_at ? formatDateTime(lead.followup_due_at) : '-'"></td>
                       <td class="px-4 py-3">
                         <div class="flex flex-wrap gap-2">
-                          <button :disabled="!canActOnLead(lead)" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="toggleLeadSaved(lead)" x-text="lead.saved ? 'Unsave' : 'Save'"></button>
                           <select class="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-700" :disabled="!canActOnLead(lead) || lead.status === 'converted'" :value="lead.status" @change="updateLeadStatus(lead, $event.target)">
                             <template x-for="status in leadStatusOptions(lead)" :key="`lead-status-${lead.lead_id}-${status.value}`"><option :value="status.value" x-text="status.label"></option></template>
                           </select>
                           <button x-show="canScheduleViewings(lead)" :disabled="!canActOnLead(lead)" class="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100" type="button" @click="promptScheduleLead(lead)">Schedule</button>
                           <button :disabled="!canActOnLead(lead)" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-100" type="button" @click="promptLeadFollowup(lead)">Follow Up</button>
-                          <button x-show="lead.status !== 'converted'" :disabled="!canActOnLead(lead)" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="convertListingLead(lead)">Convert</button>
+                          <details data-row-actions>
+                            <summary aria-label="More actions">More</summary>
+                            <div>
+                              <button :disabled="!canActOnLead(lead)" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="toggleLeadSaved(lead)" x-text="lead.saved ? 'Unsave' : 'Save'"></button>
+                              <button x-show="lead.status !== 'converted'" :disabled="!canActOnLead(lead)" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="convertListingLead(lead)">Convert</button>
+                            </div>
+                          </details>
                         </div>
                       </td>
                     </tr>
@@ -2538,7 +2681,7 @@
           </template>
 
           <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
-            <div class="grid gap-3 border-b border-slate-200 p-3 sm:p-4 md:grid-cols-3">
+            <div data-list-filters="search" class="grid gap-3 border-b border-slate-200 p-3 sm:p-4 md:grid-cols-3">
               <label class="block">
                 <span class="mb-2 block text-sm font-medium text-slate-700">Search</span>
                 <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="search" x-model.trim="admin.filters.staffSearch" placeholder="Name, email, phone">
@@ -2558,21 +2701,21 @@
               </label>
             </div>
             <div class="overflow-x-auto">
-              <table class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
+              <table :aria-busy="admin.loading" class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
                 <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                   <tr>
                     <th class="px-4 py-3 font-semibold">IPM</th>
-                    <th class="px-4 py-3 font-semibold">Email</th>
-                    <th class="px-4 py-3 font-semibold">Phone</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Email</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Phone</th>
                     <th class="px-4 py-3 font-semibold">Country</th>
                     <th class="px-4 py-3 font-semibold">Account Status</th>
-                    <th class="px-4 py-3 font-semibold">Landlords</th>
-                    <th class="px-4 py-3 font-semibold">Landlord Limit</th>
-                    <th class="px-4 py-3 font-semibold">Properties / Landlord</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Landlords</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Landlord Limit</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Properties / Landlord</th>
                     <th class="px-4 py-3 font-semibold">Subscription</th>
                     <th class="px-4 py-3 font-semibold">Expiry</th>
-                    <th class="px-4 py-3 font-semibold">Joined</th>
-                    <th class="px-4 py-3 font-semibold">Actions</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Joined</th>
+                    <th data-actions data-no-sort class="px-4 py-3 font-semibold">Actions</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200">
@@ -2596,16 +2739,21 @@
                         <div class="flex flex-wrap gap-2">
                           <button x-show="!staffRow.archived_at" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openAdminFreelancerEdit(staffRow)">Edit</button>
                           <button x-show="!staffRow.archived_at" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openAdminStaffLimit(staffRow)">Subscription</button>
-                          <button x-show="profile?.role === 'super_admin' && staffRow.accepted !== false && staffRow.id" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50" type="button" @click="openMonthlyBilling('staff', staffRow)">Monthly billing</button>
-                          <button x-show="staffRow.accepted !== false && staffRow.id" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openAccountPaymentHistory('staff', staffRow)">View Payments</button>
-                          <button x-show="staffRow.accepted !== false && !staffRow.archived_at && staffSubscriptionDisplayStatus(staffRow) !== 'suspended'" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="suspendAdminStaff(staffRow)">Suspend</button>
-                          <button x-show="staffRow.accepted !== false && !staffRow.archived_at && staffSubscriptionDisplayStatus(staffRow) === 'suspended'" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="unsuspendAdminStaff(staffRow)">Unsuspend</button>
                           <button x-show="staffRow.can_replace_invite" class="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="useAdminInvite(staffRow)">Replace invite</button>
                           <button x-show="staffRow.accepted === false && staffRow.invite_link" class="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="useAdminInvite(staffRow.invite_link)">Copy Link</button>
-                          <button x-show="staffRow.accepted === false && staffRow.invite_link" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="useAdminInvite(staffRow.invite_link, 'IPM invite QR code')">QR</button>
-                          <button x-show="canUseAdminDestructiveActions() && staffRow.accepted !== false && !staffRow.archived_at" class="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50" type="button" @click="deleteAdminStaff(staffRow)">Archive</button>
-                          <button x-show="canUseAdminDestructiveActions() && staffRow.accepted !== false && staffRow.archived_at" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="unarchiveAdminStaff(staffRow)">Unarchive</button>
-                          <button x-show="canUseAdminDestructiveActions()" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="permanentlyDeleteAdminStaff(staffRow)">Delete</button>
+                          <details data-row-actions x-show="staffRow.accepted !== false || staffRow.invite_link || canUseAdminDestructiveActions()">
+                            <summary aria-label="More actions">More</summary>
+                            <div>
+                              <button x-show="profile?.role === 'super_admin' && staffRow.accepted !== false && staffRow.id" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50" type="button" @click="openMonthlyBilling('staff', staffRow)">Monthly billing</button>
+                              <button x-show="staffRow.accepted !== false && staffRow.id" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openAccountPaymentHistory('staff', staffRow)">View Payments</button>
+                              <button x-show="staffRow.accepted === false && staffRow.invite_link" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="useAdminInvite(staffRow.invite_link, 'IPM invite QR code')">QR</button>
+                              <button x-show="staffRow.accepted !== false && !staffRow.archived_at && staffSubscriptionDisplayStatus(staffRow) !== 'suspended'" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="suspendAdminStaff(staffRow)">Suspend</button>
+                              <button x-show="staffRow.accepted !== false && !staffRow.archived_at && staffSubscriptionDisplayStatus(staffRow) === 'suspended'" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="unsuspendAdminStaff(staffRow)">Unsuspend</button>
+                              <button x-show="canUseAdminDestructiveActions() && staffRow.accepted !== false && !staffRow.archived_at" class="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50" type="button" @click="deleteAdminStaff(staffRow)">Archive</button>
+                              <button x-show="canUseAdminDestructiveActions() && staffRow.accepted !== false && staffRow.archived_at" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="unarchiveAdminStaff(staffRow)">Unarchive</button>
+                              <button x-show="canUseAdminDestructiveActions()" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="permanentlyDeleteAdminStaff(staffRow)">Delete</button>
+                            </div>
+                          </details>
                         </div>
                       </td>
                     </tr>
@@ -2767,7 +2915,7 @@
           </template>
 
           <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
-            <div class="grid gap-3 border-b border-slate-200 p-4 md:grid-cols-4">
+            <div data-list-filters="search" class="grid gap-3 border-b border-slate-200 p-4 md:grid-cols-4">
               <label class="block">
                 <span class="mb-2 block text-sm font-medium text-slate-700">Search</span>
                 <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="search" x-model.trim="admin.filters.tenantSearch" placeholder="Tenant, email, phone, unit">
@@ -2793,17 +2941,17 @@
               </label>
             </div>
             <div class="overflow-x-auto">
-              <table class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
+              <table :aria-busy="admin.loading" class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
                 <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                   <tr>
                     <th class="px-4 py-3 font-semibold">Tenant</th>
-                    <th class="px-4 py-3 font-semibold">Landlord country</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Landlord country</th>
                     <th class="px-4 py-3 font-semibold">Landlord</th>
                     <th class="px-4 py-3 font-semibold">Property / Unit</th>
-                    <th class="px-4 py-3 font-semibold">Invite</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Invite</th>
                     <th class="px-4 py-3 font-semibold">Status</th>
-                    <th class="px-4 py-3 font-semibold">Joined</th>
-                    <th class="px-4 py-3 font-semibold">Actions</th>
+                    <th data-secondary class="px-4 py-3 font-semibold">Joined</th>
+                    <th data-actions data-no-sort class="px-4 py-3 font-semibold">Actions</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200">
@@ -3296,16 +3444,16 @@
                         </button>
                       </div>
                       <div class="overflow-x-auto">
-                        <table class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
+                        <table :aria-busy="dashboard.loading" class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
                           <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                             <tr>
                               <th class="px-4 py-3 font-semibold">Tenant</th>
                               <th class="px-4 py-3 font-semibold">Unit</th>
                               <th class="px-4 py-3 font-semibold">Amount</th>
                               <th class="px-4 py-3 font-semibold">Period</th>
-                              <th class="px-4 py-3 font-semibold">Method</th>
+                              <th data-secondary class="px-4 py-3 font-semibold">Method</th>
                               <th class="px-4 py-3 font-semibold">Status</th>
-                              <th class="px-4 py-3 font-semibold">Actions</th>
+                              <th data-actions data-no-sort class="px-4 py-3 font-semibold">Actions</th>
                             </tr>
                           </thead>
                           <tbody class="divide-y divide-slate-200">
@@ -3347,15 +3495,15 @@
                         <h2 class="text-sm font-semibold text-slate-900">Upcoming Lease Expirations</h2>
                       </div>
                       <div class="overflow-x-auto">
-                        <table class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
+                        <table :aria-busy="dashboard.loading" class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
                           <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                             <tr>
                               <th class="px-4 py-3 font-semibold">Tenant</th>
-                              <th class="px-4 py-3 font-semibold">Property</th>
+                              <th data-secondary class="px-4 py-3 font-semibold">Property</th>
                               <th class="px-4 py-3 font-semibold">Unit</th>
                               <th class="px-4 py-3 font-semibold">End Date</th>
                               <th class="px-4 py-3 font-semibold">Days</th>
-                              <th class="px-4 py-3 font-semibold">Actions</th>
+                              <th data-actions data-no-sort class="px-4 py-3 font-semibold">Actions</th>
                             </tr>
                           </thead>
                           <tbody class="divide-y divide-slate-200">
@@ -3565,7 +3713,7 @@
                       </select>
                     </label>
 
-                    <div x-show="profile?.role === 'management_leader'" class="mt-5 grid gap-3 md:grid-cols-[1fr_220px_auto]">
+                    <div data-list-filters="search" x-show="profile?.role === 'management_leader'" class="mt-5 grid gap-3 md:grid-cols-[1fr_220px_auto]">
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Search properties</span>
                         <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="search" x-model.trim="propertyUnit.filters.search" placeholder="Landlord, property, address">
@@ -3646,16 +3794,16 @@
 
                   <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
                     <div class="overflow-x-auto">
-                      <table class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
+                      <table :aria-busy="propertyUnit.loading" class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
                         <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                           <tr>
                             <th class="px-4 py-3 font-semibold">Unit</th>
                             <th class="px-4 py-3 font-semibold">Property</th>
-                            <th class="px-4 py-3 font-semibold">Bedrooms</th>
-                            <th class="px-4 py-3 font-semibold">Bathrooms</th>
+                            <th data-secondary class="px-4 py-3 font-semibold">Bedrooms</th>
+                            <th data-secondary class="px-4 py-3 font-semibold">Bathrooms</th>
                             <th x-show="canViewFinancials()" class="px-4 py-3 font-semibold">Rent</th>
                             <th class="px-4 py-3 font-semibold">Status</th>
-                            <th class="px-4 py-3 font-semibold">Actions</th>
+                            <th data-actions data-no-sort class="px-4 py-3 font-semibold">Actions</th>
                           </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-200">
@@ -3678,8 +3826,13 @@
                                 <div class="flex flex-wrap gap-2">
                                   <button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="viewUnit(unit)">View</button>
                                   <button x-show="canAssignTenantToUnit() && unit.status === 'vacant'" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="prepareAssignTenant(unit)">Assign Tenant</button>
-                                  <button x-show="canMarkUnitsVacant() && unit.status === 'occupied'" class="rounded-lg border border-yellow-200 bg-yellow-50 px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-yellow-100" type="button" @click="markUnitVacant(unit)">Mark Vacant</button>
-                                  <button x-show="canArchiveUnits()" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="deleteUnit(unit)">Archive</button>
+                                  <details data-row-actions x-show="(canMarkUnitsVacant() && unit.status === 'occupied') || canArchiveUnits()">
+                                    <summary aria-label="More actions">More</summary>
+                                    <div>
+                                      <button x-show="canMarkUnitsVacant() && unit.status === 'occupied'" class="rounded-lg border border-yellow-200 bg-yellow-50 px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-yellow-100" type="button" @click="markUnitVacant(unit)">Mark Vacant</button>
+                                      <button x-show="canArchiveUnits()" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="deleteUnit(unit)">Archive</button>
+                                    </div>
+                                  </details>
                                 </div>
                               </td>
                             </tr>
@@ -4092,7 +4245,7 @@
                         <div class="overflow-x-auto">
                           <table class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
                             <thead class="bg-white text-xs uppercase tracking-wide text-slate-500">
-                              <tr><th class="px-4 py-3">Receipt</th><th class="px-4 py-3">Period</th><th class="px-4 py-3">Amount</th><th class="px-4 py-3">Date</th><th class="px-4 py-3">Method</th><th class="px-4 py-3">Notes</th><th class="px-4 py-3">Proof</th><th class="px-4 py-3">Actions</th></tr>
+                              <tr><th class="px-4 py-3">Receipt</th><th class="px-4 py-3">Period</th><th class="px-4 py-3">Amount</th><th class="px-4 py-3">Date</th><th data-secondary class="px-4 py-3">Method</th><th data-secondary class="px-4 py-3">Notes</th><th data-no-sort class="px-4 py-3">Proof</th><th data-actions data-no-sort class="px-4 py-3">Actions</th></tr>
                             </thead>
                             <tbody class="divide-y divide-slate-200">
                               <template x-if="!propertyUnit.detailLoading && propertyUnit.payments.length === 0">
@@ -4252,7 +4405,7 @@
                               <th class="px-4 py-3 font-semibold">Email</th>
                               <th class="px-4 py-3 font-semibold">Status</th>
                               <th class="px-4 py-3 font-semibold">Requested</th>
-                              <th class="px-4 py-3 font-semibold">Actions</th>
+                              <th data-actions data-no-sort class="px-4 py-3 font-semibold">Actions</th>
                             </tr>
                           </thead>
                           <tbody class="divide-y divide-amber-200 bg-white/70">
@@ -4274,7 +4427,7 @@
                       </div>
                     </section>
 
-                    <div class="mt-5">
+                    <div data-list-filters="single" class="mt-5">
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Search tenants</span>
                         <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="search" x-model.trim="tenantLease.filters.search" placeholder="Tenant, phone, email, property, landlord">
@@ -4288,16 +4441,16 @@
                       <p class="mt-1 text-xs text-slate-500">Only tenants who accepted your request are shown here.</p>
                     </div>
                     <div class="overflow-x-auto">
-                      <table class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
+                      <table :aria-busy="tenantLease.loading" class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
                         <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                           <tr>
                             <th class="px-4 py-3 font-semibold">Name</th>
-                            <th class="px-4 py-3 font-semibold">Phone</th>
-                            <th class="px-4 py-3 font-semibold">Email</th>
+                            <th data-secondary class="px-4 py-3 font-semibold">Phone</th>
+                            <th data-secondary class="px-4 py-3 font-semibold">Email</th>
                             <th x-show="profile?.role === 'management_leader' || profile?.role === 'management_staff'" class="px-4 py-3 font-semibold">Landlord</th>
                             <th x-show="canViewUnits()" class="px-4 py-3 font-semibold">Linked Unit</th>
                             <th x-show="canViewProperties()" class="px-4 py-3 font-semibold">Property</th>
-                            <th class="px-4 py-3 font-semibold">Actions</th>
+                            <th data-actions data-no-sort class="px-4 py-3 font-semibold">Actions</th>
                           </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-200">
@@ -4357,7 +4510,7 @@
                         <div class="border-b border-slate-200 bg-slate-50 px-4 py-3"><h3 class="text-sm font-semibold text-slate-900">Lease History</h3></div>
                         <div class="overflow-x-auto">
                           <table class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
-                            <thead class="bg-white text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-4 py-3">Unit</th><th class="px-4 py-3">Dates</th><th x-show="canViewFinancials()" class="px-4 py-3">Rent</th><th class="px-4 py-3">Status</th><th class="px-4 py-3">Actions</th></tr></thead>
+                            <thead class="bg-white text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-4 py-3">Unit</th><th class="px-4 py-3">Dates</th><th x-show="canViewFinancials()" class="px-4 py-3">Rent</th><th class="px-4 py-3">Status</th><th data-actions data-no-sort class="px-4 py-3">Actions</th></tr></thead>
                             <tbody class="divide-y divide-slate-200">
                               <template x-if="tenantLease.selectedTenantLeases.length === 0"><tr><td class="px-4 py-6 text-center text-sm text-slate-500" colspan="5">No leases.</td></tr></template>
                               <template x-for="lease in tenantLease.selectedTenantLeases" :key="lease.id">
@@ -4372,7 +4525,7 @@
                         <div class="border-b border-slate-200 bg-slate-50 px-4 py-3"><h3 class="text-sm font-semibold text-slate-900">Payment History</h3></div>
                         <div class="overflow-x-auto">
                           <table class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
-                            <thead class="bg-white text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-4 py-3">Receipt</th><th class="px-4 py-3">Period</th><th class="px-4 py-3">Amount</th><th class="px-4 py-3">Date</th><th class="px-4 py-3">Method</th><th class="px-4 py-3">Notes</th><th class="px-4 py-3">Actions</th></tr></thead>
+                            <thead class="bg-white text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-4 py-3">Receipt</th><th class="px-4 py-3">Period</th><th class="px-4 py-3">Amount</th><th class="px-4 py-3">Date</th><th data-secondary class="px-4 py-3">Method</th><th data-secondary class="px-4 py-3">Notes</th><th data-actions data-no-sort class="px-4 py-3">Actions</th></tr></thead>
                             <tbody class="divide-y divide-slate-200">
                               <template x-if="tenantLease.selectedTenantPayments.length === 0"><tr><td class="px-4 py-6 text-center text-sm text-slate-500" colspan="7">No payments.</td></tr></template>
                               <template x-for="payment in tenantLease.selectedTenantPayments" :key="payment.id">
@@ -4608,8 +4761,8 @@
 
                   <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
                     <div class="overflow-x-auto">
-                      <table class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
-                        <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-4 py-3">Tenant</th><th class="px-4 py-3">Property</th><th class="px-4 py-3">Unit</th><th class="px-4 py-3">Dates</th><th class="px-4 py-3">Rent</th><th class="px-4 py-3">Status</th><th class="px-4 py-3">Document</th><th class="px-4 py-3">Actions</th></tr></thead>
+                      <table :aria-busy="tenantLease.loading" class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
+                        <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-4 py-3">Tenant</th><th data-secondary class="px-4 py-3">Property</th><th class="px-4 py-3">Unit</th><th class="px-4 py-3">Dates</th><th class="px-4 py-3">Rent</th><th class="px-4 py-3">Status</th><th data-no-sort data-secondary class="px-4 py-3">Document</th><th data-actions data-no-sort class="px-4 py-3">Actions</th></tr></thead>
                         <tbody class="divide-y divide-slate-200">
                           <template x-if="!tenantLease.loading && tenantLease.leases.length === 0"><tr><td class="px-4 py-8 text-center text-sm text-slate-500" colspan="8">No leases yet.</td></tr></template>
                           <template x-for="lease in tenantLease.leases" :key="lease.id">
@@ -4795,7 +4948,7 @@
                       </div>
                       <div class="overflow-x-auto">
                         <table class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
-                          <thead class="bg-white text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-4 py-3">Receipt</th><th class="px-4 py-3">Period</th><th class="px-4 py-3">Amount</th><th class="px-4 py-3">Date</th><th class="px-4 py-3">Method</th><th class="px-4 py-3">Notes</th><th class="px-4 py-3">Actions</th></tr></thead>
+                          <thead class="bg-white text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-4 py-3">Receipt</th><th class="px-4 py-3">Period</th><th class="px-4 py-3">Amount</th><th class="px-4 py-3">Date</th><th data-secondary class="px-4 py-3">Method</th><th data-secondary class="px-4 py-3">Notes</th><th data-actions data-no-sort class="px-4 py-3">Actions</th></tr></thead>
                           <tbody class="divide-y divide-slate-200">
                             <template x-if="tenantLease.selectedLeasePayments.length === 0"><tr><td class="px-4 py-6 text-center text-sm text-slate-500" colspan="7">No payments.</td></tr></template>
                             <template x-for="payment in tenantLease.selectedLeasePayments" :key="payment.id"><tr><td class="px-4 py-3 font-semibold text-slate-900" x-text="payment.receipt_number || '-'"></td><td class="px-4 py-3" x-text="paymentPeriodLabel(payment)"></td><td class="px-4 py-3" x-text="formatCurrency(payment.amount_paid, payment.currency_code)"></td><td class="px-4 py-3" x-text="formatDate(payment.payment_date)"></td><td class="px-4 py-3" x-text="titleCase(payment.payment_method)"></td><td class="max-w-48 truncate px-4 py-3" x-text="payment.notes || '-'"></td><td class="px-4 py-3"><button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="downloadReceipt(payment, tenantLease.selectedLease)">Download Receipt</button></td></tr></template>
@@ -4853,18 +5006,18 @@
                         <p class="mt-1 text-xs text-slate-500">Amounts are reduced only by verified rent payments. Submitted proofs awaiting approval are shown separately.</p>
                       </div>
                       <div class="overflow-x-auto">
-                        <table class="min-w-[1050px] w-full divide-y divide-slate-200 text-left text-[13px]">
+                        <table :aria-busy="payments.loading" class="min-w-[1050px] w-full divide-y divide-slate-200 text-left text-[13px]">
                           <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                             <tr>
                               <th class="px-4 py-3 font-semibold">Tenant</th>
                               <th class="px-4 py-3 font-semibold">Property / Unit</th>
                               <th class="px-4 py-3 font-semibold">Rent Period</th>
-                              <th class="px-4 py-3 font-semibold">Monthly Rent</th>
-                              <th class="px-4 py-3 font-semibold">Verified Paid</th>
+                              <th data-secondary class="px-4 py-3 font-semibold">Monthly Rent</th>
+                              <th data-secondary class="px-4 py-3 font-semibold">Verified Paid</th>
                               <th class="px-4 py-3 font-semibold">Pending Submission</th>
                               <th class="px-4 py-3 font-semibold">Amount Pending</th>
                               <th class="px-4 py-3 font-semibold">Status</th>
-                              <th class="px-4 py-3 font-semibold">Actions</th>
+                              <th data-actions data-no-sort class="px-4 py-3 font-semibold">Actions</th>
                             </tr>
                           </thead>
                           <tbody class="divide-y divide-slate-200">
@@ -4896,19 +5049,19 @@
 
                   <section x-show="payments.activeTab === 'pending'" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
                     <div class="overflow-x-auto">
-                      <table class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
+                      <table :aria-busy="payments.loading" class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
                         <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                           <tr>
                             <th class="px-4 py-3 font-semibold">Tenant</th>
-                            <th class="px-4 py-3 font-semibold">Unit</th>
+                            <th data-secondary class="px-4 py-3 font-semibold">Unit</th>
                             <th class="px-4 py-3 font-semibold">Amount Claimed</th>
                             <th class="px-4 py-3 font-semibold">Period</th>
                             <th class="px-4 py-3 font-semibold">Date</th>
-                            <th class="px-4 py-3 font-semibold">Method</th>
-                            <th class="px-4 py-3 font-semibold">Reference</th>
-                            <th class="px-4 py-3 font-semibold">Proof</th>
-                            <th class="px-4 py-3 font-semibold">Submitted</th>
-                            <th class="px-4 py-3 font-semibold">Actions</th>
+                            <th data-secondary class="px-4 py-3 font-semibold">Method</th>
+                            <th data-secondary class="px-4 py-3 font-semibold">Reference</th>
+                            <th data-no-sort class="px-4 py-3 font-semibold">Proof</th>
+                            <th data-secondary class="px-4 py-3 font-semibold">Submitted</th>
+                            <th data-actions data-no-sort class="px-4 py-3 font-semibold">Actions</th>
                           </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-200">
@@ -4942,20 +5095,20 @@
 
                   <section x-show="payments.activeTab === 'verified'" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
                     <div class="overflow-x-auto">
-                      <table class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
+                      <table :aria-busy="payments.loading" class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
                         <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                           <tr>
                             <th class="px-4 py-3 font-semibold">Receipt</th>
                             <th class="px-4 py-3 font-semibold">Tenant</th>
-                            <th class="px-4 py-3 font-semibold">Unit</th>
+                            <th data-secondary class="px-4 py-3 font-semibold">Unit</th>
                             <th class="px-4 py-3 font-semibold">Amount</th>
                             <th class="px-4 py-3 font-semibold">Period</th>
                             <th class="px-4 py-3 font-semibold">Date</th>
-                            <th class="px-4 py-3 font-semibold">Method</th>
-                            <th class="px-4 py-3 font-semibold">Notes</th>
-                            <th class="px-4 py-3 font-semibold">Recorded By</th>
-                            <th class="px-4 py-3 font-semibold">Proof</th>
-                            <th class="px-4 py-3 font-semibold">Actions</th>
+                            <th data-secondary class="px-4 py-3 font-semibold">Method</th>
+                            <th data-secondary class="px-4 py-3 font-semibold">Notes</th>
+                            <th data-secondary class="px-4 py-3 font-semibold">Recorded By</th>
+                            <th data-no-sort class="px-4 py-3 font-semibold">Proof</th>
+                            <th data-actions data-no-sort class="px-4 py-3 font-semibold">Actions</th>
                           </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-200">
@@ -5340,9 +5493,9 @@
                     </form>
 
                     <div class="mt-5 overflow-x-auto">
-                      <table class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
+                      <table :aria-busy="finance.loading" class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
                         <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                          <tr><th class="px-4 py-3 font-semibold">Landlord</th><th class="px-4 py-3 font-semibold">Period</th><th class="px-4 py-3 font-semibold">Gross</th><th class="px-4 py-3 font-semibold">Fees</th><th class="px-4 py-3 font-semibold">Expenses</th><th class="px-4 py-3 font-semibold">Owner payout</th><th class="px-4 py-3 font-semibold">Status</th><th class="px-4 py-3 font-semibold">Actions</th></tr>
+                          <tr><th class="px-4 py-3 font-semibold">Landlord</th><th class="px-4 py-3 font-semibold">Period</th><th class="px-4 py-3 font-semibold">Gross</th><th data-secondary class="px-4 py-3 font-semibold">Fees</th><th data-secondary class="px-4 py-3 font-semibold">Expenses</th><th class="px-4 py-3 font-semibold">Owner payout</th><th class="px-4 py-3 font-semibold">Status</th><th data-actions data-no-sort class="px-4 py-3 font-semibold">Actions</th></tr>
                         </thead>
                         <tbody class="divide-y divide-slate-200">
                           <template x-if="!finance.loading && filteredFinanceStatements().length === 0"><tr><td class="px-4 py-8 text-center text-sm text-slate-500" colspan="8">No owner statements yet.</td></tr></template>
@@ -5398,7 +5551,7 @@
                         <h2 class="text-sm font-semibold text-slate-900" x-text="partnerFinanceMode() ? 'Payments by Landlord' : 'Revenue by Property'"></h2>
                       </div>
                       <div class="overflow-x-auto">
-                        <table class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
+                        <table :aria-busy="finance.loading" class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
                           <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                             <tr><th class="px-4 py-3 font-semibold" x-text="partnerFinanceMode() ? 'Landlord' : 'Property'"></th><th class="px-4 py-3 font-semibold">Payments</th><th class="px-4 py-3 font-semibold" x-text="partnerFinanceMode() ? 'Received' : 'Revenue'"></th></tr>
                           </thead>
@@ -5417,9 +5570,9 @@
                         <h2 class="text-sm font-semibold text-slate-900">Recent Payments</h2>
                       </div>
                       <div class="overflow-x-auto">
-                        <table class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
+                        <table :aria-busy="finance.loading" class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
                           <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                            <tr><th class="px-4 py-3 font-semibold" x-text="partnerFinanceMode() ? 'Landlord' : 'Tenant'"></th><th class="px-4 py-3 font-semibold">Unit</th><th class="px-4 py-3 font-semibold">Period</th><th class="px-4 py-3 font-semibold">Amount</th><th class="px-4 py-3 font-semibold">Date</th><th class="px-4 py-3 font-semibold">Notes</th><th class="px-4 py-3 font-semibold">Actions</th></tr>
+                            <tr><th class="px-4 py-3 font-semibold" x-text="partnerFinanceMode() ? 'Landlord' : 'Tenant'"></th><th data-secondary class="px-4 py-3 font-semibold">Unit</th><th class="px-4 py-3 font-semibold">Period</th><th class="px-4 py-3 font-semibold">Amount</th><th class="px-4 py-3 font-semibold">Date</th><th data-secondary class="px-4 py-3 font-semibold">Notes</th><th data-actions data-no-sort class="px-4 py-3 font-semibold">Actions</th></tr>
                           </thead>
                           <tbody class="divide-y divide-slate-200">
                             <template x-if="!finance.loading && filteredFinancePayments().length === 0"><tr><td class="px-4 py-8 text-center text-sm text-slate-500" colspan="7" x-text="partnerFinanceMode() ? 'No landlord payments recorded.' : 'No verified payments.'"></td></tr></template>
@@ -5693,7 +5846,7 @@
                   </div>
 
                   <section x-show="canManageLeads()" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
-                    <div class="grid gap-3 border-b border-slate-200 p-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <div data-list-filters="single" class="grid gap-3 border-b border-slate-200 p-4 sm:grid-cols-2 lg:grid-cols-4">
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Status</span>
                         <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="leads.filterStatus" @change="loadLeadsPage" x-effect='$nextTick(() => { $el.value = leads.filterStatus ?? "" })'>
@@ -5703,9 +5856,9 @@
                       </label>
                     </div>
                     <div class="overflow-x-auto">
-                      <table class="min-w-[1100px] w-full divide-y divide-slate-200 text-left text-[13px]">
+                      <table :aria-busy="leads.loading" class="min-w-[1100px] w-full divide-y divide-slate-200 text-left text-[13px]">
                         <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                          <tr><th class="px-4 py-3 font-semibold">Lead</th><th class="px-4 py-3 font-semibold">Listing</th><th class="px-4 py-3 font-semibold">Status</th><th class="px-4 py-3 font-semibold">Viewing</th><th class="px-4 py-3 font-semibold">Follow Up</th><th class="px-4 py-3 font-semibold">Actions</th></tr>
+                          <tr><th class="px-4 py-3 font-semibold">Lead</th><th class="px-4 py-3 font-semibold">Listing</th><th class="px-4 py-3 font-semibold">Status</th><th data-secondary class="px-4 py-3 font-semibold">Viewing</th><th data-secondary class="px-4 py-3 font-semibold">Follow Up</th><th data-actions data-no-sort class="px-4 py-3 font-semibold">Actions</th></tr>
                         </thead>
                         <tbody class="divide-y divide-slate-200">
                           <template x-if="leads.loading && !leads.items.length"><tr><td class="px-4 py-8 text-center text-sm text-slate-500" colspan="6" role="status">Loading...</td></tr></template>
@@ -5719,13 +5872,18 @@
                               <td class="px-4 py-3 text-slate-700" x-text="lead.followup_due_at ? formatDateTime(lead.followup_due_at) : '-'"></td>
                               <td class="px-4 py-3">
                                 <div class="flex flex-wrap gap-2">
-                                  <button :disabled="!canActOnLead(lead)" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="toggleLeadSaved(lead)" x-text="lead.saved ? 'Unsave' : 'Save'"></button>
                                   <select class="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-700" :disabled="!canActOnLead(lead) || lead.status === 'converted'" :value="lead.status" @change="updateLeadStatus(lead, $event.target)">
                                     <template x-for="status in leadStatusOptions(lead)" :key="`app-lead-status-${lead.lead_id}-${status.value}`"><option :value="status.value" x-text="status.label"></option></template>
                                   </select>
                                   <button x-show="canScheduleViewings(lead)" :disabled="!canActOnLead(lead)" class="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100" type="button" @click="promptScheduleLead(lead)">Schedule</button>
                                   <button :disabled="!canActOnLead(lead)" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-100" type="button" @click="promptLeadFollowup(lead)">Follow Up</button>
-                                  <button x-show="lead.status !== 'converted'" :disabled="!canActOnLead(lead)" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="convertListingLead(lead)">Convert</button>
+                                  <details data-row-actions>
+                                    <summary aria-label="More actions">More</summary>
+                                    <div>
+                                      <button :disabled="!canActOnLead(lead)" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="toggleLeadSaved(lead)" x-text="lead.saved ? 'Unsave' : 'Save'"></button>
+                                      <button x-show="lead.status !== 'converted'" :disabled="!canActOnLead(lead)" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="convertListingLead(lead)">Convert</button>
+                                    </div>
+                                  </details>
                                 </div>
                               </td>
                             </tr>
@@ -5751,7 +5909,7 @@
                       </div>
                     </div>
 
-                    <div class="mt-5 grid gap-3 md:grid-cols-4">
+                    <div data-list-filters="maintenance" class="mt-5 grid gap-3 md:grid-cols-4">
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Status</span>
                         <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="maintenance.filters.status" x-effect='$nextTick(() => { $el.value = maintenance.filters.status ?? "" })'>
@@ -5804,18 +5962,18 @@
 
                   <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
                     <div class="overflow-x-auto">
-                      <table class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
+                      <table :aria-busy="maintenance.loading" class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
                         <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                           <tr>
                             <th class="px-4 py-3 font-semibold">Request</th>
                             <th class="px-4 py-3 font-semibold">Unit</th>
                             <th class="px-4 py-3 font-semibold">Priority</th>
                             <th class="px-4 py-3 font-semibold">Status</th>
-                            <th class="px-4 py-3 font-semibold">Assigned</th>
-                            <th class="px-4 py-3 font-semibold">Scheduled</th>
-                            <th class="px-4 py-3 font-semibold">Final Cost</th>
-                            <th class="px-4 py-3 font-semibold">Created</th>
-                            <th class="px-4 py-3 font-semibold">Actions</th>
+                            <th data-secondary class="px-4 py-3 font-semibold">Assigned</th>
+                            <th data-secondary class="px-4 py-3 font-semibold">Scheduled</th>
+                            <th data-secondary class="px-4 py-3 font-semibold">Final Cost</th>
+                            <th data-secondary class="px-4 py-3 font-semibold">Created</th>
+                            <th data-actions data-no-sort class="px-4 py-3 font-semibold">Actions</th>
                           </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-200">
@@ -5851,9 +6009,14 @@
                                 <div class="flex flex-wrap gap-2">
                                   <span x-show="tenantEvidenceMissing('maintenance', request)" class="text-sm font-medium text-amber-800">Awaiting photo upload</span>
                                   <button x-show="maintenancePhotoPath(request)" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openMaintenancePhoto(request)">Photo</button>
-                                  <button x-show="canCreateMaintenanceQuote(request)" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openMaintenanceQuoteModal(request)">Quote</button>
                                   <button x-show="canUpdateMaintenanceRequest(request)" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openMaintenanceEditModal(request)">Update</button>
-                                  <button x-show="canDeleteMaintenance()" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60" type="button" @click="deleteMaintenanceRequest(request)" :disabled="maintenance.saving">Delete</button>
+                                  <details data-row-actions x-show="canCreateMaintenanceQuote(request) || canDeleteMaintenance()">
+                                    <summary aria-label="More actions">More</summary>
+                                    <div>
+                                      <button x-show="canCreateMaintenanceQuote(request)" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openMaintenanceQuoteModal(request)">Quote</button>
+                                      <button x-show="canDeleteMaintenance()" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60" type="button" @click="deleteMaintenanceRequest(request)" :disabled="maintenance.saving">Delete</button>
+                                    </div>
+                                  </details>
                                 </div>
                               </td>
                             </tr>
@@ -5873,7 +6036,7 @@
                           <tr>
                             <th class="px-4 py-3 font-semibold">Request</th>
                             <th class="px-4 py-3 font-semibold">Activity</th>
-                            <th class="px-4 py-3 font-semibold">Details</th>
+                            <th data-no-sort class="px-4 py-3 font-semibold">Details</th>
                             <th class="px-4 py-3 font-semibold">Date</th>
                           </tr>
                         </thead>
@@ -5903,8 +6066,8 @@
                             <th class="px-4 py-3 font-semibold">Vendor</th>
                             <th class="px-4 py-3 font-semibold">Amount</th>
                             <th class="px-4 py-3 font-semibold">Status</th>
-                            <th class="px-4 py-3 font-semibold">Submitted</th>
-                            <th class="px-4 py-3 font-semibold">Actions</th>
+                            <th data-secondary class="px-4 py-3 font-semibold">Submitted</th>
+                            <th data-actions data-no-sort class="px-4 py-3 font-semibold">Actions</th>
                           </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-200">
@@ -6139,7 +6302,7 @@
                           <tr>
                             <th class="px-4 py-3 font-semibold">Landlord</th>
                             <th class="px-4 py-3 font-semibold">Status</th>
-                            <th class="px-4 py-3 font-semibold">Actions</th>
+                            <th data-actions data-no-sort class="px-4 py-3 font-semibold">Actions</th>
                           </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-200">
@@ -6199,7 +6362,7 @@
                       <div class="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700" x-text="managementContext.message"></div>
                     </template>
 
-                    <div class="mt-5">
+                    <div data-list-filters="single" class="mt-5">
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Search landlords</span>
                         <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="search" x-model.trim="managementContext.filters.search" placeholder="Landlord, phone, email, property, tenant">
@@ -6209,16 +6372,16 @@
 
                   <section x-show="profile?.role === 'management_leader'" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
                     <div class="overflow-x-auto">
-                      <table class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
+                      <table :aria-busy="managementContext.loading" class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
                         <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                           <tr>
                             <th class="px-4 py-3 font-semibold">Landlord</th>
-                            <th class="px-4 py-3 font-semibold">Phone</th>
-                            <th class="px-4 py-3 font-semibold">Properties</th>
-                            <th class="px-4 py-3 font-semibold">Tenants</th>
+                            <th data-secondary class="px-4 py-3 font-semibold">Phone</th>
+                            <th data-secondary class="px-4 py-3 font-semibold">Properties</th>
+                            <th data-secondary class="px-4 py-3 font-semibold">Tenants</th>
                             <th class="px-4 py-3 font-semibold">Permissions</th>
                             <th class="px-4 py-3 font-semibold">Status</th>
-                            <th class="px-4 py-3 font-semibold">Actions</th>
+                            <th data-actions data-no-sort class="px-4 py-3 font-semibold">Actions</th>
                           </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-200">
@@ -6310,7 +6473,7 @@
                             <th class="px-4 py-3 font-semibold">Leader</th>
                             <th class="px-4 py-3 font-semibold">Properties</th>
                             <th class="px-4 py-3 font-semibold">Status</th>
-                            <th class="px-4 py-3 font-semibold">Actions</th>
+                            <th data-actions data-no-sort class="px-4 py-3 font-semibold">Actions</th>
                           </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-200">
@@ -6342,15 +6505,15 @@
                       <h2 class="text-sm font-semibold text-slate-900">PMC Staff</h2>
                     </div>
                     <div class="overflow-x-auto">
-                      <table class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
+                      <table :aria-busy="staff.loading" class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
                         <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                           <tr>
                             <th class="px-4 py-3 font-semibold">Staff Member</th>
                             <th class="px-4 py-3 font-semibold">Status</th>
-                            <th class="px-4 py-3 font-semibold">Properties</th>
+                            <th data-secondary class="px-4 py-3 font-semibold">Properties</th>
                             <th class="px-4 py-3 font-semibold">Permissions</th>
-                            <th class="px-4 py-3 font-semibold">Invited</th>
-                            <th class="px-4 py-3 font-semibold">Actions</th>
+                            <th data-secondary class="px-4 py-3 font-semibold">Invited</th>
+                            <th data-actions data-no-sort class="px-4 py-3 font-semibold">Actions</th>
                           </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-200">
@@ -6381,8 +6544,13 @@
                                   <button x-show="!member.accepted && member.request_id" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="approveStaffRequest(member)">Approve</button>
                                   <button x-show="!member.accepted && member.request_id" class="rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50" type="button" @click="rejectStaffRequest(member)">Reject</button>
                                   <button x-show="!member.accepted && member.invite_link" class="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="copyText(member.invite_link)">Copy Link</button>
-                                  <button x-show="!member.accepted && member.invite_link" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openQrDialog(member.invite_link, 'Staff invite QR code')">QR</button>
-                                  <button x-show="member.accepted || member.invite_id" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="removeStaff(member)">Delete</button>
+                                  <details data-row-actions x-show="member.accepted || member.invite_link || member.invite_id">
+                                    <summary aria-label="More actions">More</summary>
+                                    <div>
+                                      <button x-show="!member.accepted && member.invite_link" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openQrDialog(member.invite_link, 'Staff invite QR code')">QR</button>
+                                      <button x-show="member.accepted || member.invite_id" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="removeStaff(member)">Delete</button>
+                                    </div>
+                                  </details>
                                 </div>
                               </td>
                             </tr>
@@ -8681,38 +8849,173 @@
         enableTableSorting() {
           if (this.tableSortingEnabled) return;
           this.tableSortingEnabled = true;
-          document.addEventListener('click', event => {
-            const th = event.target.closest('th');
-            if (!th || th.closest('[data-no-sort]')) return;
+          const mobile = matchMedia('(max-width: 47.999rem)');
+          const selector = '.overflow-x-auto > table:not([data-no-sort])';
+          const setup = table => this.prepareAccountTable(table, mobile.matches);
+          const sort = (th, direction) => {
             const table = th.closest('table');
-            const tbody = table?.tBodies?.[0];
-            if (!table || !tbody) return;
-            const headerRow = th.parentElement;
-            const columnIndex = Array.from(headerRow.children).indexOf(th);
-            if (columnIndex < 0) return;
-
-            const direction = th.dataset.sortDirection === 'asc' ? 'desc' : 'asc';
-            Array.from(headerRow.children).forEach(cell => cell.removeAttribute('data-sort-direction'));
-            th.dataset.sortDirection = direction;
-            table.dataset.sortColumnIndex = String(columnIndex);
+            th.parentElement.querySelector('[aria-sort]')?.removeAttribute('aria-sort');
+            th.setAttribute('aria-sort', direction === 'asc' ? 'ascending' : 'descending');
+            table.dataset.sortColumnIndex = String(th.cellIndex);
             table.dataset.sortDirection = direction;
-
             this.applyTableSort(table);
-            this.$nextTick(() => this.applyTableSort(table));
-            requestAnimationFrame(() => this.applyTableSort(table));
-            setTimeout(() => this.applyTableSort(table), 60);
+          };
+
+          document.addEventListener('click', event => {
+            const toggle = event.target.closest('[data-row-toggle]');
+            if (toggle) {
+              const expanded = toggle.closest('tr').toggleAttribute('data-expanded');
+              toggle.setAttribute('aria-expanded', String(expanded));
+            }
+            const disclosure = document.querySelector('details[data-row-actions][open]');
+            if (disclosure && !disclosure.querySelector('summary').contains(event.target)) disclosure.open = false;
+            const th = event.target.closest('thead th[tabindex]');
+            if (th && !mobile.matches) sort(th, th.getAttribute('aria-sort') === 'ascending' ? 'desc' : 'asc');
+          });
+          document.addEventListener('keydown', event => {
+            if (event.key === 'Escape') {
+              const menu = event.target.closest('details[data-row-actions][open]');
+              if (menu) {
+                menu.open = false;
+                menu.querySelector('summary').focus();
+              }
+            }
+            if ((event.key === 'Enter' || event.key === ' ') && event.target.matches('thead th[tabindex]')) {
+              event.preventDefault();
+              event.target.click();
+            }
+          });
+          document.addEventListener('change', event => {
+            const picker = event.target;
+            if (!picker.matches('[data-list-sort]') || !picker.value) return;
+            const [index, direction] = picker.value.split('-');
+            const th = picker.nextElementSibling?.tHead?.rows[0]?.cells[index];
+            if (th?.hasAttribute('tabindex')) sort(th, direction);
           });
 
-          const observer = new MutationObserver(mutations => {
-            const tables = new Set();
-            mutations.forEach(mutation => {
-              const target = mutation.target instanceof Element ? mutation.target : mutation.target?.parentElement;
-              const table = target?.closest?.('table[data-sort-column-index]');
-              if (table && table.dataset.sorting !== 'true') tables.add(table);
+          // Alpine inserts entire screens and individual rows. Batch work per changed
+          // table and pick up translated headings and permission-dependent columns.
+          const pending = new Set();
+          let frame;
+          const queue = table => {
+            pending.add(table);
+            frame ??= requestAnimationFrame(() => {
+              frame = null;
+              for (const item of pending) {
+                if (!item.isConnected) continue;
+                setup(item);
+                if (item.hasAttribute('data-sort-column-index')) this.applyTableSort(item);
+              }
+              pending.clear();
             });
-            tables.forEach(table => requestAnimationFrame(() => this.applyTableSort(table)));
+          };
+          const observer = new MutationObserver(mutations => {
+            for (const mutation of mutations) {
+              const target = mutation.target instanceof Element ? mutation.target : mutation.target.parentElement;
+              if (mutation.type === 'attributes' && target?.tagName !== 'TH') continue;
+              const table = target?.closest(selector);
+              if (table) {
+                if (!table.dataset.sorting && (target.closest('thead, tbody') || target === table)) queue(table);
+              } else if (mutation.type === 'childList') {
+                for (const node of mutation.addedNodes) {
+                  if (!(node instanceof Element)) continue;
+                  if (node.matches(selector)) queue(node);
+                  else if (node.childElementCount) node.querySelectorAll(selector).forEach(queue);
+                }
+              }
+            }
           });
-          observer.observe(document.body, { childList: true, subtree: true });
+          observer.observe(document.body, { childList: true, characterData: true, subtree: true, attributeFilter: ['style'] });
+          mobile.addEventListener('change', () => document.querySelectorAll(selector).forEach(setup));
+          document.querySelectorAll(selector).forEach(setup);
+        },
+
+        prepareAccountTable(table, mobile) {
+          const header = table.tHead?.rows[0];
+          const body = table.tBodies[0];
+          if (!header || !body) return;
+          const columns = Array.from(header.cells);
+          const rows = Array.from(body.rows).filter(row => row.cells.length === columns.length && !row.querySelector('[colspan]'));
+          const sortable = rows.length > 1;
+          const labels = columns.map(th => th.textContent.trim());
+          // Keep native column indexes, including hidden rent and landlord fields.
+          const options = [];
+          columns.forEach((th, index) => {
+            const enabled = sortable && labels[index] && th.style.display !== 'none' && !th.hasAttribute('data-no-sort');
+            if (enabled) {
+              th.tabIndex = mobile ? -1 : 0;
+              options.push(index);
+            } else th.removeAttribute('tabindex');
+          });
+          const index = Number(table.dataset.sortColumnIndex);
+          if (columns[index] && !options.includes(index) && (sortable || columns[index].style.display === 'none')) {
+            columns[index].removeAttribute('aria-sort');
+            delete table.dataset.sortColumnIndex;
+            delete table.dataset.sortDirection;
+          }
+          let picker = table.previousElementSibling;
+          if (!picker?.matches('[data-list-sort]')) picker = null;
+          if (mobile && options.length) {
+            const t = text => window.MushavoI18n?.t(text) || text;
+            if (!picker) {
+              picker = document.createElement('select');
+              picker.setAttribute('data-list-sort', '');
+              picker.setAttribute('data-i18n-ignore', '');
+              table.before(picker);
+            }
+            const caption = t('Sort by');
+            const signature = JSON.stringify([caption, options, labels]);
+            if (picker.dataset.signature !== signature) {
+              picker.dataset.signature = signature;
+              picker.setAttribute('aria-label', caption);
+              const placeholder = new Option(caption, '');
+              placeholder.disabled = true;
+              picker.replaceChildren(placeholder);
+              for (const i of options) {
+                picker.add(new Option(labels[i] + ' · ' + t('Ascending'), i + '-asc'));
+                picker.add(new Option(labels[i] + ' · ' + t('Descending'), i + '-desc'));
+              }
+            }
+            picker.value = table.dataset.sortDirection ? index + '-' + table.dataset.sortDirection : '';
+          } else picker?.remove();
+
+          table.setAttribute('data-cards', '');
+          table.setAttribute('role', 'table');
+          table.tHead.setAttribute('role', 'rowgroup');
+          header.setAttribute('role', 'row');
+          columns.forEach(th => th.setAttribute('role', 'columnheader'));
+          body.setAttribute('role', 'rowgroup');
+          for (const row of rows) {
+            row.setAttribute('role', 'row');
+            let actions;
+            let expandable = false;
+            for (const cell of row.cells) {
+              const th = columns[cell.cellIndex];
+              cell.setAttribute('role', 'cell');
+              if (th.hasAttribute('data-actions')) {
+                actions = cell;
+                cell.setAttribute('data-actions', '');
+              } else {
+                cell.dataset.label = labels[cell.cellIndex];
+                if (th.hasAttribute('data-secondary')) {
+                  cell.setAttribute('data-secondary', '');
+                  if (th.style.display !== 'none') expandable = true;
+                }
+              }
+            }
+            if (actions && expandable && !actions.querySelector('[data-row-toggle]')) {
+              const toggle = document.createElement('button');
+              toggle.type = 'button';
+              toggle.setAttribute('data-row-toggle', '');
+              toggle.setAttribute('aria-expanded', 'false');
+              for (const text of ['Show details', 'Hide details']) {
+                const span = document.createElement('span');
+                span.textContent = text;
+                toggle.append(span);
+              }
+              actions.append(toggle);
+            }
+          }
         },
 
         applyTableSort(table) {
