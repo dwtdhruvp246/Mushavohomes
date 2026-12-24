@@ -3882,3 +3882,156 @@ for (const [kind,role,initial] of [
     assert.equal(await picker.inputValue(),'GBP');
   });
 }
+
+for (const [kind,role] of [
+  ['free landlord','landlord'], ['paid landlord','landlord'], ['personal staff','staff'], ['IPM','staff'],
+  ['PMC leader','management_leader'], ['PMC staff','management_staff'], ['tenant','tenant'],
+  ['super admin','super_admin'], ['admin staff','admin_staff']
+]) {
+  test('UI1/UI2 compact controls and navigation for '+kind, async t => {
+    const admin = ['super_admin','admin_staff'].includes(role);
+    const owner = {id:role === 'landlord' ? user.id : randomUUID(),full_name:'Fixture Owner'};
+    const profile = {id:user.id,role,email:user.email,full_name:'Fixture Member',country_id:country.id};
+    if (role === 'staff' || role === 'management_staff') profile.landlord_id = owner.id;
+    if (role === 'staff') profile.staff_type = kind === 'IPM' ? 'freelancer' : 'landlord';
+    if (kind === 'IPM') profile.staff_subscription_status = 'active';
+    const otherOwner = {id:randomUUID(),full_name:'Second Fixture Owner'};
+    if (kind === 'IPM') {
+      owner.full_name = 'Fixture Owner of the Long Portfolio Name';
+      profile.full_name = 'Fixture Member with a Long Account Name';
+    }
+    const property = {id:randomUUID(),name:'Fixture Court',landlord_id:owner.id,country_id:country.id};
+    const company = {id:randomUUID(),leader_profile_id:kind === 'PMC leader' ? user.id : randomUUID(),
+      country_id:country.id,subscription_status:'active',company_name:'Fixture Company'};
+    const grant = {id:randomUUID(),landlord_id:owner.id,landlord:owner,staff_profile_id:user.id,status:'approved',
+      all_properties:true,can_view_properties:true,can_view_units:true};
+    const tables = {
+      properties:[property],admin_staff_country_assignments:[{country_id:country.id,staff_profile_id:user.id}],
+      landlord_subscriptions:[{landlord_id:owner.id,status:'active',expires_at:'2099-01-01',
+        subscription_plan:kind === 'free landlord' ? 'free' : 'growth'}],
+      staff_permissions:[grant],management_companies:[company],
+      management_landlord_permissions:[{...grant,management_company_id:company.id}],
+      management_staff_permissions:[{...grant,company,management_company_id:company.id}]
+    };
+    if (kind === 'IPM') {
+      tables.staff_permissions.push({...grant,id:randomUUID(),landlord_id:otherOwner.id,landlord:otherOwner});
+      tables.properties.push({...property,id:randomUUID(),name:'Second Court',landlord_id:otherOwner.id});
+    }
+    if (role === 'tenant') {
+      const tenant = {id:randomUUID(),landlord_id:owner.id,profile_id:user.id,full_name:profile.full_name,invite_accepted:true};
+      tables.tenants = [tenant];
+      tables.leases = [{id:randomUUID(),landlord_id:owner.id,tenant_id:tenant.id,unit_id:randomUUID(),status:'active',
+        units:{unit_number:'1',properties:property},monthly_rent:500,start_date:'2025-01-01',end_date:'2099-01-01'}];
+    }
+    const {page,visit} = await journey(t,{session:session(),respond(call) {
+      const name = call.path.split('/').pop();
+      if (kind === 'IPM' && name === 'switch_staff_landlord') {
+        assert.equal(call.body.p_landlord_id,otherOwner.id);
+        profile.landlord_id = otherOwner.id;
+        return healthy(true);
+      }
+      if (name === 'profiles' && call.url.searchParams.has('id')) return healthy([profile]);
+      if (call.method === 'GET' && tables[name]) return healthy(tables[name]);
+      if (name === 'tenant_landlord_relationships') return healthy([{landlord_id:owner.id,landlord_name:owner.full_name}]);
+      if (name === 'tenant_unit_contacts') return healthy([]);
+      return accountReads(call,admin ? 'super_admin' : role);
+    }});
+    const shell = page.locator(admin ? '#super-admin-shell' : role === 'tenant' ? '#tenant-shell' : '#landlord-staff-shell');
+    const header = shell.locator('header');
+    const language = header.locator('.mushavo-language-control select');
+    await visit('client.html');
+    await language.waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [390,320,360,640,641,768,1024,1366]) {
+      await page.setViewportSize({width,height:width < 768 ? 844 : 900});
+      const label = kind+' at '+width+'px';
+      const bar = await header.evaluate(async el => {
+        const row = el.firstElementChild;
+        // Exclude the tenant's separately scrollable navigation strip.
+        await Promise.allSettled(row.getAnimations({subtree:true}).filter(a=>a.effect.getTiming().iterations === 1).map(a=>a.finished));
+        const controls = [...row.querySelectorAll('button, a, select, img')].filter(c=>c.getClientRects().length)
+          .map(c=>({name:c.closest('.mushavo-language-control') ? 'Language' : c.getAttribute('aria-label') || c.tagName,
+            ...c.getBoundingClientRect().toJSON()}));
+        return {controls,overflow:el.scrollWidth-el.clientWidth,...el.getBoundingClientRect().toJSON()};
+      });
+      const maxHeight = width === 1024 && kind === 'IPM' ? 156 : width >= 1024 ? 112 :
+        width === 768 && role === 'tenant' ? 110 : 80;
+      assert.ok(bar.height <= maxHeight,label+' header height '+bar.height);
+      assert.ok(bar.left >= 0 && bar.right <= width+1 && bar.overflow <= 1,label+' header overflow');
+      for (const [i,box] of bar.controls.entries()) {
+        assert.ok(box.left >= bar.left-1 && box.right <= bar.right+1 && box.top >= bar.top-1 &&
+          box.bottom <= bar.bottom+1,label+' outside header '+box.name);
+        for (const other of bar.controls.slice(0,i)) {
+          assert.ok(box.left >= other.right-1 || box.right <= other.left+1 || box.top >= other.bottom-1 ||
+            box.bottom <= other.top+1,label+' overlap '+box.name+' / '+other.name);
+        }
+      }
+      const menu = admin || width < (role === 'tenant' ? 768 : 1024);
+      for (const name of ['Language',...(menu ? ['Open navigation'] : []),...(admin ? [] : ['Notifications'])]) {
+        const found = bar.controls.filter(c=>c.name === name);
+        assert.equal(found.length,1,label+' '+name);
+        if (width <= 390 && name === 'Language') assert.ok(found[0].width <= 112,label+' language too wide');
+        if (width <= 390 && name !== 'Language') assert.ok(found[0].width >= 44 && found[0].height >= 44,label+' '+name);
+      }
+      if (kind === 'IPM' && width === 1024) {
+        // An IPM starts on Landlords. Open the dashboard before measuring its title.
+        await shell.locator('#landlord-staff-sidebar').getByRole('button',{name:'Dashboard',exact:true}).click();
+        const title = header.getByText('Dashboard',{exact:true});
+        await title.waitFor();
+        assert.ok(await title.evaluate(el => el.scrollWidth <= el.clientWidth + 1 &&
+          el.getBoundingClientRect().height <= parseFloat(getComputedStyle(el).lineHeight) + 1),
+          'IPM dashboard title fits on one line');
+      }
+      if (!menu) await shell.locator(role === 'tenant' ? 'header nav button' : '#landlord-staff-sidebar button').first().waitFor();
+      if (width === 360) {
+        for (const code of ['ms','zh','en']) {
+          await language.selectOption(code);
+          assert.equal(await page.locator('html').getAttribute('lang'),code === 'zh' ? 'zh-CN' : code);
+        }
+        if (kind === 'IPM') await header.locator('[data-identity]').getByText(owner.full_name).waitFor();
+        await header.getByRole('button',{name:'Open navigation'}).click();
+        const drawer = shell.locator('aside:visible');
+        await drawer.locator('nav button').first().waitFor();
+        await drawer.getByRole('button',{name:'Close navigation'}).click();
+        await drawer.waitFor({state:'hidden'});
+      }
+    }
+    if (kind === 'IPM') {
+      const switcher = header.getByLabel('Active landlord');
+      assert.equal(await switcher.inputValue(),owner.id);
+      await switcher.selectOption(otherOwner.id);
+      await page.setViewportSize({width:360,height:740});
+      const active = header.locator('[data-identity]').getByText(otherOwner.full_name);
+      await active.waitFor();
+      await language.selectOption('ms');
+      assert.equal(await active.getAttribute('title'),otherOwner.full_name);
+    }
+    if (kind !== 'paid landlord') return;
+    await shell.getByRole('button',{name:'Finance',exact:true}).first().click();
+    const fields = shell.locator('[data-finance-filters] :is(select, input)');
+    await fields.first().waitFor();
+    await shell.getByRole('heading',{name:'Finance',exact:true}).waitFor();
+    await header.locator('[x-text="pageTitle"]').waitFor({state:'hidden'});
+    for (const width of [1366,768,390]) {
+      await page.setViewportSize({width,height:width === 390 ? 844 : 900});
+      const sizes = await fields.evaluateAll(async nodes=>{
+        await Promise.allSettled(nodes.flatMap(node=>node.getAnimations().map(a=>a.finished)));
+        return nodes.map(node=>{
+          const field = node.getBoundingClientRect();
+          return {top:field.top,height:field.height,gap:field.top-node.closest('label').querySelector('span').getBoundingClientRect().bottom};
+        });
+      });
+      assert.equal(sizes.length,4);
+      assert.equal(sizes[1].top,sizes[2].top,'paired Finance dates at '+width);
+      if (width === 768) {
+        assert.equal(sizes[0].top,sizes[1].top,'property beside the date pair');
+        assert.ok(sizes[3].top > sizes[0].top,'tablet search gets a full row');
+      }
+      const [min,max] = width < 1024 ? [44,48] : [36,40];
+      for (const {height,gap} of sizes) {
+        assert.ok(height >= min && height <= max,width+'px Finance field height '+height);
+        assert.ok(gap >= 0 && gap <= 5,width+'px Finance label gap '+gap);
+      }
+    }
+  });
+}
