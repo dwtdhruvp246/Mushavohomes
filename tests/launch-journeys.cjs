@@ -3941,7 +3941,8 @@ for (const [kind,role] of [
     }
     if (dashboard && !admin && role !== 'tenant') {
       const statuses = kind === 'free landlord' ? ['vacant'] : ['occupied','vacant','occupied'];
-      tables.units = statuses.map(status=>({id:randomUUID(),property_id:property.id,status}));
+      tables.units = statuses.map((status,i)=>({id:randomUUID(),property_id:property.id,status,
+        unit_number:'Suite '+[21,3,12][i],bedrooms:2,bathrooms:1,monthly_rent:850}));
       tables.maintenance_requests = ['open','in_progress','resolved'].map(status=>({id:randomUUID(),status}));
     }
     if (dashboard && admin) {
@@ -4066,6 +4067,43 @@ for (const [kind,role] of [
         assert.ok(gap >= 0 && gap <= 5,width+'px Finance label gap '+gap);
       }
     }
+  });
+
+  if (['paid landlord','personal staff','PMC leader'].includes(kind)) test('UI4 list layout for '+kind, async t => {
+    const {page,shell,language} = await openAccount(t,true);
+    const button = name => shell.getByRole('button',{name,exact:true});
+    const widths = [320,360,390,768,1024,1366];
+    const resize = width => page.setViewportSize({width,height:width < 768 ? 844 : 900});
+    const empty = shell.getByText('No recent payments.',{exact:true});
+    const sizes = {};
+    if (kind === 'paid landlord') {
+      await empty.waitFor();
+      for (const width of widths) {
+        await resize(width);
+        sizes[width] = await empty.evaluate(el=>Math.round(el.closest('table').parentElement.getBoundingClientRect().height));
+      }
+      t.diagnostic('UI4 empty heights '+JSON.stringify(sizes));
+    }
+    await resize(1366);
+    await shell.locator('#landlord-staff-sidebar').getByRole('button',{name:'Properties',exact:true}).click();
+    if (kind === 'PMC leader') {
+      const search = shell.locator('input[x-model\\.trim="propertyUnit.filters.search"]');
+      await search.waitFor();
+      t.diagnostic('UI4 property search '+await search.evaluate(el=>Math.round(el.getBoundingClientRect().width)));
+    }
+    await button('Open Units').click();
+    const row = shell.getByRole('row').filter({hasText:'Suite 21'});
+    const table = shell.locator('table').filter({has:page.getByText('Suite 21',{exact:true})});
+    await row.waitFor();
+    const measurements = {};
+    for (const width of widths) {
+      await resize(width);
+      measurements[width] = await table.evaluate(el=>({
+        overflow:el.parentElement.scrollWidth - el.parentElement.clientWidth,
+        row:Math.round(el.tBodies[0].rows[0].getBoundingClientRect().height)
+      }));
+    }
+    t.diagnostic('UI4 unit table '+kind+' '+JSON.stringify(measurements));
   });
 
   test('UI3 dashboard measurements for '+kind, async t => {
