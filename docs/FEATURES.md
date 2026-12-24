@@ -144,6 +144,7 @@ Inspection actions should require the correct property/unit/tenant/lease context
 
 Public listing flow is enquiry/viewing first, not full document application.
 
+- On the landlord dashboard, **Available Units** counts saved listings that are live, draft, paused or hidden. A published listing counts as live only while the public catalogue can display it. **View listings** opens the owner's listing cards, which show the management type, viewing or editing access, rent and availability. Expand the details for the public area, description and uploaded photos. The summary reads no enquiry details.
 - A paid, active landlord can publish for self-managed properties. Personal staff need the owner's explicit **Publish listings** permission and an approved assignment covering that property. Free owners can view their listings.
 - On an externally managed property, only its assigned active IPM or PMC can publish, including for Free owners. An approved PMC employee needs both the landlord's grant to the company and the company's grant to the employee for that property. The landlord retains read-only access. A lapsed plan or missing grant on an approved assignment does not transfer publishing rights back to the owner.
 - The same rules cover drafts, edits, pauses and photo changes. The existing rule limiting removal of an uploaded image to its uploader still applies. Viewing a listing grants no additional access to leads.

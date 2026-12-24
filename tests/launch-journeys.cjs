@@ -3349,6 +3349,81 @@ test('inspection appointment keeps the local time when saved, reopened and clear
   assert.deepEqual(writes[1],[null,null,'v2']);
 });
 
+for (const [plan,width] of [['free',390],['growth',1366]]) {
+  test(plan+' owner sees public visibility and publishing responsibility from the dashboard', async t => {
+    const listing = (title,scope,status,live=false) => ({
+      landlord_id:user.id,property_id:randomUUID(),property_name:title+' Court',unit_id:randomUUID(),
+      unit_number:'A1',unit_status:live?'occupied':'vacant',monthly_rent:650,country_id:country.id,
+      currency_code:'ZAR',listing_id:randomUUID(),listing_title:title,listing_status:status,
+      public_area:'Market Hill',listing_summary:'A quiet courtyard',
+      availability_status:live?'available_soon':'available',public_visible:live,publishing_scope:scope,
+      can_publish:plan==='growth' && scope==='self'
+    });
+    const units = [
+      listing('Live vacancy','ipm','published',true),listing('Hidden vacancy','pmc','published'),
+      listing('Paused vacancy','pmc','paused'),listing('Private draft','self','draft'),
+      listing('Managed draft','ipm','draft'),
+      {...listing('Unrelated vacancy','self','published',true),landlord_id:randomUUID()}
+    ];
+    const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
+      if (call.path === '/rest/v1/landlord_subscriptions') return healthy([{landlord_id:user.id,
+        status:'active',subscription_plan:plan,expires_at:'2099-01-01'}]);
+      if (call.path.endsWith('/get_manageable_listing_units')) return healthy(units);
+      return accountReads(call,'landlord');
+    }});
+    await page.setViewportSize({width,height:844});
+    await visit('client.html');
+    const summary = page.locator('#owner-listings-summary');
+    await summary.getByRole('heading',{name:'Available Units',exact:true}).waitFor();
+    for (const [status,count] of [['published',1],['draft',2],['paused',1],['hidden',1]]) {
+      await summary.locator('[data-listing-count="'+status+'"]').filter({hasText:new RegExp('^'+count+'$')}).waitFor();
+    }
+    assert.equal(calls.some(c => c.path.endsWith('/get_listing_leads')),false);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth > innerWidth),false);
+    await summary.getByRole('button',{name:'View listings',exact:true}).click();
+    const cards = page.locator('article:visible').filter({has:page.locator('[data-listing-manager]')});
+    await cards.filter({hasText:'Live vacancy'}).waitFor();
+    assert.equal(await cards.count(),5);
+    assert.equal(await cards.filter({hasText:'Unrelated vacancy'}).count(),0);
+    for (const unit of units.slice(0,5)) {
+      const card = cards.filter({hasText:unit.listing_title});
+      const label = {ipm:'Managed by IPM',pmc:'Managed by PMC',self:'Self-managed'}[unit.publishing_scope];
+      assert.equal(await card.locator('[data-listing-manager]').innerText(),label);
+      assert.equal(await card.getByText('View only',{exact:true}).isVisible(),!unit.can_publish);
+      assert.equal(await card.getByRole('button',{name:'Edit listing'}).count(),Number(unit.can_publish));
+      assert.equal(await card.getByRole('link',{name:'View public page'}).count(),Number(unit.public_visible));
+    }
+    const live = cards.filter({hasText:'Live vacancy'});
+    assert.match(await live.innerText(),/ZAR 650[.]00/);
+    assert.match(await live.innerText(),/Available soon/i);
+    await live.locator('summary').click();
+    await live.getByText('Market Hill',{exact:true}).waitFor();
+    await live.getByText('A quiet courtyard',{exact:true}).waitFor();
+    await cards.filter({hasText:'Hidden vacancy'}).getByText('Hidden',{exact:true}).waitFor();
+    assert.equal(calls.some(c => c.path.endsWith('/get_listing_leads')),plan==='growth');
+    assert.equal(calls.some(c => c.path.endsWith('/upsert_unit_listing')),false);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth > innerWidth),false);
+  });
+}
+
+test('an unavailable listing summary can be retried without losing other dashboard results', async t => {
+  let attempts = 0;
+  const {page,visit} = await journey(t,{session:session(),respond(call) {
+    if (call.path.endsWith('/get_manageable_listing_units')) return ++attempts===1
+      ? healthy({message:'Private details'},400) : healthy([]);
+    return accountReads(call,'landlord');
+  }});
+  await visit('client.html');
+  const summary = page.locator('#owner-listings-summary');
+  const retry = summary.getByRole('button',{name:'Retry',exact:true});
+  await retry.waitFor();
+  await page.getByText('Total Properties',{exact:true}).first().waitFor();
+  assert.doesNotMatch(await summary.innerText(),/Private details/);
+  await retry.click();
+  await summary.getByText('No unit listings have been saved yet.',{exact:true}).waitFor();
+  assert.equal(attempts,2);
+});
+
 for (const [kind,role,scope] of [
   ['free landlord','landlord','ipm'], ['paid landlord','landlord','self'],
   ['personal staff','staff','self'], ['IPM','staff','ipm'],
@@ -3388,7 +3463,13 @@ for (const [kind,role,scope] of [
     const button = name => page.getByRole('button',{name,exact:true});
     await page.setViewportSize({width:1366,height:900});
     await visit('client.html');
-    await button(leads?'Leads':'Listings').first().click();
+    const open = button(leads?'Leads':'Listings').first();
+    await open.waitFor();
+    if (role!=='landlord') {
+      assert.equal(await page.locator('#owner-listings-summary:visible').count(),0);
+      assert.equal(calls.some(c => c.path.endsWith('/get_manageable_listing_units')),false);
+    }
+    await open.click();
     if (free) await page.setViewportSize({width:390,height:844});
     for (const unit of units) {
       const card = page.locator('article:visible').filter({hasText:unit.listing_title});
