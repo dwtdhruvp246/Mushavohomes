@@ -36,8 +36,9 @@ test('Available Units routes enquiries by property and independently checks ever
   const summary = async n => (await rows(`select enquiry_count::int as total, enquiries_enabled, public_visible
     from get_manageable_listing_units() where listing_id=$1`,[listings[n]]))[0];
   const receive = (n, viewing) => value(`select submit_listing_lead(
-    $1,'Applicant','applicant@example.invalid','55512345','Private question',
-    case when $2::boolean then now()+interval '1 day' end)`,[listings[n],viewing]);
+    $1,'Applicant',$3,$4,'Private question',
+    case when $2::boolean then now()+interval '1 day' end)`,[listings[n],viewing,
+      n===1?'applicant@example.invalid':'applicant'+n+'@example.invalid','5551234'+n]);
   const schedule = n => value("select schedule_listing_viewing($1, now()+interval '3 days','Visit')",[leads[n]]);
   const follow = (n,actor) => value("select add_listing_lead_followup($1,now()+interval '2 days','Private note',$2)",
     [leads[n],actor ? id(actor) : null]);
@@ -142,7 +143,7 @@ test('Available Units routes enquiries by property and independently checks ever
       assert.equal(notifications.length,1);
       assert.equal(notifications[0].profile_id,id(manager));
       assert.equal(notifications[0].type,viewing?'viewing_requested':'listing_lead_created');
-      assert.doesNotMatch(notifications[0].message,/applicant|55512345|private question/i);
+      assert.doesNotMatch(notifications[0].message,/applicant|5551234|private question/i);
       assert.equal(await value(`select count(*)::int from viewing_requests v join listing_leads l on l.id=v.lead_id
         where l.id=$1 and v.country_id=l.country_id and v.requested_for is not null and v.status='requested'`,[lead]),
         Number(viewing));
@@ -291,6 +292,7 @@ test('Available Units routes enquiries by property and independently checks ever
     await login();
     await install(db,migration);
     await install(db,read('supabase/migrations/20261224160000_listing_handover.sql'));
+    await install(db, read('supabase/migrations/20261224180000_listing_lease_and_enquiry_controls.sql'));
     await login(1);
     assert.equal((await summary(2)).total,2);
     await blocked(40,2);

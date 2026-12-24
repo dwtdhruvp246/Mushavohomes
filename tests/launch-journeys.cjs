@@ -179,10 +179,44 @@ test('visitor filters a public listing, retries an enquiry, and recovers keyboar
   assert.equal(await page.locator('#leadEmail').inputValue(),user.email);
   await page.locator('#leadSubmitButton').click();
   await page.getByText(/Enquiry submitted/i).waitFor();
+  assert.ok(await page.locator('#leadSubmitButton').isDisabled());
   assert.equal(calls.filter(c => c.path.endsWith('/submit_listing_lead')).at(-1).body.p_listing_id,listing.id);
   await page.keyboard.press('Escape');
   await dialog.waitFor({state:'hidden'});
   assert.ok(await trigger.evaluate(el => document.activeElement === el));
+});
+
+test('mobile enquiries validate contact details, preserve input on rate limits and flag duplicates', async t => {
+  const listing={id:randomUUID(),country_id:country.id,country_name:country.name,title:'Test flat',
+    monthly_rent:1200,photo_paths:[],enquiries_enabled:true};
+  const errors=['MU802','MU803'];
+  const {page,visit,calls}=await journey(t,{respond(call){
+    if (call.path.endsWith('/get_public_unit_listings')) {
+      if (!call.url.searchParams.has('select')) return healthy([listing]);
+      const after=call.url.searchParams.getAll('country_id').some(x=>x.startsWith('gt.'));
+      return healthy(after ? [] : [{country_id:country.id,country_name:country.name}]);
+    }
+    if (call.path.endsWith('/submit_listing_lead')) return healthy({code:errors.shift(),message:'Fixture error'},400);
+  }});
+  await visit('available-units.html');
+  await page.selectOption('#countryFilter',country.id);
+  await page.getByRole('button',{name:/request viewing/i}).click();
+  await page.locator('#leadName').fill('Test applicant');
+  await page.locator('#leadEmail').fill('visitor@example.invalid');
+  await page.locator('#leadPhone').fill('123');
+  const send=page.locator('#leadSubmitButton');
+  await send.click();
+  await page.getByText(/7 to 15 digits/).waitFor();
+  assert.equal(calls.filter(c=>c.path.endsWith('/submit_listing_lead')).length,0);
+  await page.locator('#leadPhone').fill('+263 771 000 123');
+  await page.locator('#leadMessage').fill('Viewing request');
+  await send.click();
+  await page.getByText(/already received for this listing/).waitFor();
+  await send.click();
+  await page.getByText(/wait 10 minutes/).waitFor();
+  assert.equal(await page.locator('#leadMessage').inputValue(),'Viewing request');
+  assert.equal(calls.filter(c=>c.path.endsWith('/submit_listing_lead')).length,2);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
 });
 
 test('a visible listing without an enquiry recipient keeps its card and disables contact', async t => {
@@ -3379,6 +3413,7 @@ for (const [plan,width] of [['free',390],['growth',1366]]) {
       currency_code:'ZAR',listing_id:randomUUID(),listing_title:title,listing_status:status,
       public_area:'Market Hill',listing_summary:'A quiet courtyard',
       availability_status:live?'available_soon':'available',public_visible:live,publishing_scope:scope,
+      listing_eligible:true,lease_end_date:live?'2099-05-31':null,non_renewal_confirmed:live,
       enquiry_count:scope==='ipm'?7:0,enquiries_enabled:!live,
       can_publish:plan==='growth' && scope==='self'
     });
@@ -3542,6 +3577,46 @@ for (const [kind,role,scope] of [
     assert.deepEqual(writes.map(c => c.body.p_unit_id),free?[]:[units[0].unit_id]);
   });
 }
+
+test('an occupied unit needs a separate lease decision before its locked date can be published', async t => {
+  const row={landlord_id:user.id,property_id:randomUUID(),property_name:'Lease review',unit_id:randomUUID(),
+    unit_number:'B2',unit_status:'occupied',monthly_rent:325,country_id:country.id,currency_code:'MYR',
+    listing_id:null,publishing_scope:'self',can_publish:true,listing_eligible:false,non_renewal_confirmed:false,
+    can_confirm_non_renewal:true,confirmation_lease_id:randomUUID(),lease_end_date:'2099-01-31',
+    listing_block_reason:'The landlord or authorised manager must confirm non-renewal before publishing.'};
+  const {page,visit,calls}=await journey(t,{session:session(),respond(call){
+    if (call.path==='/rest/v1/landlord_subscriptions') return healthy([{landlord_id:user.id,status:'active',
+      subscription_plan:'growth',expires_at:'2099-01-01'}]);
+    if (call.path.endsWith('/get_manageable_listing_units')) return healthy([row]);
+    if (call.path.endsWith('/set_listing_non_renewal')) {
+      row.non_renewal_confirmed=call.body.p_confirmed;
+      row.listing_eligible=row.non_renewal_confirmed;
+      row.listing_block_reason=null;
+      return healthy(null);
+    }
+    return accountReads(call,'landlord');
+  }});
+  await page.setViewportSize({width:1366,height:900});
+  await visit('client.html');
+  await page.getByRole('button',{name:'Leads',exact:true}).first().click();
+  await page.setViewportSize({width:390,height:844});
+  const decision=page.locator('[data-non-renewal]:visible');
+  await decision.click();
+  const dialog=page.getByRole('dialog');
+  await dialog.getByRole('button',{name:'Confirm non-renewal',exact:true}).click();
+  await decision.filter({hasText:'Withdraw confirmation'}).waitFor();
+  assert.deepEqual(calls.filter(c=>c.path.endsWith('/set_listing_non_renewal')).map(c=>c.body),[{
+    p_unit_id:row.unit_id,p_lease_id:row.confirmation_lease_id,p_end_date:row.lease_end_date,p_confirmed:true
+  }]);
+  await page.getByRole('button',{name:'Create listing',exact:true}).click();
+  const available=page.locator('select[x-model="leads.listingForm.availabilityStatus"]:visible');
+  const date=page.locator('input[x-model="leads.listingForm.availableFrom"]:visible');
+  assert.equal(await available.inputValue(),'available_soon');
+  assert.equal(await date.inputValue(),'2099-02-01');
+  assert.ok(await date.isDisabled() && await available.isDisabled());
+  assert.equal(calls.some(c=>c.path.endsWith('/upsert_unit_listing')),false);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+});
 
 test('a replacement IPM checks a paused listing on mobile and confirms the final version before publishing', async t => {
   const owner={id:randomUUID(),full_name:'Test owner'};

@@ -99,22 +99,24 @@
       </div>
       <div class="mt-5 grid gap-4 sm:grid-cols-2">
         <label class="text-sm font-semibold text-slate-700">Full name
-          <input id="leadName" autofocus required class="mt-2 h-12 w-full rounded-xl border border-slate-200 bg-white px-3 outline-none focus:border-emerald-300 focus:ring-4 focus:ring-emerald-100">
+          <input id="leadName" maxlength="100" autocomplete="name" autofocus required class="mt-2 h-12 w-full rounded-xl border border-slate-200 bg-white px-3 outline-none focus:border-emerald-300 focus:ring-4 focus:ring-emerald-100">
         </label>
         <label class="text-sm font-semibold text-slate-700">Email
-          <input id="leadEmail" type="email" required class="mt-2 h-12 w-full rounded-xl border border-slate-200 bg-white px-3 outline-none focus:border-emerald-300 focus:ring-4 focus:ring-emerald-100">
+          <input id="leadEmail" maxlength="254" autocomplete="email" type="email" required class="mt-2 h-12 w-full rounded-xl border border-slate-200 bg-white px-3 outline-none focus:border-emerald-300 focus:ring-4 focus:ring-emerald-100">
         </label>
         <label class="text-sm font-semibold text-slate-700">Phone
-          <input id="leadPhone" required class="mt-2 h-12 w-full rounded-xl border border-slate-200 bg-white px-3 outline-none focus:border-emerald-300 focus:ring-4 focus:ring-emerald-100">
+          <input id="leadPhone" type="tel" maxlength="32" autocomplete="tel" required class="mt-2 h-12 w-full rounded-xl border border-slate-200 bg-white px-3 outline-none focus:border-emerald-300 focus:ring-4 focus:ring-emerald-100">
         </label>
         <label class="text-sm font-semibold text-slate-700">Preferred viewing time
           <input id="leadViewing" type="datetime-local" class="mt-2 h-12 w-full rounded-xl border border-slate-200 bg-white px-3 outline-none focus:border-emerald-300 focus:ring-4 focus:ring-emerald-100">
         </label>
         <label class="text-sm font-semibold text-slate-700 sm:col-span-2">Message
-          <textarea id="leadMessage" rows="4" class="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 outline-none focus:border-emerald-300 focus:ring-4 focus:ring-emerald-100" placeholder="Tell us what you want to know or when you would like to view."></textarea>
+          <textarea id="leadMessage" maxlength="2000" rows="4" class="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 outline-none focus:border-emerald-300 focus:ring-4 focus:ring-emerald-100" placeholder="Tell us what you want to know or when you would like to view."></textarea>
         </label>
       </div>
       <p class="mb-3 text-sm text-slate-700">Your contact details and message go to the team handling this listing. Read the <a class="font-semibold text-emerald-800 underline" href="privacy.html">Privacy Policy</a> and <a class="font-semibold text-emerald-800 underline" href="terms.html">Terms and Conditions</a> before sending.</p>
+      <label hidden aria-hidden="true">Leave this field empty<input id="leadWebsite" name="website" tabindex="-1" autocomplete="off"></label>
+      <p class="mt-2 text-sm text-slate-600">Include your viewing request in this enquiry. You can send one enquiry per listing every 24 hours.</p>
       <button id="leadSubmitButton" class="mt-5 h-12 w-full rounded-xl bg-emerald-600 px-5 font-bold text-white shadow-lg shadow-emerald-900/15 transition hover:bg-emerald-700" type="submit">Submit Enquiry</button>
       <div role="status" aria-atomic="true">
         <p id="leadMessageStatus" class="mt-4 hidden rounded-2xl p-4 text-sm font-semibold"></p>
@@ -377,10 +379,12 @@
       else showCountryPrompt();
     }
 
+    let leadAttempt = 0;
     let leadTrigger = null;
     function openLeadModal(id, trigger) {
       state.selectedListing = state.listings.find((listing) => listing.id === id);
       if (state.selectedListing?.enquiries_enabled !== true) return;
+      leadAttempt++;
       el('leadSubmitButton').disabled = false;
       el('leadSubmitButton').textContent = 'Submit Enquiry';
       el('leadListingTitle').textContent = state.selectedListing.title || state.selectedListing.property_name || 'Available unit';
@@ -400,31 +404,59 @@
       if (listing?.enquiries_enabled !== true || el('leadSubmitButton').disabled) return;
       const button = el('leadSubmitButton');
       const messageBox = el('leadMessageStatus');
+      const attempt = ++leadAttempt;
+      const name = el('leadName').value.trim();
+      const email = el('leadEmail').value.trim();
+      const phone = el('leadPhone').value.trim();
+      const message = el('leadMessage').value.trim();
+      const digits = phone.replace(/[^0-9]/g, '').replace(/^00/, '');
+      const viewing = el('leadViewing').value;
+      const showError = (text) => {
+        messageBox.className = 'mt-4 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-700';
+        messageBox.textContent = text;
+      };
+      if (el('leadWebsite').value || !name || !/^[^@\s]+@[^@.\s]+(?:[.][^@.\s]+)+$/.test(email)
+          || !/^[+]?[0-9 ().-]+$/.test(phone) || digits.length < 7 || digits.length > 15
+          || (viewing && !Number.isFinite(Date.parse(viewing)))) {
+        showError('Enter your name, a valid email and a phone number with 7 to 15 digits.');
+        return;
+      }
       button.disabled = true;
       button.textContent = 'Submitting...';
       messageBox.className = 'mt-4 hidden rounded-2xl p-4 text-sm font-semibold';
-      const preferred = el('leadViewing').value ? new Date(el('leadViewing').value).toISOString() : null;
-      const { error } = await supabaseClient.rpc('submit_listing_lead', {
-        p_listing_id: listing.id,
-        p_name: el('leadName').value.trim(),
-        p_email: el('leadEmail').value.trim(),
-        p_phone: el('leadPhone').value.trim(),
-        p_message: el('leadMessage').value.trim(),
-        p_preferred_viewing: preferred
-      });
-      if (state.selectedListing !== listing) return;
-      button.disabled = false;
+      let error;
+      try {
+        ({ error } = await supabaseClient.rpc('submit_listing_lead', {
+          p_listing_id: listing.id,
+          p_name: name,
+          p_email: email,
+          p_phone: phone,
+          p_message: message,
+          p_preferred_viewing: viewing ? new Date(viewing).toISOString() : null
+        }));
+      } catch {
+        error = { code: 'network' };
+      }
+      if (attempt !== leadAttempt || state.selectedListing !== listing) return;
       button.textContent = 'Submit Enquiry';
       if (error) {
-        messageBox.className = 'mt-4 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-700';
-        if (error.message === 'Enquiries are currently unavailable for this listing.') {
+        if (error.message === 'Enquiries are currently unavailable for this listing.'
+            || error.message === 'This listing is no longer available.') {
           listing.enquiries_enabled = false;
-          button.disabled = true;
           if (leadTrigger?.isConnected && !leadTrigger.disabled) closeEnquiries(leadTrigger);
-          messageBox.textContent = 'Enquiries are currently unavailable for this listing.';
+          showError(error.message);
           return;
         }
-        messageBox.textContent = 'Enquiry could not be submitted. Please check your details and try again.';
+        button.disabled = false;
+        if (error.code === 'MU802') {
+          showError('An enquiry with these contact details was already received for this listing in the last 24 hours.');
+        } else if (error.code === 'MU803') {
+          showError('Too many enquiries. Please wait 10 minutes before trying again.');
+        } else if (error.code === 'MU801') {
+          showError('Enter your name, a valid email and a phone number with 7 to 15 digits.');
+        } else {
+          showError('Enquiry could not be submitted. Please check your details and try again.');
+        }
         return;
       }
       messageBox.className = 'mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-semibold text-emerald-700';

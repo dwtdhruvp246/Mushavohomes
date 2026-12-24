@@ -58,7 +58,7 @@ async function publishingAuthority(t, upgrade) {
     assert.equal(await value('select exists(select from get_public_unit_listings() where id=$1)', [saved]), visible);
     assert.equal(await readsPhoto(photo(actor, unit)), visible);
     if (!visible) {
-      await assert.rejects(value(`select submit_listing_lead($1,'Test','lead@example.invalid','555',
+      await assert.rejects(value(`select submit_listing_lead($1,'Test','lead@example.invalid','55501234',
         'Viewing',now()+interval '1 day')`, [saved]), /listing is no longer available/i);
     }
   };
@@ -326,7 +326,8 @@ async function publishingAuthority(t, upgrade) {
     }
     if (upgrade) await install(db, migration);
     if (upgrade) await install(db, routing);
-    await install(db, handover);
+    if (upgrade) await install(db, handover);
+    await install(db, read('supabase/migrations/20261224180000_listing_lease_and_enquiry_controls.sql'));
     const retained = await blocked(1, 24);
     assert.equal(retained.listing_status, 'paused');
     // Upgrading changes the effective display status without writing to older rows.

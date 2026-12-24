@@ -136,8 +136,12 @@ test('a change to saved details invalidates an open review, while enquiries do n
   assert.equal(app.listingEditorChanged(),false);
 });
 
-test('an occupied unit remains eligible for Available soon after review',async()=>{
-  const {app,state,form}=await fixture({unit_status:'occupied'});
+test('an eligible occupied unit needs confirmation and the day after the lease ends',async()=>{
+  const {app,state,form}=await fixture({unit_status:'occupied',listing_eligible:true,
+    non_renewal_confirmed:true,lease_end_date:'2098-12-31'});
+  assert.equal(form.availabilityStatus,'available_soon');
+  assert.equal(form.availableFrom,'2099-01-01');
+  form.availabilityStatus='available';
   form.status='published';
   form.reviewed=true;
   await app.saveUnitListing();

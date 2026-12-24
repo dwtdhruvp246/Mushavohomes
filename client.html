@@ -5303,13 +5303,13 @@
                         <span class="mb-2 block text-sm font-medium text-slate-700">Listing status</span>
                         <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="leads.listingForm.status" x-effect='$nextTick(() => { $el.value = leads.listingForm.status ?? "draft" })'>
                           <option value="draft">Draft</option>
-                          <option value="published">Published</option>
+                          <option value="published" :disabled="Boolean(listingBlockReason(selectedListingUnit()))">Published</option>
                           <option value="paused">Paused</option>
                         </select>
                       </label>
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Availability</span>
-                        <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="leads.listingForm.availabilityStatus" x-effect='$nextTick(() => { $el.value = leads.listingForm.availabilityStatus ?? "available" })'>
+                        <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" :disabled="selectedListingUnit()?.unit_status === 'occupied'" x-model="leads.listingForm.availabilityStatus" x-effect='$nextTick(() => { $el.value = leads.listingForm.availabilityStatus ?? "available" })'>
                           <option value="available">Available</option>
                           <option value="available_soon">Available soon</option>
                         </select>
@@ -5330,7 +5330,7 @@
                       </label>
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Available from <span class="text-red-600">*</span></span>
-                        <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="date" x-model="leads.listingForm.availableFrom">
+                        <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="date" :disabled="selectedListingUnit()?.unit_status === 'occupied'" x-model="leads.listingForm.availableFrom">
                       </label>
                       <label class="block md:col-span-2 xl:col-span-4">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Summary <span class="text-red-600">*</span></span>
@@ -5378,10 +5378,14 @@
                         <label class="inline-flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" x-model="leads.listingForm.showRent"> Show rent publicly <span class="text-red-600">*</span></label>
                         <label class="inline-flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" x-model="leads.listingForm.showPhotos"> Show photos publicly <span class="text-red-600">*</span></label>
                       </div>
+                      <template x-if="selectedListingUnit() && (selectedListingUnit().unit_status === 'occupied' || listingBlockReason(selectedListingUnit()))">
+                        <p data-listing-eligibility role="status" class="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 md:col-span-2 xl:col-span-4"
+                           x-text="listingBlockReason(selectedListingUnit()) || 'Available soon starts the day after this lease ends. The date is set automatically.'"></p>
+                      </template>
                       <template x-if="selectedListingUnit() && listingEditorChanged()">
                         <p role="alert" class="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 md:col-span-2 xl:col-span-4">The listing or unit has changed. Reopen the listing to check the latest details.</p>
                       </template>
-                      <template x-if="selectedListingUnit() && !listingEditorChanged() && listingNeedsReview()">
+                      <template x-if="selectedListingUnit() && !listingBlockReason(selectedListingUnit()) && !listingEditorChanged() && listingNeedsReview()">
                         <label class="block rounded-lg bg-amber-50 p-3 text-sm text-amber-900 md:col-span-2 xl:col-span-4">
                           <span class="font-semibold">Review before republishing</span>
                           <span class="mt-2 flex items-start gap-2">
@@ -5392,7 +5396,7 @@
                       </template>
                     </fieldset>
                     <div class="mt-4 flex flex-wrap gap-2">
-                      <button class="rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-60" type="button" @click="saveUnitListing" :disabled="leads.saving || leads.loading || !canPublishListingUnit(selectedListingUnit()) || listingEditorChanged() || (listingNeedsReview() && !leads.listingForm.reviewed)" x-text="leads.saving ? 'Saving...' : (leads.listingForm.status === 'published' ? 'Publish Listing' : 'Save Listing')"></button>
+                      <button class="rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-60" type="button" @click="saveUnitListing" :disabled="leads.saving || leads.loading || !canPublishListingUnit(selectedListingUnit()) || listingEditorChanged() || (leads.listingForm.status === 'published' && Boolean(listingBlockReason(selectedListingUnit()))) || (listingNeedsReview() && !leads.listingForm.reviewed)" x-text="leads.saving ? 'Saving...' : (leads.listingForm.status === 'published' ? 'Publish Listing' : 'Save Listing')"></button>
                       <button class="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="resetListingForm" :disabled="leads.saving">Clear</button>
                     </div>
                   </section>
@@ -5402,13 +5406,13 @@
                       <div>
                         <h2 class="text-base font-bold text-slate-900">My Unit Listings</h2>
                         <p class="mt-1 text-sm text-slate-500">Check which units appear on the public Available Units page.</p>
-                        <p class="mt-1 text-xs text-slate-500">Listings pause automatically when the publisher loses access or a unit advertised as available now becomes occupied.</p>
+                        <p class="mt-1 text-xs text-slate-500">Listings pause when a lease starts or publishing access ends. An occupied unit can be advertised only in the last 30 days of its lease after non-renewal is confirmed.</p>
                       </div>
                       <a x-show="savedUnitListings().some((listing) => listingDisplayStatus(listing) === 'published')" class="text-sm font-semibold text-emerald-700 hover:underline" href="available-units.html" target="_blank" rel="noopener">View public listings</a>
                     </div>
 
                     <div x-show="leads.loading" class="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-5 text-sm text-slate-500">Loading your listings...</div>
-                    <div x-show="!leads.loading && !leads.error && !savedUnitListings().length" class="mt-4 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 py-5 text-sm text-slate-500">No unit listings have been saved yet.</div>
+                    <div x-show="!leads.loading && !leads.error && !listingCards().length" class="mt-4 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 py-5 text-sm text-slate-500">No unit listings have been saved yet.</div>
                     <p x-show="!leads.loading && !leads.error && !leads.units.length && isFreeActiveLandlordAccount()" class="mt-3 text-sm text-slate-600">Upgrade to a paid plan to publish listings for properties you manage yourself.</p>
                     <template x-for="unit in unlistedReadOnlyProperties()" :key="unit.property_id">
                       <div class="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
@@ -5419,21 +5423,21 @@
                         <p class="mt-1" x-text="listingPermissionMessage(unit)"></p>
                       </div>
                     </template>
-                    <div x-show="!leads.loading && savedUnitListings().length" class="mt-4 grid gap-3 md:grid-cols-2">
-                      <template x-for="listing in savedUnitListings()" :key="listing.listing_id">
+                    <div x-show="!leads.loading && listingCards().length" class="mt-4 grid gap-3 md:grid-cols-2">
+                      <template x-for="listing in listingCards()" :key="listing.unit_id">
                         <article class="min-w-0 break-words rounded-xl border border-slate-200 bg-slate-50/70 p-4">
                           <div class="flex items-start justify-between gap-3">
                             <div class="min-w-0">
                               <p class="truncate font-bold text-slate-900" x-text="listing.listing_title || `${listing.property_name} / Unit ${listing.unit_number}`"></p>
                               <p class="mt-1 text-xs text-slate-500" x-text="listingUnitLabel(listing)"></p>
                             </div>
-                            <span class="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold" :class="listingStatusBadgeClass(listingDisplayStatus(listing))" x-text="listingStatusLabel(listingDisplayStatus(listing))"></span>
+                            <span class="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold" :class="listingStatusBadgeClass(listingDisplayStatus(listing))" x-text="listing.listing_id ? listingStatusLabel(listingDisplayStatus(listing)) : 'Not listed'"></span>
                           </div>
                           <template x-if="profile?.role === 'landlord'">
                             <div class="mt-3 flex flex-wrap items-center gap-2 text-xs font-semibold">
                               <span data-listing-manager class="rounded-lg bg-slate-200 px-2 py-1 text-slate-700" x-text="listingManagerLabel(listing)"></span>
                               <span x-show="!canPublishListingUnit(listing)" class="text-slate-600">View only</span>
-                              <template x-if="listingEnquiryCount(listing) !== null">
+                              <template x-if="listing.listing_id && listingEnquiryCount(listing) !== null">
                                 <span class="inline-flex items-center gap-1 text-slate-700">
                                   <span>Enquiries</span>
                                   <span data-enquiry-count x-text="listingEnquiryCount(listing)"></span>
@@ -5443,8 +5447,8 @@
                           </template>
                           <dl class="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4 md:grid-cols-2 xl:grid-cols-4">
                             <div><dt class="text-xs text-slate-500">Rent</dt><dd class="mt-1 font-semibold text-emerald-700" x-text="listingAskingRent(listing)"></dd></div>
-                            <div><dt class="text-xs text-slate-500">Availability</dt><dd class="mt-1 font-semibold text-slate-700" x-text="listing.availability_status === 'available_soon' ? 'Available soon' : 'Available now'"></dd></div>
-                            <div><dt class="text-xs text-slate-500">Available from</dt><dd class="mt-1 font-semibold text-slate-700" x-text="listing.available_from ? formatDate(listing.available_from) : '-'"></dd></div>
+                            <div><dt class="text-xs text-slate-500">Availability</dt><dd class="mt-1 font-semibold text-slate-700" x-text="listingBlockReason(listing) ? 'Unavailable' : (listing.unit_status === 'occupied' || listing.availability_status === 'available_soon' ? 'Available soon' : 'Available now')"></dd></div>
+                            <div><dt class="text-xs text-slate-500">Available from</dt><dd class="mt-1 font-semibold text-slate-700" x-text="listingAvailableDateLabel(listing)"></dd></div>
                             <div><dt class="text-xs text-slate-500">Photos</dt><dd class="mt-1 font-semibold text-slate-700" x-text="(listing.photo_paths?.length || 0) + (listing.photo_urls?.length || 0)"></dd></div>
                           </dl>
                           <template x-if="profile?.role === 'landlord' && (listing.public_area || listing.listing_summary || listing.photo_paths?.length)">
@@ -5468,6 +5472,21 @@
                               </template>
                             </details>
                           </template>
+                          <template x-if="listing.unit_status === 'occupied' || listingBlockReason(listing)">
+                            <div data-listing-lease class="mt-3 rounded-lg border border-slate-200 bg-white p-3 text-sm text-slate-700">
+                              <p x-show="listing.lease_end_date" class="font-semibold">
+                                <span>Lease ends</span>
+                                <span x-text="formatDate(dateOnly(listing.lease_end_date))"></span>
+                              </p>
+                              <p class="mt-1" x-text="listingBlockReason(listing) || 'Non-renewal confirmed. The unit can be advertised as Available soon.'"></p>
+                              <template x-if="canConfirmNonRenewal(listing)">
+                                <button type="button" data-non-renewal class="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
+                                        :disabled="leads.loading || leads.saving || !!leads.confirming"
+                                        @click="confirmListingNonRenewal(listing)"
+                                        x-text="listing.non_renewal_confirmed ? 'Withdraw confirmation' : 'Confirm non-renewal'"></button>
+                              </template>
+                            </div>
+                          </template>
                           <template x-if="listingDisplayStatus(listing) === 'published' && listing.enquiries_enabled === false">
                             <p data-enquiry-unavailable class="mt-3 text-sm font-medium text-amber-800">
                               <span>Enquiries unavailable</span>
@@ -5477,13 +5496,13 @@
                           <template x-if="listingDisplayStatus(listing) === 'paused'">
                             <div data-listing-paused class="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
                               <p>This listing stays off the public page until an authorised publisher reviews and republishes it.</p>
-                              <p x-show="canPublishListingUnit(listing)" class="mt-1 font-medium">Choose Edit listing, check the details and set the status to Published.</p>
+                              <p x-show="canPublishListingUnit(listing) && !listingBlockReason(listing)" class="mt-1 font-medium">Choose Edit listing, check the details and set the status to Published.</p>
                             </div>
                           </template>
                           <p x-show="listingDisplayStatus(listing) === 'hidden'" class="mt-3 text-sm font-medium text-amber-800">This listing is hidden from the public Available Units page.</p>
                           <p x-show="!canPublishListingUnit(listing)" class="mt-4 rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700" x-text="listingPermissionMessage(listing)"></p>
                           <div x-show="canPublishListingUnit(listing) || listingDisplayStatus(listing) === 'published'" class="mt-4 flex flex-wrap gap-2">
-                            <button x-show="canPublishListingUnit(listing)" :disabled="leads.loading || leads.saving" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100" type="button" @click="editUnitListing(listing)">Edit listing</button>
+                            <button x-show="canPublishListingUnit(listing)" :disabled="leads.loading || leads.saving" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100" type="button" @click="editUnitListing(listing)" x-text="listing.listing_id ? 'Edit listing' : 'Create listing'"></button>
                             <a x-show="listingDisplayStatus(listing) === 'published'" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" href="available-units.html" target="_blank" rel="noopener">View public page</a>
                           </div>
                         </article>
@@ -21500,7 +21519,7 @@
             payments: ['payments', 'payment_submissions', 'leases', 'tenants', 'units', 'properties'],
             finance: ['payments', 'leases', 'tenants', 'units', 'properties', 'partner_payments', 'partner_reconciliations'],
             maintenance: ['maintenance_requests', 'maintenance_quotes', 'maintenance_activity', 'properties', 'units', 'staff_permissions', 'management_staff_permissions'],
-            leads: ['unit_listings', ...listingGrants, 'notifications', 'listing_leads', 'viewing_requests', 'lead_followups', 'lead_activity', 'properties', 'units', 'profiles'],
+            leads: ['unit_listings', 'leases', ...listingGrants, 'notifications', 'listing_leads', 'viewing_requests', 'lead_followups', 'lead_activity', 'properties', 'units', 'profiles'],
             staff: ['staff_permissions', 'staff_landlord_requests', 'management_landlord_permissions', 'management_landlord_requests', 'invite_tokens', 'profiles'],
             'management-landlords': ['staff_landlord_requests', 'staff_permissions', 'management_landlord_requests', 'management_landlord_permissions', 'profiles', 'properties', 'tenants'],
             notifications: ['notifications', 'staff_landlord_requests', 'management_landlord_requests'],
@@ -22552,9 +22571,9 @@
         },
 
         unlistedReadOnlyProperties() {
-          // Saved listings already explain the lock. Show one notice for each remaining property.
+          // Cards already explain the lock. Show one notice for each remaining property.
           if (this.leads.loading) return [];
-          const seen = new Set(this.savedUnitListings().map(unit => unit.property_id));
+          const seen = new Set(this.listingCards().map(unit => unit.property_id));
           return this.leads.units.filter(unit => {
             if (seen.has(unit.property_id) || this.canPublishListingUnit(unit)) return false;
             seen.add(unit.property_id);
@@ -22664,6 +22683,99 @@
             });
         },
 
+        listingCards() {
+          // An occupied unit needs a route to confirmation even before its first listing.
+          const unsaved = this.leads.units.filter(unit => !unit.listing_id
+            && (unit.unit_status === 'occupied' || unit.listing_eligible === false));
+          return [...this.savedUnitListings(), ...unsaved];
+        },
+
+        listingAfterLease(unit) {
+          const end = this.dateOnly(unit?.lease_end_date);
+          if (!end || this.toIsoDate(end) !== unit.lease_end_date) return '';
+          end.setDate(end.getDate() + 1);
+          return this.toIsoDate(end);
+        },
+
+        listingBlockReason(unit) {
+          if (!unit) return '';
+          const refresh = 'Refresh the unit and check the current lease before confirming.';
+          if (unit.listing_eligible === false) return unit.listing_block_reason || refresh;
+          if (unit.unit_status === 'vacant') return '';
+          if (unit.unit_status !== 'occupied' || unit.listing_eligible !== true
+            || unit.non_renewal_confirmed !== true || !this.listingAfterLease(unit)) return refresh;
+          if (unit.lease_end_date < new Date().toISOString().slice(0, 10)) {
+            return 'The lease has ended. Confirm vacancy before advertising this unit.';
+          }
+          return '';
+        },
+
+        listingAvailableDateLabel(unit) {
+          if (this.listingBlockReason(unit)) return '-';
+          const date = unit.unit_status === 'occupied' ? this.listingAfterLease(unit) : unit.available_from;
+          return this.formatDate(this.dateOnly(date));
+        },
+
+        canConfirmNonRenewal(unit) {
+          if (!this.user?.id || this.profile?.id !== this.user.id || this.currentPage !== 'leads'
+            || unit?.can_confirm_non_renewal !== true || !unit.confirmation_lease_id
+            || unit.unit_status !== 'occupied' || !this.listingAfterLease(unit)
+            || this.leads.scope !== this.leadReadScope() || !this.leads.units.includes(unit)) return false;
+          if (this.profile.role === 'landlord') return unit.landlord_id === this.profile.id;
+          return (this.profile.role === 'management_leader'
+            || (this.profile.role === 'staff' && this.profile.staff_type === 'freelancer'))
+            && this.canPublishListingUnit(unit);
+        },
+
+        async confirmListingNonRenewal(unit) {
+          const state = this.leads;
+          if (state.loading || state.saving || state.confirming || !this.canConfirmNonRenewal(unit)) return;
+          const confirming = !unit.non_renewal_confirmed;
+          const version = this.listingEditorVersion(unit);
+          const navigation = this.navigationToken;
+          const title = confirming ? 'Confirm non-renewal' : 'Withdraw confirmation';
+          const prompt = confirming
+            ? 'Confirm that this lease will not be extended. This does not change the lease or publish the unit.'
+            : 'Withdraw the non-renewal decision? This pauses any live listing for the unit.';
+          const t = text => window.MushavoI18n?.t?.(text) || text;
+          const choice = this.requestConfirm({
+            title, confirmText: title, tone: confirming ? 'success' : 'danger',
+            message: `${this.listingUnitLabel(unit)} · ${t('Lease ends')} ${this.formatDate(this.dateOnly(unit.lease_end_date))}. ${t(prompt)}`
+          });
+          const dialog = this.confirmDialog;
+          state.confirming = dialog;
+          const approved = await choice;
+          if (state.confirming !== dialog) return;
+          state.confirming = null;
+          const current = () => state === this.leads && navigation === this.navigationToken
+            && this.canConfirmNonRenewal(unit) && this.listingEditorVersion(unit) === version;
+          if (!approved || state.loading || state.saving || !current()) return;
+          state.saving = true;
+          state.error = '';
+          state.message = '';
+          try {
+            const { error } = await supabaseClient.rpc('set_listing_non_renewal', {
+              p_unit_id: unit.unit_id, p_lease_id: unit.confirmation_lease_id,
+              p_end_date: unit.lease_end_date, p_confirmed: confirming
+            });
+            if (error) throw error;
+            if (!current()) return;
+            state.message = confirming ? 'Non-renewal confirmed.' : 'Non-renewal confirmation withdrawn.';
+            await this.loadLeadsPage();
+          } catch (error) {
+            if (!current()) return;
+            const message = error?.code === '42501'
+              ? 'You do not have permission to confirm non-renewal for this unit.'
+              : 'Refresh the unit and check the current lease before confirming.';
+            await this.loadLeadsPage();
+            if (state === this.leads && navigation === this.navigationToken && this.currentPage === 'leads') {
+              state.error = message;
+            }
+          } finally {
+            state.saving = false;
+          }
+        },
+
         listingDisplayStatus(listing) {
           return listing.listing_status === 'published' && listing.public_visible !== true ? 'hidden' : listing.listing_status;
         },
@@ -22672,6 +22784,7 @@
           // A new enquiry alone should never interrupt an edit.
           return JSON.stringify([unit.unit_id, unit.property_id, unit.landlord_id, unit.publishing_scope,
             unit.unit_status, unit.monthly_rent, unit.currency_code, unit.bedrooms, unit.bathrooms,
+            unit.listing_eligible, unit.lease_end_date, unit.non_renewal_confirmed, unit.confirmation_lease_id,
             unit.listing_id, unit.listing_status, unit.public_visible, unit.listing_title, unit.listing_summary,
             unit.public_area, unit.availability_status, unit.available_from, unit.show_rent, unit.show_photos,
             unit.photo_paths, unit.photo_urls]);
@@ -22732,9 +22845,12 @@
           if (!form.unitId || !unit) return 'Select the unit you want to list.';
           if (this.listingEditorChanged(form, unit)) return 'The listing or unit has changed. Reopen the listing to check the latest details.';
           if (form.status !== 'published') return '';
+          const blocked = this.listingBlockReason(unit);
+          if (blocked) return blocked;
           if (this.listingNeedsReview(form, unit) && form.reviewed !== true) return 'Review before republishing';
-          if (form.availabilityStatus === 'available' && unit.unit_status !== 'vacant') {
-            return 'Only vacant units can be listed as available now. Choose Available soon or save without publishing.';
+          if (unit.unit_status === 'occupied'
+            && (form.availabilityStatus !== 'available_soon' || form.availableFrom !== this.listingAfterLease(unit))) {
+            return 'Available Soon must start the day after the confirmed lease ends.';
           }
 
           const missing = [];
@@ -22871,8 +22987,8 @@
             title: unit.listing_title || `${unit.property_name} / Unit ${unit.unit_number}`,
             summary: unit.listing_summary || '',
             publicArea: unit.public_area || unit.city || '',
-            availabilityStatus: unit.availability_status || (unit.unit_status === 'vacant' ? 'available' : 'available_soon'),
-            availableFrom: unit.available_from || '',
+            availabilityStatus: unit.unit_status === 'occupied' ? 'available_soon' : (unit.availability_status || 'available'),
+            availableFrom: unit.unit_status === 'occupied' ? this.listingAfterLease(unit) : (unit.available_from || ''),
             showRent: unit.show_rent !== false,
             showPhotos: unit.show_photos !== false,
             legacyPhotoUrls: Array.isArray(unit.photo_urls) ? [...unit.photo_urls] : [],
@@ -22891,11 +23007,12 @@
             profile?.country_id, profile?.country_ids, this.permissions.all_properties, this.permissions.property_ids,
             profile?.staff_type, this.permissions.can_publish_listings, this.canViewUnitListings(),
             this.permissions.can_manage_leads, this.permissions.can_schedule_viewings,
+            this.permissions.can_view_leases, this.permissions.can_edit_leases,
             this.canManageLeads(), this.canScheduleViewings(),
             ['management_leader', 'management_staff'].includes(profile?.role) && this.managementContext.relationships.map(grant => [
               grant.landlord_id, grant.status, grant.all_properties, grant.property_ids,
               grant.can_view_properties, grant.can_view_units, grant.can_publish_listings,
-              grant.can_manage_leads, grant.can_schedule_viewings
+              grant.can_manage_leads, grant.can_schedule_viewings, grant.can_view_leases, grant.can_edit_leases
             ])
           ]);
         },
@@ -23029,7 +23146,11 @@
               const { error: cleanupError } = await supabaseClient.storage.from(LISTING_PHOTO_BUCKET).remove(uploadedPaths);
               if (cleanupError) console.error('[Mushavo Homes listings] orphan photo cleanup failed', cleanupError);
             }
-            if (this.leads.listingForm === form) this.leads.error = this.friendlyDatabaseError(error, 'Listing could not be saved.');
+            if (this.leads.listingForm === form) {
+              if (error?.code === '22023' || error?.code === '42501') {
+                this.leads.error = 'Refresh the listing and check the current lease and publishing permissions.';
+              } else this.leads.error = this.friendlyDatabaseError(error, 'Listing could not be saved.');
+            }
           } finally {
             this.leads.saving = false;
           }
