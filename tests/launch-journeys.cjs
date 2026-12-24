@@ -3974,8 +3974,13 @@ for (const [kind,role] of [
         if (width <= 390 && name !== 'Language') assert.ok(found[0].width >= 44 && found[0].height >= 44,label+' '+name);
       }
       if (kind === 'IPM' && width === 1024) {
-        const title = await header.locator('[x-text="pageTitle"]').boundingBox();
-        assert.ok(title && title.width >= 75 && title.height <= 24,'IPM dashboard title fits on one line');
+        // An IPM starts on Landlords. Open the dashboard before measuring its title.
+        await shell.locator('#landlord-staff-sidebar').getByRole('button',{name:'Dashboard',exact:true}).click();
+        const title = header.getByText('Dashboard',{exact:true});
+        await title.waitFor();
+        assert.ok(await title.evaluate(el => el.scrollWidth <= el.clientWidth + 1 &&
+          el.getBoundingClientRect().height <= parseFloat(getComputedStyle(el).lineHeight) + 1),
+          'IPM dashboard title fits on one line');
       }
       if (!menu) await shell.locator(role === 'tenant' ? 'header nav button' : '#landlord-staff-sidebar button').first().waitFor();
       if (width === 360) {
