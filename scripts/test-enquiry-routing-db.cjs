@@ -263,11 +263,11 @@ test('Available Units routes enquiries by property and independently checks ever
       update management_landlord_requests set status='pending',reviewed_by=null,reviewed_at=null where id=#33`);
     await login(6);
     await approve('management',33,null,{});
-    assert.deepEqual(await summary(5),{total:1,enquiries_enabled:false,public_visible:true});
+    assert.deepEqual(await summary(5),{total:1,enquiries_enabled:false,public_visible:false});
     await blocked(1,2);
     await login(1);
     await approve('staff',31,[12],{});
-    assert.deepEqual(await summary(2),{total:1,enquiries_enabled:false,public_visible:true});
+    assert.deepEqual(await summary(2),{total:1,enquiries_enabled:false,public_visible:false});
     await login();
     await exec(`update staff_permissions set status='suspended' where staff_profile_id=#2;
       insert into auth.users(id,email,email_confirmed_at) values (#40,'replacement@example.invalid',now());
@@ -290,6 +290,7 @@ test('Available Units routes enquiries by property and independently checks ever
     await blocked(2,2);
     await login();
     await install(db,migration);
+    await install(db,read('supabase/migrations/20261224160000_listing_handover.sql'));
     await login(1);
     assert.equal((await summary(2)).total,2);
     await blocked(40,2);

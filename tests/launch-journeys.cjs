@@ -3427,6 +3427,10 @@ for (const [plan,width] of [['free',390],['growth',1366]]) {
     assert.equal(await live.getByRole('link',{name:'View public page'}).count(),1);
     assert.equal(await live.getByRole('button',{name:'Schedule'}).count(),0);
     assert.match(await live.innerText(),/Available soon/i);
+    const paused = cards.filter({hasText:'Paused vacancy'});
+    assert.ok(await paused.locator('[data-listing-paused]').isVisible());
+    assert.doesNotMatch(await paused.innerText(),/Choose Edit listing/);
+    assert.equal(await paused.getByRole('link',{name:'View public page'}).count(),0);
     await live.locator('summary').click();
     await live.getByText('Market Hill',{exact:true}).waitFor();
     await live.getByText('A quiet courtyard',{exact:true}).waitFor();
@@ -3538,6 +3542,60 @@ for (const [kind,role,scope] of [
     assert.deepEqual(writes.map(c => c.body.p_unit_id),free?[]:[units[0].unit_id]);
   });
 }
+
+test('a replacement IPM checks a paused listing on mobile and confirms the final version before publishing', async t => {
+  const owner={id:randomUUID(),full_name:'Test owner'};
+  const grant={id:randomUUID(),staff_profile_id:user.id,landlord_id:owner.id,landlord:owner,
+    status:'approved',all_properties:true,can_view_properties:true,can_view_units:true,
+    can_publish_listings:true,can_manage_leads:false};
+  const listing={landlord_id:owner.id,property_id:randomUUID(),property_name:'Courtyard',unit_id:randomUUID(),
+    unit_number:'A1',unit_status:'vacant',monthly_rent:650,bathrooms:1,country_id:country.id,currency_code:'MYR',
+    listing_id:randomUUID(),listing_title:'Handover vacancy',listing_status:'paused',listing_summary:'Quiet courtyard',
+    public_area:'Market Hill',available_from:'2099-06-01',availability_status:'available',public_visible:false,
+    photo_urls:['https://example.invalid/previous.jpg'],publishing_scope:'ipm',can_publish:true,enquiries_enabled:false};
+  const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
+    if (call.path==='/rest/v1/profiles' && call.url.searchParams.has('id')) return healthy([{id:user.id,
+      role:'staff',email:user.email,full_name:'New manager',country_id:country.id,landlord_id:owner.id,
+      staff_type:'freelancer',staff_subscription_status:'active'}]);
+    if (call.path==='/rest/v1/staff_permissions') return healthy([grant]);
+    if (call.path==='/rest/v1/landlord_subscriptions') return healthy([{landlord_id:owner.id,status:'active',
+      subscription_plan:'growth',expires_at:'2099-01-01'}]);
+    if (call.path.endsWith('/get_manageable_listing_units')) return healthy([listing]);
+    if (call.path.endsWith('/upsert_unit_listing')) {
+      Object.assign(listing,{listing_status:call.body.p_status,public_visible:true,listing_title:call.body.p_title});
+      return healthy(listing.listing_id);
+    }
+    return accountReads(call,'staff');
+  }});
+  const button = name=>page.getByRole('button',{name,exact:true});
+  await page.setViewportSize({width:1366,height:900});
+  await visit('client.html');
+  await button('Listings').first().click();
+  await page.setViewportSize({width:390,height:844});
+  await page.locator('[data-listing-paused]:visible').waitFor();
+  await button('Edit listing').click();
+  const status=page.locator('select[x-model="leads.listingForm.status"]:visible');
+  assert.equal(await status.inputValue(),'paused');
+  await status.selectOption('published');
+  const review=page.locator('input[data-listing-review]:visible');
+  await review.waitFor();
+  const publish=button('Publish Listing');
+  assert.ok(await publish.isDisabled());
+  await review.check();
+  assert.ok(await publish.isEnabled());
+  await page.locator('input[x-model\\.trim="leads.listingForm.title"]:visible').fill('Reviewed unit');
+  assert.ok(await publish.isDisabled());
+  assert.equal(await review.isChecked(),false);
+  assert.equal(calls.some(c=>c.path.endsWith('/upsert_unit_listing')),false);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  await review.check();
+  await publish.click();
+  await page.getByRole('link',{name:'View public page'}).waitFor();
+  await page.locator('[data-enquiry-unavailable]:visible').waitFor();
+  assert.deepEqual(calls.filter(c=>c.path.endsWith('/upsert_unit_listing')).map(c=>
+    [c.body.p_unit_id,c.body.p_status,c.body.p_title]),[[listing.unit_id,'published','Reviewed unit']]);
+  assert.equal(calls.some(c=>c.path.endsWith('/get_listing_leads')),false);
+});
 
 test('a PMC leader can schedule only for the authorized property in a mixed portfolio',async t => {
   const company={id:randomUUID(),leader_profile_id:user.id,company_name:'Fixture PMC',subscription_status:'active'};

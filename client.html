@@ -5288,7 +5288,8 @@
                       <p class="mt-1 text-sm text-slate-500">Public listings hide the exact address and only show safe vacancy details.</p>
                       <p class="mt-1 text-xs font-medium text-amber-700">All fields marked *, at least one photo, and both public display options are required before a listing can be published. Drafts may be saved while incomplete.</p>
                     </div>
-                    <fieldset :disabled="leads.saving || leads.loading" class="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-4">
+                    <fieldset :disabled="leads.saving || leads.loading" class="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-4"
+                              @input="$event.target.hasAttribute('data-listing-review') || (leads.listingForm.reviewed = false)">
                       <label class="block xl:col-span-2">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Unit <span class="text-red-600">*</span></span>
                         <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="leads.listingForm.unitId" @change="syncListingFormUnit" x-effect='$nextTick(() => { $el.value = leads.listingForm.unitId ?? "" })'>
@@ -5347,7 +5348,13 @@
                               <img class="h-32 w-full object-cover" x-init="previewListingPhoto($el, path)" :alt="`Listing photo ${index + 1}`">
                               <div class="p-2">
                                 <button x-show="listingPhotoOwnedByCurrentUser(path)" class="text-xs font-semibold text-red-700 hover:underline" type="button" @click="removeStoredListingPhoto(index)">Remove photo</button>
-                                <span x-show="!listingPhotoOwnedByCurrentUser(path)" class="text-xs font-medium text-slate-500">Only the uploader can remove this photo.</span>
+                                <template x-if="!listingPhotoOwnedByCurrentUser(path)">
+                                  <div class="text-xs font-medium text-slate-500">
+                                    <button x-show="canDetachListingPhoto(path)" type="button" class="text-xs font-semibold text-red-700 hover:underline" @click="removeStoredListingPhoto(index)">Remove from listing</button>
+                                    <p x-show="canDetachListingPhoto(path)" class="mt-1">The uploader keeps the original file.</p>
+                                    <p x-show="!canDetachListingPhoto(path)">Only the uploader can remove this photo.</p>
+                                  </div>
+                                </template>
                               </div>
                             </article>
                           </template>
@@ -5371,9 +5378,21 @@
                         <label class="inline-flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" x-model="leads.listingForm.showRent"> Show rent publicly <span class="text-red-600">*</span></label>
                         <label class="inline-flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" x-model="leads.listingForm.showPhotos"> Show photos publicly <span class="text-red-600">*</span></label>
                       </div>
+                      <template x-if="selectedListingUnit() && listingEditorChanged()">
+                        <p role="alert" class="rounded-lg bg-amber-50 p-3 text-sm text-amber-900 md:col-span-2 xl:col-span-4">The listing or unit has changed. Reopen the listing to check the latest details.</p>
+                      </template>
+                      <template x-if="selectedListingUnit() && !listingEditorChanged() && listingNeedsReview()">
+                        <label class="block rounded-lg bg-amber-50 p-3 text-sm text-amber-900 md:col-span-2 xl:col-span-4">
+                          <span class="font-semibold">Review before republishing</span>
+                          <span class="mt-2 flex items-start gap-2">
+                            <input type="checkbox" data-listing-review class="mt-1" x-model="leads.listingForm.reviewed" required>
+                            <span>I checked the rent, availability, description and photos for this unit.</span>
+                          </span>
+                        </label>
+                      </template>
                     </fieldset>
                     <div class="mt-4 flex flex-wrap gap-2">
-                      <button class="rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-60" type="button" @click="saveUnitListing" :disabled="leads.saving || leads.loading || !canPublishListingUnit(selectedListingUnit())" x-text="leads.saving ? 'Saving...' : (leads.listingForm.status === 'published' ? 'Publish Listing' : 'Save Listing')"></button>
+                      <button class="rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-60" type="button" @click="saveUnitListing" :disabled="leads.saving || leads.loading || !canPublishListingUnit(selectedListingUnit()) || listingEditorChanged() || (listingNeedsReview() && !leads.listingForm.reviewed)" x-text="leads.saving ? 'Saving...' : (leads.listingForm.status === 'published' ? 'Publish Listing' : 'Save Listing')"></button>
                       <button class="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="resetListingForm" :disabled="leads.saving">Clear</button>
                     </div>
                   </section>
@@ -5383,6 +5402,7 @@
                       <div>
                         <h2 class="text-base font-bold text-slate-900">My Unit Listings</h2>
                         <p class="mt-1 text-sm text-slate-500">Check which units appear on the public Available Units page.</p>
+                        <p class="mt-1 text-xs text-slate-500">Listings pause automatically when the publisher loses access or a unit advertised as available now becomes occupied.</p>
                       </div>
                       <a x-show="savedUnitListings().some((listing) => listingDisplayStatus(listing) === 'published')" class="text-sm font-semibold text-emerald-700 hover:underline" href="available-units.html" target="_blank" rel="noopener">View public listings</a>
                     </div>
@@ -5453,6 +5473,12 @@
                               <span>Enquiries unavailable</span>
                               <span x-text="listingEnquiryNotice(listing)"></span>
                             </p>
+                          </template>
+                          <template x-if="listingDisplayStatus(listing) === 'paused'">
+                            <div data-listing-paused class="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+                              <p>This listing stays off the public page until an authorised publisher reviews and republishes it.</p>
+                              <p x-show="canPublishListingUnit(listing)" class="mt-1 font-medium">Choose Edit listing, check the details and set the status to Published.</p>
+                            </div>
                           </template>
                           <p x-show="listingDisplayStatus(listing) === 'hidden'" class="mt-3 text-sm font-medium text-amber-800">This listing is hidden from the public Available Units page.</p>
                           <p x-show="!canPublishListingUnit(listing)" class="mt-4 rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700" x-text="listingPermissionMessage(listing)"></p>
@@ -7934,6 +7960,8 @@
           listingForm: {
             unitId: '',
             status: 'draft',
+            reviewed: false,
+            savedVersion: '',
             title: '',
             summary: '',
             publicArea: '',
@@ -22640,6 +22668,23 @@
           return listing.listing_status === 'published' && listing.public_visible !== true ? 'hidden' : listing.listing_status;
         },
 
+        listingEditorVersion(unit) {
+          // A new enquiry alone should never interrupt an edit.
+          return JSON.stringify([unit.unit_id, unit.property_id, unit.landlord_id, unit.publishing_scope,
+            unit.unit_status, unit.monthly_rent, unit.currency_code, unit.bedrooms, unit.bathrooms,
+            unit.listing_id, unit.listing_status, unit.public_visible, unit.listing_title, unit.listing_summary,
+            unit.public_area, unit.availability_status, unit.available_from, unit.show_rent, unit.show_photos,
+            unit.photo_paths, unit.photo_urls]);
+        },
+
+        listingEditorChanged(form = this.leads.listingForm, unit = this.selectedListingUnit()) {
+          return Boolean(unit && form.savedVersion && form.savedVersion !== this.listingEditorVersion(unit));
+        },
+
+        listingNeedsReview(form = this.leads.listingForm, unit = this.selectedListingUnit()) {
+          return Boolean(unit && form.status === 'published' && ['paused', 'hidden'].includes(this.listingDisplayStatus(unit)));
+        },
+
         listingStatusLabel(status) {
           return ({ published: 'Published', draft: 'Draft', paused: 'Paused', hidden: 'Hidden' })[status] || 'Saved';
         },
@@ -22673,13 +22718,24 @@
           return Boolean(objectPath && this.profile?.id && String(objectPath).split('/')[0] === this.profile.id);
         },
 
+        canDetachListingPhoto(path) {
+          const unit = this.selectedListingUnit();
+          return unit?.listing_status === 'paused' && this.canPublishListingUnit(unit)
+            && !this.listingEditorChanged() && unit.photo_paths?.includes(path) && !this.listingPhotoOwnedByCurrentUser(path);
+        },
+
         listingPhotoCount(form = this.leads.listingForm) {
           return (form.photoPaths || []).length + (form.legacyPhotoUrls || []).length + (form.photoFiles || []).length;
         },
 
         validateListingForSave(form, unit) {
           if (!form.unitId || !unit) return 'Select the unit you want to list.';
+          if (this.listingEditorChanged(form, unit)) return 'The listing or unit has changed. Reopen the listing to check the latest details.';
           if (form.status !== 'published') return '';
+          if (this.listingNeedsReview(form, unit) && form.reviewed !== true) return 'Review before republishing';
+          if (form.availabilityStatus === 'available' && unit.unit_status !== 'vacant') {
+            return 'Only vacant units can be listed as available now. Choose Available soon or save without publishing.';
+          }
 
           const missing = [];
           if (!String(form.title || '').trim()) missing.push('title');
@@ -22706,6 +22762,7 @@
             if (this.listingPhotoCount() + uniqueFiles.length > MAX_LISTING_PHOTOS) {
               throw new Error(`A listing can have a maximum of ${MAX_LISTING_PHOTOS} photos.`);
             }
+            this.leads.listingForm.reviewed = false;
             this.leads.listingForm.photoFiles = [...this.leads.listingForm.photoFiles, ...uniqueFiles];
           } catch (error) {
             this.leads.error = error.message;
@@ -22715,23 +22772,28 @@
         },
 
         removePendingListingPhoto(index) {
+          this.leads.listingForm.reviewed = false;
           this.leads.listingForm.photoFiles.splice(index, 1);
         },
 
         removeStoredListingPhoto(index) {
           const objectPath = this.leads.listingForm.photoPaths[index];
-          if (!this.listingPhotoOwnedByCurrentUser(objectPath)) {
+          const owned = this.listingPhotoOwnedByCurrentUser(objectPath);
+          if (!owned && !this.canDetachListingPhoto(objectPath)) {
             this.leads.error = 'Only the person who uploaded this photo can remove it.';
             return;
           }
           this.leads.error = '';
+          this.leads.listingForm.reviewed = false;
           this.leads.listingForm.photoPaths.splice(index, 1);
-          if (!this.leads.listingForm.removedPhotoPaths.includes(objectPath)) {
+          // Removing another publisher's photo only detaches it. Never queue a Storage deletion.
+          if (owned && !this.leads.listingForm.removedPhotoPaths.includes(objectPath)) {
             this.leads.listingForm.removedPhotoPaths.push(objectPath);
           }
         },
 
         removeLegacyListingPhoto(index) {
+          this.leads.listingForm.reviewed = false;
           this.leads.listingForm.legacyPhotoUrls.splice(index, 1);
         },
 
@@ -22768,6 +22830,8 @@
           this.leads.listingForm = {
             unitId: '',
             status: 'draft',
+            reviewed: false,
+            savedVersion: '',
             title: '',
             summary: '',
             publicArea: '',
@@ -22802,6 +22866,8 @@
           this.leads.listingForm = {
             unitId: unit.unit_id,
             status: unit.listing_status || 'draft',
+            reviewed: false,
+            savedVersion: this.listingEditorVersion(unit),
             title: unit.listing_title || `${unit.property_name} / Unit ${unit.unit_number}`,
             summary: unit.listing_summary || '',
             publicArea: unit.public_area || unit.city || '',
