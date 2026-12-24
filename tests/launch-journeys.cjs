@@ -3895,6 +3895,11 @@ for (const [kind,role] of [
     if (role === 'staff' || role === 'management_staff') profile.landlord_id = owner.id;
     if (role === 'staff') profile.staff_type = kind === 'IPM' ? 'freelancer' : 'landlord';
     if (kind === 'IPM') profile.staff_subscription_status = 'active';
+    const otherOwner = {id:randomUUID(),full_name:'Second Fixture Owner'};
+    if (kind === 'IPM') {
+      owner.full_name = 'Fixture Owner of the Long Portfolio Name';
+      profile.full_name = 'Fixture Member with a Long Account Name';
+    }
     const property = {id:randomUUID(),name:'Fixture Court',landlord_id:owner.id,country_id:country.id};
     const company = {id:randomUUID(),leader_profile_id:kind === 'PMC leader' ? user.id : randomUUID(),
       country_id:country.id,subscription_status:'active',company_name:'Fixture Company'};
@@ -3908,6 +3913,10 @@ for (const [kind,role] of [
       management_landlord_permissions:[{...grant,management_company_id:company.id}],
       management_staff_permissions:[{...grant,company,management_company_id:company.id}]
     };
+    if (kind === 'IPM') {
+      tables.staff_permissions.push({...grant,id:randomUUID(),landlord_id:otherOwner.id,landlord:otherOwner});
+      tables.properties.push({...property,id:randomUUID(),name:'Second Court',landlord_id:otherOwner.id});
+    }
     if (role === 'tenant') {
       const tenant = {id:randomUUID(),landlord_id:owner.id,profile_id:user.id,full_name:profile.full_name,invite_accepted:true};
       tables.tenants = [tenant];
@@ -3916,6 +3925,11 @@ for (const [kind,role] of [
     }
     const {page,visit} = await journey(t,{session:session(),respond(call) {
       const name = call.path.split('/').pop();
+      if (kind === 'IPM' && name === 'switch_staff_landlord') {
+        assert.equal(call.body.p_landlord_id,otherOwner.id);
+        profile.landlord_id = otherOwner.id;
+        return healthy(true);
+      }
       if (name === 'profiles' && call.url.searchParams.has('id')) return healthy([profile]);
       if (call.method === 'GET' && tables[name]) return healthy(tables[name]);
       if (name === 'tenant_landlord_relationships') return healthy([{landlord_id:owner.id,landlord_name:owner.full_name}]);
@@ -3959,6 +3973,10 @@ for (const [kind,role] of [
         if (width <= 390 && name === 'Language') assert.ok(found[0].width <= 112,label+' language too wide');
         if (width <= 390 && name !== 'Language') assert.ok(found[0].width >= 44 && found[0].height >= 44,label+' '+name);
       }
+      if (kind === 'IPM' && width === 1024) {
+        const title = await header.locator('[x-text="pageTitle"]').boundingBox();
+        assert.ok(title && title.width >= 75 && title.height <= 24,'IPM dashboard title fits on one line');
+      }
       if (!menu) await shell.locator(role === 'tenant' ? 'header nav button' : '#landlord-staff-sidebar button').first().waitFor();
       if (width === 360) {
         for (const code of ['ms','zh','en']) {
@@ -3973,10 +3991,19 @@ for (const [kind,role] of [
         await drawer.waitFor({state:'hidden'});
       }
     }
-    if (kind === 'IPM') assert.equal(await header.getByLabel('Active landlord').inputValue(),owner.id);
+    if (kind === 'IPM') {
+      const switcher = header.getByLabel('Active landlord');
+      assert.equal(await switcher.inputValue(),owner.id);
+      await switcher.selectOption(otherOwner.id);
+      await page.setViewportSize({width:360,height:740});
+      const active = header.locator('[data-identity]').getByText(otherOwner.full_name);
+      await active.waitFor();
+      await language.selectOption('ms');
+      assert.equal(await active.getAttribute('title'),otherOwner.full_name);
+    }
     if (kind !== 'paid landlord') return;
     await shell.getByRole('button',{name:'Finance',exact:true}).first().click();
-    const fields = shell.locator('[x-model^="finance.filters."], [x-model\\.trim="finance.filters.search"]');
+    const fields = shell.locator('[data-finance-filters] :is(select, input)');
     await fields.first().waitFor();
     await shell.getByRole('heading',{name:'Finance',exact:true}).waitFor();
     await header.locator('[x-text="pageTitle"]').waitFor({state:'hidden'});

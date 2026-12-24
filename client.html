@@ -110,7 +110,10 @@
     input:focus, select:focus, textarea:focus {
       box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16), inset 0 1px 0 rgba(255,255,255,0.8) !important;
     }
-    button, a, input, select, textarea { transition: all 160ms ease; }
+    /* Never animate a tap target's geometry during a breakpoint change. */
+    button, a, input, select, textarea {
+      transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+    }
     /* Shared client controls. Allow multiline labels, translated actions and zoom to grow. */
     :root { --control-height: 2.375rem; --panel-gap: 1rem; --field-inset: .75rem; }
     @media (max-width: 63.999rem), (any-pointer: coarse) {
@@ -119,7 +122,7 @@
     @media (max-width: 39.999rem) {
       :root { --panel-gap: .75rem; --field-inset: .625rem; }
     }
-    label > span.block.mb-2 { margin-bottom: .25rem; }
+    label > span.block.mb-2, label.block.mb-2[for] { margin-bottom: .25rem; }
     label.block > :is(input, select, textarea).mt-2 { margin-top: .25rem; }
     label.block, .grid > label { min-width: 0; }
     :is(input:not([type=checkbox], [type=radio], [type=file], [type=hidden], [type=range]), select):not([multiple]) {
@@ -201,6 +204,10 @@
     [data-account-bar] > div:first-child { flex: 1 1 0%; gap: .5rem; }
     [data-account-bar] > div:first-child > div { min-width: 0; gap: .375rem; }
     [data-account-bar] > div:last-child { gap: .5rem; }
+    @media (min-width: 64rem) {
+      /* Let the IPM actions wrap before they squeeze the page title. */
+      #landlord-staff-shell [data-account-bar] > div:first-child { min-width: 6rem; }
+    }
     [data-account-bar] button { white-space: nowrap; }
     [data-account-bar] :is(button[aria-label], .mushavo-language-control select),
     main[id] aside button[aria-label="Close navigation"] {
@@ -3003,14 +3010,14 @@
                     <img class="brand-logo h-24 w-auto max-w-[150px]" src="mushavo-logo.png" alt="Mushavo Homes logo">
                     <div data-identity>
                       <span class="max-w-[9rem] shrink truncate whitespace-nowrap text-sm font-bold uppercase leading-tight tracking-normal text-emerald-700 [overflow-wrap:normal]" x-text="accountRoleLabel()" :title="accountRoleLabel()"></span>
-                      <span class="truncate text-slate-600" x-show="toolbarLandlordName()" x-text="toolbarLandlordName()" :title="toolbarLandlordName()"></span>
+                      <span class="truncate text-slate-600" data-i18n-ignore x-show="toolbarLandlordName()" x-text="toolbarLandlordName()" :title="toolbarLandlordName()"></span>
                     </div>
                   </div>
                   <div class="hidden min-w-0 flex-wrap items-center gap-x-4 gap-y-1 lg:flex">
                     <p x-show="currentPage === 'dashboard'" class="text-sm font-semibold text-slate-900" x-text="pageTitle"></p>
-                    <span data-portfolio class="truncate text-slate-600" x-show="profile?.staff_type !== 'freelancer' && toolbarLandlordName()" x-text="toolbarLandlordName()" :title="toolbarLandlordName()"></span>
+                    <span data-portfolio data-i18n-ignore class="truncate text-slate-600" x-show="profile?.staff_type !== 'freelancer' && toolbarLandlordName()" x-text="toolbarLandlordName()" :title="toolbarLandlordName()"></span>
                     <span
-                      x-show="pmcCompanyName()"
+                      data-i18n-ignore x-show="pmcCompanyName()"
                       class="max-w-[14rem] truncate text-sm font-bold uppercase tracking-wide text-emerald-700 sm:max-w-[22rem] lg:max-w-[28rem]"
                       x-text="pmcCompanyName()"
                       :title="pmcCompanyName()">
@@ -3375,7 +3382,8 @@
                         <div data-country-lock class="relative rounded-lg focus:ring-2 focus:ring-emerald-500/20"
                              :tabindex="propertyUnit.market && !propertyUnit.market.multi_country ? 0 : null"
                              :aria-describedby="propertyUnit.market && !propertyUnit.market.multi_country ? 'property-country-tip' : null"
-                             @mouseenter="propertyUnit.countryHint = true" @mouseleave="propertyUnit.countryHint = false"
+                             @mouseenter="propertyUnit.countryHint = true" @mouseleave="if (!$el.matches(':focus')) propertyUnit.countryHint = false"
+                             @pointerup="if ($event.pointerType === 'touch' && propertyUnit.market && !propertyUnit.market.multi_country) { $el.focus({ preventScroll: true }); propertyUnit.countryHint = true }"
                              @focus="propertyUnit.countryHint = true" @blur="propertyUnit.countryHint = false"
                              @click="propertyUnit.countryHint = true" @click.outside="propertyUnit.countryHint = false"
                              @keydown.escape="propertyUnit.countryHint = false">
@@ -6668,7 +6676,7 @@
               </button>
             </div>
             <div class="hidden min-w-0 flex-wrap items-center justify-end gap-2 md:flex">
-              <span data-tenant-name :title="tenant.tenantRow?.full_name || profile?.full_name || 'Tenant'" class="hidden rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-900 sm:inline-flex" x-text="tenant.tenantRow?.full_name || profile?.full_name || 'Tenant'"></span>
+              <span data-tenant-name data-i18n-ignore :title="tenant.tenantRow?.full_name || profile?.full_name || 'Tenant'" class="hidden rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-900 sm:inline-flex" x-text="tenant.tenantRow?.full_name || profile?.full_name || 'Tenant'"></span>
               <a class="rounded-lg px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50" :href="supportMailto()">Contact Support</a>
               <button class="relative rounded-lg border border-slate-200 bg-white p-2 text-slate-700 hover:bg-slate-50" type="button" @click.prevent.stop="navigate('tenant-notifications', $event)" aria-label="Notifications">
                 <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
