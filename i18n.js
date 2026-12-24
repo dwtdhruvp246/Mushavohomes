@@ -684,6 +684,21 @@
       'Property currency': 'Mata wang hartanah',
       'Filter by property country': 'Tapis mengikut negara hartanah',
       'Properties by country': 'Hartanah mengikut negara',
+      'Net platform cash receipts': 'Terimaan tunai bersih platform',
+      'Cash totals unavailable': 'Jumlah tunai tidak tersedia',
+      'No cash movements': 'Tiada aliran tunai',
+      'this month (UTC)': 'bulan ini (UTC)',
+      'Open Enquiries': 'Pertanyaan terbuka',
+      'total enquiries': 'jumlah pertanyaan',
+      'Open Notes': 'Nota terbuka',
+      'assigned to you': 'ditugaskan kepada anda',
+      'done': 'selesai',
+      'active': 'aktif',
+      'trial': 'percubaan',
+      'Expired': 'Tamat tempoh',
+      'Outstanding Rent': 'Baki sewa tertunggak',
+      'Based on outstanding rent periods and verified rent payments only.': 'Hanya berdasarkan tempoh sewa tertunggak dan bayaran sewa yang disahkan.',
+      'No inspection records yet.': 'Belum ada rekod pemeriksaan.',
       'Registered country': 'Negara pendaftaran',
       'Landlord country': 'Negara tuan rumah',
       'Account currency': 'Mata wang akaun',
@@ -1430,6 +1445,21 @@
       'Property currency': '房产货币',
       'Filter by property country': '按房产所在国家筛选',
       'Properties by country': '按国家统计房产',
+      'Net platform cash receipts': '平台净收款',
+      'Cash totals unavailable': '暂时无法获取现金总额',
+      'No cash movements': '暂无现金收支',
+      'this month (UTC)': '本月（UTC）',
+      'Open Enquiries': '待处理咨询',
+      'total enquiries': '咨询总数',
+      'Open Notes': '未完成的笔记',
+      'assigned to you': '已分配给你',
+      'done': '已完成',
+      'active': '有效',
+      'trial': '试用',
+      'Expired': '已过期',
+      'Outstanding Rent': '未付租金',
+      'Based on outstanding rent periods and verified rent payments only.': '仅根据未结清的租期和已核实的租金付款计算。',
+      'No inspection records yet.': '暂无检查记录。',
       'Registered country': '注册国家',
       'Landlord country': '房东所在国家',
       'Account currency': '账户货币',
@@ -2087,6 +2117,15 @@
     if (language === DEFAULT_LANGUAGE) return text;
     const dictionary = translations[language] || {};
     if (dictionary[text]) return dictionary[text];
+    const monthSuffix = ' this month (UTC)';
+    if (text.endsWith(monthSuffix)) {
+      const total = text.slice(0, -monthSuffix.length);
+      return (dictionary[total] || total) + ' ' + dictionary['this month (UTC)'];
+    }
+    const plans = text.match(/^(\d+) active, (\d+) trial$/);
+    if (plans) return `${plans[1]} ${dictionary.active}, ${plans[2]} ${dictionary.trial}`;
+    const enquiries = text.match(/^(\d+) total enquiries$/);
+    if (enquiries) return enquiries[1] + ' ' + dictionary['total enquiries'];
     const paidSuffix = text.match(/^(.*)\s-\s(Paid|Unpaid)$/);
     if (paidSuffix && dictionary[paidSuffix[2]]) return `${paidSuffix[1]} - ${dictionary[paidSuffix[2]]}`;
     const unitLabel = text.match(/^Unit\s+(.+)$/);

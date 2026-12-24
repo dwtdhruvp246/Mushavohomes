@@ -409,6 +409,117 @@
         overflow-x: hidden;
       }
     }
+
+    /* Dashboard summaries share one surface. Long values may wrap but never get clipped. */
+    :is([data-portfolio-summary], [data-admin-summary], [data-rent-summary]) {
+      --summary-line: 1px solid #e2e8f0;
+      --summary-inset: clamp(.625rem, 1.25vw, 1rem);
+      overflow-wrap: anywhere;
+      font-variant-numeric: tabular-nums;
+    }
+    :is([data-portfolio-summary], [data-admin-summary], [data-rent-summary]) :is(dt, dd, div, section) {
+      min-width: 0;
+    }
+    [data-portfolio-summary] dt { color: #475569; font-size: .8125rem; font-weight: 500; line-height: 1.15rem; }
+    [data-portfolio-summary] dd { font-weight: 700; line-height: 1.2; }
+    [data-portfolio-totals], [data-admin-totals], [data-rent-summary] {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    [data-portfolio-totals] > div, [data-admin-totals] > :is(div, button) {
+      padding: var(--summary-inset);
+    }
+    [data-portfolio-totals] > div:nth-child(even), [data-admin-totals] > :nth-child(2n of div, button) {
+      border-left: var(--summary-line);
+    }
+    [data-portfolio-totals] > div:nth-child(n+3), [data-admin-totals] > :nth-child(n+3 of div, button) {
+      border-top: var(--summary-line);
+    }
+    [data-portfolio-totals] > div { display: flex; align-items: center; justify-content: space-between; gap: .375rem; }
+    [data-portfolio-totals] dd { font-size: .8em; }
+    [data-pending-payments] { grid-column: 1 / -1; background: #fffbeb; }
+    [data-pending-payments] dt { color: #92400e; font-weight: 600; }
+    [data-portfolio-summary] > section {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: .25rem .5rem;
+      align-items: center;
+      padding: .5rem var(--summary-inset);
+      border-top: var(--summary-line);
+    }
+    [data-portfolio-summary] > section > :is(p, div, dl) { grid-column: 1 / -1; }
+    #owner-listings-summary > button { grid-area: 1 / 2; }
+    [data-portfolio-summary] section dl { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+    [data-portfolio-summary] section dl > div { display: flex; flex-direction: column; gap: .125rem; }
+    [data-portfolio-summary] section dd { font-size: 1.0625rem; }
+    [data-repair-summary] h2 { grid-column: 1 / -1; }
+    @media (min-width: 44rem) {
+      [data-portfolio-totals] { grid-template-columns: 1.1fr 1fr .9fr .85fr 1.5fr; }
+      [data-portfolio-totals] > div { flex-direction: column; align-items: flex-start; }
+      [data-portfolio-totals] > div + div { border-left: var(--summary-line); }
+      [data-portfolio-totals] > div:nth-child(n+3) { border-top: 0; }
+      [data-pending-payments] { grid-column: auto; border-radius: 0 .75rem 0 0; }
+      [data-portfolio-summary] > section { grid-template-columns: 9rem minmax(0,1fr) auto; padding-block: .375rem; }
+      [data-repair-summary] h2 { grid-column: 1; }
+      [data-portfolio-summary] > section > dl { grid-column: 2; }
+      [data-portfolio-summary] > section[data-repair-summary] { padding-block: .875rem; }
+      #owner-listings-summary > button { grid-column: 3; }
+      [data-portfolio-summary] section dl > div { flex-direction: row; align-items: baseline; gap: .5rem; }
+    }
+
+    [data-admin-totals] > :is(div, button) { display: grid; align-content: start; gap: .25rem; }
+    [data-admin-totals] .text-xs { display: flex; flex-wrap: wrap; gap: .125rem .625rem; }
+    [data-admin-totals] .font-bold { font-size: 1.375rem; line-height: 1.25; }
+    [data-admin-totals] div:nth-of-type(2) .font-bold { font-size: 1rem; }
+    [data-open-notes]:focus-visible { outline: 2px solid #047857; outline-offset: -2px; }
+    [data-admin-markets] { border-top: var(--summary-line); }
+    [data-admin-markets] > section { padding: .625rem var(--summary-inset); }
+    [data-admin-markets] > section > :is(select, p) { margin-top: .25rem; }
+    [data-admin-markets] > section:last-of-type { border-left: var(--summary-line); }
+    [data-admin-markets] p { display: flex; gap: .25rem .75rem; flex-wrap: wrap; }
+    [data-admin-markets] p > span { min-width: 0; }
+    [data-admin-markets] h2 > span + span { font-size: 1.125rem; }
+    @media (min-width: 48rem) {
+      [data-admin-totals] { grid-template-columns: .95fr 1.55fr 1fr 1.15fr; }
+      [data-admin-totals] > :nth-child(n+2 of div, button) { border-top: 0; border-left: var(--summary-line); }
+      [data-admin-totals] div:nth-of-type(2) .font-bold { font-size: 1.125rem; }
+    }
+    @media (min-width: 64rem) {
+      [data-admin-markets]:not([data-empty]) > section ~ section { border-left: var(--summary-line); }
+      [data-admin-markets][data-empty] { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    }
+
+    /* Tenant Home keeps the two balances, their dates and both actions together. */
+    /* On small screens the switcher already shows the full lease underneath the select. */
+    @media (max-width: 47.999rem) {
+      [data-tenant-home] [data-multiple-leases="true"] { display: none; }
+    }
+    [data-home-switcher] { margin-bottom: .75rem; padding: .75rem; }
+    [data-home-switcher] select { margin-top: .25rem; }
+    [data-tenant-home] > section:first-child { padding: .5rem .75rem; }
+    [data-tenant-home] > section:first-child .flex > div:first-child { flex-basis: 9rem; overflow-wrap: anywhere; }
+    [data-rent-summary] { padding: .75rem; gap: .25rem 1rem; }
+    [data-rent-summary] .font-bold { font-size: clamp(1rem, 2.4vw, 1.375rem); line-height: 1.35; }
+    [data-rent-summary] > div + div { border-left: var(--summary-line); padding-left: .75rem; }
+    [data-rent-summary] > p + p { padding-left: .75rem; }
+    [data-tenant-actions] { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    [data-tenant-actions] button { padding: .375rem .5rem; min-height: 2.75rem; text-align: center; overflow-wrap: anywhere; }
+    [data-tenant-details] > article { padding: .75rem; min-width: 0; }
+    [data-tenant-details] dl { margin-top: .5rem; }
+    [data-tenant-details] dd { min-width: 0; overflow-wrap: anywhere; }
+    [data-tenant-history].border { padding-inline: .75rem; }
+    [data-tenant-history] > div:first-child { flex-flow: row wrap; align-items: center; justify-content: space-between; gap: .25rem; margin-bottom: .25rem; }
+    [data-tenant-history] > div:first-child > div { flex: 1 1 10rem; }
+    @media (max-width: 39.999rem) {
+      [data-rent-summary] { column-gap: .625rem; }
+      [data-rent-summary] > p { grid-column: 1 / -1; }
+      [data-rent-summary] > p + p { padding: 0; }
+    }
+    @media (max-width: 21.999rem) {
+      [data-rent-summary], [data-tenant-actions] { grid-template-columns: minmax(0, 1fr); }
+      [data-rent-summary] > div + div { border-left: 0; padding-left: 0; }
+      [data-rent-summary] > div { display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
+    }
   </style>
 </head>
 <body class="min-h-screen overflow-x-hidden bg-slate-50 text-slate-900 antialiased">
@@ -763,26 +874,58 @@
             <div class="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" x-text="admin.error"></div>
           </template>
 
-          <div class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-            <template x-for="card in adminDashboardCards()" :key="card.label">
-              <div class="flex min-h-[96px] min-w-0 flex-col rounded-2xl border border-white/70 bg-white/75 p-3 shadow-soft backdrop-blur-xl sm:min-h-0 sm:p-5">
-                <p class="text-[13px] font-medium leading-tight text-slate-500 sm:text-sm" x-text="card.label"></p>
-                <p class="mt-1 text-[clamp(1.625rem,8vw,2rem)] font-bold leading-none sm:mt-2 sm:text-3xl sm:leading-normal" :class="card.className" x-text="card.value"></p>
-                <p class="mt-1 text-[11px] leading-tight text-slate-500 sm:text-xs" x-text="card.caption"></p>
-              </div>
-            </template>
-          </div>
-
-          <section x-show="adminPropertyMarkets().length" class="mt-4 rounded-2xl border border-white/70 bg-white/75 p-3 shadow-soft sm:mt-6 sm:p-5">
-            <h2 class="text-base font-bold text-slate-900">Properties by country</h2>
-            <dl class="mt-3 flex flex-wrap gap-3">
-              <template x-for="market in adminPropertyMarkets()" :key="market.id">
-                <div class="flex items-center gap-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm">
-                  <dt class="text-slate-700" x-text="market.name"></dt>
-                  <dd class="font-bold text-emerald-700" x-text="market.count"></dd>
+          <section data-admin-summary class="min-h-[96px] rounded-xl border border-slate-200 bg-white shadow-soft">
+            <div data-admin-totals>
+              <template x-for="card in adminDashboardCards()" :key="card.label">
+                <div class="min-w-0">
+                  <p class="text-sm font-medium text-slate-600" x-text="card.label"></p>
+                  <p class="font-bold" :class="card.className" x-text="card.value"></p>
+                  <p class="text-xs text-slate-600" x-text="card.caption"></p>
                 </div>
               </template>
-            </dl>
+              <button data-open-notes type="button" class="text-left text-emerald-700 hover:bg-emerald-50 focus:ring-2 focus:ring-emerald-500" @click.prevent.stop="navigate('admin-notes', $event)">
+                <span class="flex items-center gap-1 text-sm font-semibold">
+                  <span>Open Notes</span>
+                  <svg class="h-4 w-4" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </span>
+                <span class="block font-bold" x-text="adminNoteSummary().open"></span>
+                <span class="block text-xs text-slate-600">
+                  <span><span x-text="adminNoteSummary().assigned"></span> <span>assigned to you</span></span>
+                  <span><span x-text="adminNoteSummary().done"></span> <span>done</span></span>
+                </span>
+              </button>
+            </div>
+            <div data-admin-markets :data-empty="adminPropertyMarkets().length ? null : 'true'" class="grid grid-cols-2 lg:grid-cols-3">
+              <section x-show="adminPropertyMarkets().length" class="col-span-2 min-w-0 lg:col-span-1">
+                <h2 id="admin-market-heading" class="text-sm font-semibold text-slate-900">Properties by country</h2>
+                <template x-if="adminPropertyMarkets().length === 1">
+                  <p class="text-sm text-slate-700">
+                    <span data-i18n-ignore x-text="adminPropertyMarkets()[0]?.name"></span>
+                    <strong class="text-emerald-700" x-text="adminPropertyMarkets()[0]?.count"></strong>
+                  </p>
+                </template>
+                <!-- This selection only displays property counts. It cannot change the Finance market. -->
+                <select x-show="adminPropertyMarkets().length > 1" aria-labelledby="admin-market-heading" class="w-full rounded-lg border border-slate-200 bg-white text-sm">
+                  <template x-for="market in adminPropertyMarkets()" :key="market.id">
+                    <option :value="market.id" x-text="market.name + ' · ' + market.count"></option>
+                  </template>
+                </select>
+              </section>
+              <template x-for="partner in ['ipm', 'pmc'].map(type => ({type, ...adminPartnerSummary(type)}))" :key="partner.type">
+                <section class="min-w-0">
+                  <h2 class="flex items-center gap-2 text-sm font-bold text-slate-900 sm:text-base">
+                    <span x-text="partner.type.toUpperCase()"></span>
+                    <span class="text-emerald-700" x-text="partner.total"></span>
+                  </h2>
+                  <p class="text-xs text-slate-600">
+                    <span><span>Active</span> <strong x-text="partner.active"></strong></span>
+                    <span x-show="partner.trial"><span>Trial</span> <strong x-text="partner.trial"></strong></span>
+                    <span><span>Expired</span> <strong x-text="partner.expired"></strong></span>
+                    <span><span>Suspended</span> <strong x-text="partner.suspended"></strong></span>
+                  </p>
+                </section>
+              </template>
+            </div>
           </section>
 
           <div class="mt-4 grid gap-4 sm:mt-6 sm:gap-6 xl:grid-cols-2">
@@ -832,29 +975,6 @@
             </section>
           </div>
 
-          <div class="mt-4 grid grid-cols-2 gap-3 sm:mt-6 sm:gap-6 lg:grid-cols-3">
-            <section class="col-span-2 rounded-2xl border border-white/70 bg-white/75 p-3 shadow-soft backdrop-blur-xl sm:p-5 lg:col-span-1">
-              <div class="flex items-start justify-between gap-3">
-                <div>
-                  <h2 class="text-base font-bold text-slate-900">Notes</h2>
-                  <p class="mt-1 text-sm text-slate-500" x-text="`${adminNoteSummary().open} open, ${adminNoteSummary().done} done`"></p>
-                </div>
-                <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click.prevent.stop="navigate('admin-notes', $event)">Open Notes</button>
-              </div>
-              <p class="mt-3 text-[clamp(1.625rem,8vw,2rem)] font-bold leading-none text-slate-900 sm:mt-5 sm:text-3xl sm:leading-normal" x-text="adminNoteSummary().assigned"></p>
-              <p class="mt-1 text-xs text-slate-500">notes assigned to you</p>
-            </section>
-            <section class="min-w-0 rounded-2xl border border-white/70 bg-white/75 p-3 shadow-soft backdrop-blur-xl sm:p-5">
-              <h2 class="text-sm font-bold text-slate-900 sm:text-base">IPM</h2>
-              <p class="mt-3 text-[clamp(1.625rem,8vw,2rem)] font-bold leading-none text-slate-900 sm:mt-5 sm:text-3xl sm:leading-normal" x-text="adminPartnerSummary('ipm').total"></p>
-              <p class="mt-1 text-[11px] leading-tight text-slate-500 sm:text-xs" x-text="`${adminPartnerSummary('ipm').active} active, ${adminPartnerSummary('ipm').expired} expired, ${adminPartnerSummary('ipm').suspended} suspended`"></p>
-            </section>
-            <section class="min-w-0 rounded-2xl border border-white/70 bg-white/75 p-3 shadow-soft backdrop-blur-xl sm:p-5">
-              <h2 class="text-sm font-bold text-slate-900 sm:text-base">PMC</h2>
-              <p class="mt-3 text-[clamp(1.625rem,8vw,2rem)] font-bold leading-none text-slate-900 sm:mt-5 sm:text-3xl sm:leading-normal" x-text="adminPartnerSummary('pmc').total"></p>
-              <p class="mt-1 text-[11px] leading-tight text-slate-500 sm:text-xs" x-text="`${adminPartnerSummary('pmc').active} active, ${adminPartnerSummary('pmc').expired} expired, ${adminPartnerSummary('pmc').suspended} suspended`"></p>
-            </section>
-          </div>
         </section>
 
         <section x-show="currentPage === 'admin-notes'" id="super-admin-notes" class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 xl:max-w-[calc(100vw-4rem)] 2xl:max-w-[1800px]">
@@ -3085,81 +3205,81 @@
                     </div>
                   </section>
 
-                  <div class="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
-                    <article class="flex min-h-[88px] min-w-0 flex-col justify-between rounded-xl border border-slate-200 bg-white p-3 shadow-soft sm:min-h-0 sm:p-5">
-                      <p class="text-[13px] font-medium leading-tight text-slate-500 sm:text-sm">Total Properties</p>
-                      <p class="mt-1 text-[clamp(1.625rem,8vw,2rem)] font-bold leading-none text-slate-900 sm:mt-2 sm:text-3xl sm:leading-normal" x-text="dashboard.stats.properties"></p>
-                    </article>
-                    <article class="flex min-h-[88px] min-w-0 flex-col justify-between rounded-xl border border-slate-200 bg-white p-3 shadow-soft sm:min-h-0 sm:p-5">
-                      <p class="text-[13px] font-medium leading-tight text-slate-500 sm:text-sm">Total Units</p>
-                      <p class="mt-1 text-[clamp(1.625rem,8vw,2rem)] font-bold leading-none text-slate-900 sm:mt-2 sm:text-3xl sm:leading-normal" x-text="dashboard.stats.units"></p>
-                    </article>
-                    <article class="flex min-h-[88px] min-w-0 flex-col justify-between rounded-xl border border-slate-200 bg-white p-3 shadow-soft sm:min-h-0 sm:p-5">
-                      <p class="text-[13px] font-medium leading-tight text-slate-500 sm:text-sm">Occupied</p>
-                      <p class="mt-1 text-[clamp(1.625rem,8vw,2rem)] font-bold leading-none text-emerald-700 sm:mt-2 sm:text-3xl sm:leading-normal" x-text="dashboard.stats.occupied"></p>
-                    </article>
-                    <article class="flex min-h-[88px] min-w-0 flex-col justify-between rounded-xl border border-slate-200 bg-white p-3 shadow-soft sm:min-h-0 sm:p-5">
-                      <p class="text-[13px] font-medium leading-tight text-slate-500 sm:text-sm">Vacant</p>
-                      <p class="mt-1 text-[clamp(1.625rem,8vw,2rem)] font-bold leading-none text-red-700 sm:mt-2 sm:text-3xl sm:leading-normal" x-text="dashboard.stats.vacant"></p>
-                    </article>
-                    <article class="col-span-2 flex min-h-[88px] min-w-0 flex-col justify-between rounded-xl border border-slate-200 bg-white p-3 shadow-soft sm:min-h-0 sm:p-5 xl:col-span-1">
-                      <p class="text-[13px] font-medium leading-tight text-slate-500 sm:text-sm">Pending Submissions</p>
-                      <p class="mt-1 text-[clamp(1.625rem,8vw,2rem)] font-bold leading-none text-amber-700 sm:mt-2 sm:text-3xl sm:leading-normal" x-text="dashboard.stats.pendingSubmissions"></p>
-                    </article>
-                  </div>
+                  <section data-portfolio-summary class="rounded-xl border border-slate-200 bg-white shadow-soft">
+                    <dl data-portfolio-totals class="text-[clamp(1.5rem,7vw,2rem)]">
+                      <div>
+                        <dt>Total Properties</dt>
+                        <dd x-text="dashboard.stats.properties"></dd>
+                      </div>
+                      <div>
+                        <dt>Total Units</dt>
+                        <dd x-text="dashboard.stats.units"></dd>
+                      </div>
+                      <div>
+                        <dt>Occupied</dt>
+                        <dd class="text-emerald-700" x-text="dashboard.stats.occupied"></dd>
+                      </div>
+                      <div>
+                        <dt>Vacant</dt>
+                        <dd class="text-red-700" x-text="dashboard.stats.vacant"></dd>
+                      </div>
+                      <div data-pending-payments>
+                        <dt>Pending Submissions</dt>
+                        <dd class="text-amber-700" x-text="dashboard.stats.pendingSubmissions"></dd>
+                      </div>
+                    </dl>
 
-                  <template x-if="ownerListingDashboardActive() && (!dashboard.listings.ownerId || dashboard.listings.ownerId === profile.id)">
-                    <section id="owner-listings-summary" aria-labelledby="owner-listings-title" :aria-busy="dashboard.listings.loading" class="rounded-xl border border-slate-200 bg-white p-3 shadow-soft sm:p-5">
-                      <div class="flex flex-wrap items-center justify-between gap-2">
+                    <template x-if="ownerListingDashboardActive() && (!dashboard.listings.ownerId || dashboard.listings.ownerId === profile.id)">
+                      <section id="owner-listings-summary" aria-labelledby="owner-listings-title" :aria-busy="dashboard.listings.loading">
                         <h2 id="owner-listings-title" class="text-sm font-semibold text-slate-900">Available Units</h2>
+                        <dl>
+                          <div>
+                            <dt>Live</dt>
+                            <dd data-listing-count="published" class="text-emerald-700" x-text="dashboard.listings.counts?.published ?? '—'"></dd>
+                          </div>
+                          <div>
+                            <dt>Draft</dt>
+                            <dd data-listing-count="draft" x-text="dashboard.listings.counts?.draft ?? '—'"></dd>
+                          </div>
+                          <div>
+                            <dt>Paused</dt>
+                            <dd data-listing-count="paused" x-text="dashboard.listings.counts?.paused ?? '—'"></dd>
+                          </div>
+                          <div>
+                            <dt>Hidden</dt>
+                            <dd data-listing-count="hidden" :class="dashboard.listings.counts?.hidden ? 'text-amber-700' : 'text-slate-900'" x-text="dashboard.listings.counts?.hidden ?? '—'"></dd>
+                          </div>
+                        </dl>
                         <button type="button" class="inline-flex items-center gap-1 rounded-lg px-2 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 focus:ring-2 focus:ring-emerald-500" @click.prevent.stop="navigate('leads', $event)">
                           <span>View listings</span>
                           <svg class="h-4 w-4" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
                         </button>
-                      </div>
-                      <dl class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
-                        <div class="min-w-0 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5">
-                          <dt class="text-xs font-medium text-emerald-800 sm:text-sm">Live</dt>
-                          <dd data-listing-count="published" class="mt-1 text-2xl font-bold leading-none text-emerald-700" x-text="dashboard.listings.counts?.published ?? '—'"></dd>
+                        <p role="status" x-show="dashboard.listings.loading" class="text-sm text-slate-600">Loading your listings...</p>
+                        <p x-show="dashboard.listings.counts && !Object.values(dashboard.listings.counts).some(Boolean)" class="text-sm text-slate-600">No unit listings have been saved yet.</p>
+                        <div x-show="dashboard.listings.error" class="flex flex-wrap items-center gap-2 text-sm">
+                          <span role="alert" class="text-red-700" x-text="dashboard.listings.error"></span>
+                          <button type="button" class="rounded-lg border border-slate-200 bg-white px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50" @click="loadOwnerListingSummary">Retry</button>
                         </div>
-                        <div class="min-w-0 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
-                          <dt class="text-xs font-medium text-slate-600 sm:text-sm">Draft</dt>
-                          <dd data-listing-count="draft" class="mt-1 text-2xl font-bold leading-none text-slate-900" x-text="dashboard.listings.counts?.draft ?? '—'"></dd>
+                      </section>
+                    </template>
+
+                    <section data-repair-summary aria-labelledby="repair-summary-title">
+                      <h2 id="repair-summary-title" class="text-sm font-semibold text-slate-900">Maintenance</h2>
+                      <dl>
+                        <div>
+                          <dt>Open</dt>
+                          <dd class="text-amber-700" x-text="dashboard.stats.maintenanceOpen"></dd>
                         </div>
-                        <div class="min-w-0 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
-                          <dt class="text-xs font-medium text-slate-600 sm:text-sm">Paused</dt>
-                          <dd data-listing-count="paused" class="mt-1 text-2xl font-bold leading-none text-slate-900" x-text="dashboard.listings.counts?.paused ?? '—'"></dd>
+                        <div>
+                          <dt>In Progress</dt>
+                          <dd x-text="dashboard.stats.maintenanceInProgress"></dd>
                         </div>
-                        <div class="min-w-0 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
-                          <dt class="text-xs font-medium text-slate-600 sm:text-sm">Hidden</dt>
-                          <dd data-listing-count="hidden" class="mt-1 text-2xl font-bold leading-none" :class="dashboard.listings.counts?.hidden ? 'text-amber-700' : 'text-slate-900'" x-text="dashboard.listings.counts?.hidden ?? '—'"></dd>
+                        <div>
+                          <dt>Resolved</dt>
+                          <dd class="text-emerald-700" x-text="dashboard.stats.maintenanceResolved"></dd>
                         </div>
                       </dl>
-                      <p role="status" x-show="dashboard.listings.loading" class="mt-3 text-sm text-slate-600">Loading your listings...</p>
-                      <p x-show="dashboard.listings.counts && !Object.values(dashboard.listings.counts).some(Boolean)" class="mt-3 text-sm text-slate-600">No unit listings have been saved yet.</p>
-                      <div x-show="dashboard.listings.error" class="mt-3 flex flex-wrap items-center gap-2 text-sm">
-                        <span role="alert" class="text-red-700" x-text="dashboard.listings.error"></span>
-                        <button type="button" class="rounded-lg border border-slate-200 bg-white px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50" @click="loadOwnerListingSummary">Retry</button>
-                      </div>
                     </section>
-                  </template>
-
-                  <section class="rounded-xl border border-slate-200 bg-white p-3 shadow-soft sm:p-5">
-                    <h2 class="text-sm font-semibold text-slate-900">Maintenance</h2>
-                    <div class="mt-3 grid grid-cols-3 gap-2 sm:mt-4 sm:gap-4">
-                      <article class="min-w-0 rounded-lg border border-slate-200 bg-slate-50 p-2.5 sm:p-4">
-                        <p class="text-xs font-medium leading-tight text-slate-500 sm:text-sm">Open</p>
-                        <p class="mt-1 text-[clamp(1.5rem,7vw,2rem)] font-bold leading-none text-amber-700 sm:mt-2 sm:text-3xl sm:leading-normal" x-text="dashboard.stats.maintenanceOpen"></p>
-                      </article>
-                      <article class="min-w-0 rounded-lg border border-slate-200 bg-slate-50 p-2.5 sm:p-4">
-                        <p class="text-xs font-medium leading-tight text-slate-500 sm:text-sm">In Progress</p>
-                        <p class="mt-1 text-[clamp(1.5rem,7vw,2rem)] font-bold leading-none text-slate-900 sm:mt-2 sm:text-3xl sm:leading-normal" x-text="dashboard.stats.maintenanceInProgress"></p>
-                      </article>
-                      <article class="min-w-0 rounded-lg border border-slate-200 bg-slate-50 p-2.5 sm:p-4">
-                        <p class="text-xs font-medium leading-tight text-slate-500 sm:text-sm">Resolved</p>
-                        <p class="mt-1 text-[clamp(1.5rem,7vw,2rem)] font-bold leading-none text-emerald-700 sm:mt-2 sm:text-3xl sm:leading-normal" x-text="dashboard.stats.maintenanceResolved"></p>
-                      </article>
-                    </div>
                   </section>
 
                   <template x-if="dashboard.error">
@@ -6734,7 +6854,8 @@
         </template>
 
         <section class="mx-auto w-full max-w-[1400px] p-3 pb-16 sm:p-4 xl:max-w-[calc(100vw-3rem)] 2xl:max-w-[1800px]">
-          <div x-show="tenant.leases.length && ['tenant-home','tenant-payments','tenant-maintenance'].includes(currentPage)" class="mb-4 min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-soft">
+          <div x-show="tenant.leases.length && (['tenant-payments','tenant-maintenance'].includes(currentPage) || (currentPage === 'tenant-home' && (tenant.leases.length > 1 || tenant.mustSelect || tenant.switchingLease)))"
+               :data-home-switcher="currentPage === 'tenant-home' ? 'true' : null" class="mb-4 min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-soft">
             <label for="tenant-lease" class="block text-sm font-semibold text-slate-900">Landlord, property and unit</label>
             <select id="tenant-lease" x-show="tenant.leases.length > 1 || tenant.mustSelect" class="mt-2 block w-full min-w-0 rounded-lg border border-slate-200 bg-slate-100 px-3 py-3 text-sm disabled:opacity-60"
               :disabled="tenant.loading || tenant.saving || tenant.switchingLease"
@@ -6753,41 +6874,39 @@
           </template>
 
           <template x-if="currentPage === 'tenant-home'">
-            <div class="space-y-4">
+            <div data-tenant-home>
               <section class="rounded-xl border border-slate-200 bg-white p-4 shadow-soft">
                 <div class="flex items-center justify-between gap-4">
                   <div>
                     <h1 class="text-xl font-bold text-slate-900" x-text="tenant.tenantRow?.full_name || profile?.full_name || 'Home'"></h1>
-                    <p class="mt-1 text-sm text-slate-500" x-text="tenantHomeSubtitle()"></p>
+                    <p class="mt-1 text-sm text-slate-500" x-show="!tenant.mustSelect && !tenant.switchingLease" :data-multiple-leases="tenant.leases.length > 1" x-text="tenantHomeSubtitle()"></p>
                   </div>
                   <button class="shrink-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="refreshCurrentPage">Refresh</button>
                 </div>
               </section>
 
-              <section class="grid gap-3 sm:grid-cols-2">
-                <article class="rounded-xl border border-slate-200 bg-white p-4 shadow-soft">
-                  <p class="text-sm font-medium text-slate-500">Outstanding Rent</p>
-                  <p class="mt-2 text-3xl font-bold text-slate-900" x-text="tenantBalanceLabel()"></p>
-                  <p class="mt-1 text-xs text-slate-500">Based on outstanding rent periods and verified rent payments only.</p>
-                </article>
-                <article class="rounded-xl border border-slate-200 bg-white p-4 shadow-soft">
-                  <p class="text-sm font-medium text-slate-500">Monthly Rent</p>
-                  <p class="mt-2 text-3xl font-bold text-emerald-700" x-text="formatCurrency(tenant.activeLease?.monthly_rent, tenant.activeLease?.currency_code)"></p>
-                  <p class="mt-1 text-xs text-slate-500" x-text="tenant.activeLease ? `${formatDate(tenant.activeLease.start_date)} - ${formatDate(tenant.activeLease.end_date)}` : 'No active lease'"></p>
-                </article>
+              <section data-rent-summary class="mt-3 rounded-xl sm:mt-4 border border-slate-200 bg-white shadow-soft">
+                <div>
+                  <p class="text-sm font-medium text-slate-600">Outstanding Rent</p>
+                  <p class="font-bold text-slate-900" x-text="tenantBalanceLabel()"></p>
+                </div>
+                <div>
+                  <p class="text-sm font-medium text-slate-600">Monthly Rent</p>
+                  <p class="font-bold text-emerald-700" x-text="formatCurrency(tenant.activeLease?.monthly_rent, tenant.activeLease?.currency_code)"></p>
+                </div>
+                <p class="text-xs text-slate-600">Based on outstanding rent periods and verified rent payments only.</p>
+                <p class="text-xs text-slate-600" x-text="tenant.activeLease ? `${formatDate(tenant.activeLease.start_date)} - ${formatDate(tenant.activeLease.end_date)}` : 'No active lease'"></p>
               </section>
 
-              <section class="grid gap-2 sm:grid-cols-2">
+              <section data-tenant-actions class="mt-3 grid gap-2 sm:grid-cols-2">
                 <button class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-left text-sm font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click.prevent.stop="navigate('tenant-payments', $event)" x-text="tenant.activeLease?.status === 'active' ? 'Submit Payment' : 'Payment history'">Submit Payment</button>
                 <button class="rounded-xl border border-slate-200 bg-white px-4 py-3 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click.prevent.stop="navigate('tenant-maintenance', $event)" x-text="tenant.activeLease?.status === 'active' ? 'New Maintenance Request' : 'Maintenance history'">New Maintenance Request</button>
               </section>
 
-              <section class="grid gap-3 lg:grid-cols-2">
+              <section data-tenant-details class="mt-3 grid gap-3 sm:mt-5 lg:grid-cols-2">
                 <article class="rounded-xl border border-slate-200 bg-white p-4 shadow-soft">
                   <h2 class="text-sm font-semibold text-slate-900">Unit Details</h2>
                   <dl class="mt-3 space-y-2 text-sm">
-                    <div class="flex justify-between gap-4"><dt class="text-slate-500">Property</dt><dd class="font-medium text-slate-900" x-text="tenantPropertyLabel()"></dd></div>
-                    <div class="flex justify-between gap-4"><dt class="text-slate-500">Unit</dt><dd class="font-medium text-slate-900" x-text="tenantUnitLabelFromActiveLease()"></dd></div>
                     <div class="flex justify-between gap-4"><dt class="text-slate-500">Address</dt><dd class="text-right font-medium text-slate-900" x-text="tenantPropertyAddress()"></dd></div>
                     <div class="flex justify-between gap-4"><dt class="text-slate-500">Landlord</dt><dd class="text-right font-medium text-slate-900" x-text="tenantLandlordName()"></dd></div>
                   </dl>
@@ -6818,16 +6937,16 @@
                 </article>
               </section>
 
-              <section class="rounded-xl border border-slate-200 bg-white p-4 shadow-soft">
+              <section data-tenant-history class="mt-3 rounded-xl border border-slate-200 bg-white p-2.5 shadow-soft">
                 <div class="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <h2 class="text-sm font-semibold text-slate-900">Inspection Records</h2>
-                    <p class="mt-1 text-sm text-slate-500">Review inspection notes, evidence, and signatures linked to your lease.</p>
+                    <p class="mt-1 text-sm text-slate-500" x-show="tenant.inspections.length">Review inspection notes, evidence, and signatures linked to your lease.</p>
                   </div>
                   <button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="loadTenantData">Refresh</button>
                 </div>
                 <template x-if="tenant.inspections.length === 0">
-                  <p class="py-3 text-center text-sm text-slate-500">No inspection records yet.</p>
+                  <p class="text-sm text-slate-500">No inspection records yet.</p>
                 </template>
                 <div x-show="tenant.inspections.length > 0" class="space-y-3">
                   <template x-for="inspection in tenant.inspections" :key="inspection.id">
@@ -6885,14 +7004,14 @@
                 </div>
               </section>
 
-              <section class="rounded-xl border border-slate-200 bg-white p-4 shadow-soft">
+              <section data-tenant-history class="mt-3 rounded-xl border border-slate-200 bg-white p-2.5 shadow-soft">
                 <div class="mb-2 flex items-center justify-between gap-4">
                   <h2 class="text-sm font-semibold text-slate-900">Recent Maintenance</h2>
                   <button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click.prevent.stop="navigate('tenant-maintenance', $event)">View All</button>
                 </div>
                 <div class="divide-y divide-slate-200">
                   <template x-if="tenant.maintenanceRequests.slice(0, 3).length === 0">
-                    <p class="py-3 text-center text-sm text-slate-500">No maintenance requests.</p>
+                    <p class="text-sm text-slate-500">No maintenance requests.</p>
                   </template>
                   <template x-for="request in tenant.maintenanceRequests.slice(0, 3)" :key="request.id">
                     <div class="py-2.5">
@@ -9923,12 +10042,10 @@
         adminDashboardCards() {
           const enquiries = this.restrictRowsToAdminStaffCountries(this.admin.enquiries || []);
           const openEnquiries = enquiries.filter(row => !['resolved', 'archived'].includes(row.status || 'new')).length;
-          const notes = this.adminNoteSummary();
           return [
             { label: 'Landlords', value: this.admin.stats.total, caption: `${this.admin.stats.active} active, ${this.admin.stats.trial} trial`, className: 'text-slate-900' },
             { label: 'Net platform cash receipts', value: this.adminCashTotal('net', 'all', 'all'), caption: `${this.adminCashTotal('net', 'month', 'all')} this month (UTC)`, className: 'text-emerald-700' },
-            { label: 'Open Enquiries', value: openEnquiries, caption: `${enquiries.length} total enquiries`, className: 'text-amber-700' },
-            { label: 'Open Notes', value: notes.open, caption: `${notes.assigned} assigned to you`, className: 'text-slate-900' }
+            { label: 'Open Enquiries', value: openEnquiries, caption: `${enquiries.length} total enquiries`, className: 'text-amber-700' }
           ];
         },
 
