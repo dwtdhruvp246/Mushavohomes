@@ -5228,12 +5228,13 @@
                   <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
                     <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
                       <div>
-                        <h1 class="text-xl font-bold text-slate-900">Leads</h1>
-                        <p class="mt-1 text-sm text-slate-500">Publish available units, review enquiries, and manage viewing follow-ups.</p>
+                        <h1 class="text-xl font-bold text-slate-900" x-text="listingPageTitle()"></h1>
+                        <p class="mt-1 text-sm text-slate-500" x-show="canManageLeads()">Review enquiries and manage viewing follow-ups.</p>
+                        <p class="mt-1 text-sm text-slate-500" x-show="!canViewUnitListings() && !canManageLeads()">You need listing permission for an assigned property.</p>
                       </div>
                       <div class="flex flex-wrap items-center justify-end gap-2">
-                        <button x-show="canPublishListings()" class="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-600" type="button" @click="toggleListingForm" x-text="leads.listingFormOpen ? 'Close Form' : 'Publish Unit Listing'"></button>
-                        <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="loadLeadsPage" :disabled="leads.loading">Refresh</button>
+                        <button x-show="canPublishListings()" class="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-600" type="button" @click="toggleListingForm" :disabled="leads.loading || leads.saving" x-text="leads.listingFormOpen ? 'Close Form' : 'Publish Unit Listing'"></button>
+                        <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="loadLeadsPage" :disabled="leads.loading || leads.saving">Refresh</button>
                       </div>
                     </div>
 
@@ -5251,12 +5252,12 @@
                       <p class="mt-1 text-sm text-slate-500">Public listings hide the exact address and only show safe vacancy details.</p>
                       <p class="mt-1 text-xs font-medium text-amber-700">All fields marked *, at least one photo, and both public display options are required before a listing can be published. Drafts may be saved while incomplete.</p>
                     </div>
-                    <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                    <fieldset :disabled="leads.saving || leads.loading" class="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-4">
                       <label class="block xl:col-span-2">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Unit <span class="text-red-600">*</span></span>
                         <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="leads.listingForm.unitId" @change="syncListingFormUnit" x-effect='$nextTick(() => { $el.value = leads.listingForm.unitId ?? "" })'>
                           <option value="">Select unit</option>
-                          <template x-for="unit in leads.units" :key="unit.unit_id">
+                          <template x-for="unit in publishableListingUnits()" :key="unit.unit_id">
                             <option :value="unit.unit_id" x-text="`${listingUnitLabel(unit)} - ${listingAskingRent(unit)}`"></option>
                           </template>
                         </select>
@@ -5334,33 +5335,40 @@
                         <label class="inline-flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" x-model="leads.listingForm.showRent"> Show rent publicly <span class="text-red-600">*</span></label>
                         <label class="inline-flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" x-model="leads.listingForm.showPhotos"> Show photos publicly <span class="text-red-600">*</span></label>
                       </div>
-                    </div>
+                    </fieldset>
                     <div class="mt-4 flex flex-wrap gap-2">
-                      <button class="rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-60" type="button" @click="saveUnitListing" :disabled="leads.saving" x-text="leads.saving ? 'Saving...' : (leads.listingForm.status === 'published' ? 'Publish Listing' : 'Save Listing')"></button>
-                      <button class="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="resetListingForm">Clear</button>
+                      <button class="rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-60" type="button" @click="saveUnitListing" :disabled="leads.saving || leads.loading || !canPublishListingUnit(selectedListingUnit())" x-text="leads.saving ? 'Saving...' : (leads.listingForm.status === 'published' ? 'Publish Listing' : 'Save Listing')"></button>
+                      <button class="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="resetListingForm" :disabled="leads.saving">Clear</button>
                     </div>
                   </section>
 
-                  <section x-show="canPublishListings()" class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
+                  <section x-show="canViewUnitListings()" class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
                     <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                       <div>
                         <h2 class="text-base font-bold text-slate-900">My Unit Listings</h2>
-                        <p class="mt-1 text-sm text-slate-500">These are your saved listings. Customer enquiries appear separately in the Leads table below.</p>
+                        <p class="mt-1 text-sm text-slate-500">Check which units appear on the public Available Units page.</p>
                       </div>
-                      <a x-show="savedUnitListings().some((listing) => listing.listing_status === 'published')" class="text-sm font-semibold text-emerald-700 hover:underline" href="available-units.html" target="_blank" rel="noopener">View public listings</a>
+                      <a x-show="savedUnitListings().some((listing) => listingDisplayStatus(listing) === 'published')" class="text-sm font-semibold text-emerald-700 hover:underline" href="available-units.html" target="_blank" rel="noopener">View public listings</a>
                     </div>
 
                     <div x-show="leads.loading" class="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-4 py-5 text-sm text-slate-500">Loading your listings...</div>
-                    <div x-show="!leads.loading && savedUnitListings().length === 0" class="mt-4 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 py-5 text-sm text-slate-500">No unit listings have been saved yet.</div>
+                    <div x-show="!leads.loading && !leads.error && !savedUnitListings().length" class="mt-4 rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 py-5 text-sm text-slate-500">No unit listings have been saved yet.</div>
+                    <p x-show="!leads.loading && !leads.error && !leads.units.length && isFreeActiveLandlordAccount()" class="mt-3 text-sm text-slate-600">Upgrade to a paid plan to publish listings for properties you manage yourself.</p>
+                    <template x-for="unit in unlistedReadOnlyProperties()" :key="unit.property_id">
+                      <div class="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
+                        <p class="break-words font-semibold text-slate-800" x-text="unit.property_name"></p>
+                        <p class="mt-1" x-text="listingPermissionMessage(unit)"></p>
+                      </div>
+                    </template>
                     <div x-show="!leads.loading && savedUnitListings().length" class="mt-4 grid gap-3 md:grid-cols-2">
                       <template x-for="listing in savedUnitListings()" :key="listing.listing_id">
-                        <article class="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                        <article class="min-w-0 break-words rounded-xl border border-slate-200 bg-slate-50/70 p-4">
                           <div class="flex items-start justify-between gap-3">
                             <div class="min-w-0">
                               <p class="truncate font-bold text-slate-900" x-text="listing.listing_title || `${listing.property_name} / Unit ${listing.unit_number}`"></p>
                               <p class="mt-1 text-xs text-slate-500" x-text="listingUnitLabel(listing)"></p>
                             </div>
-                            <span class="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold" :class="listingStatusBadgeClass(listing.listing_status)" x-text="listingStatusLabel(listing.listing_status)"></span>
+                            <span class="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold" :class="listingStatusBadgeClass(listingDisplayStatus(listing))" x-text="listingStatusLabel(listingDisplayStatus(listing))"></span>
                           </div>
                           <dl class="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4 md:grid-cols-2 xl:grid-cols-4">
                             <div><dt class="text-xs text-slate-500">Rent</dt><dd class="mt-1 font-semibold text-emerald-700" x-text="listingAskingRent(listing)"></dd></div>
@@ -5368,23 +5376,25 @@
                             <div><dt class="text-xs text-slate-500">Available from</dt><dd class="mt-1 font-semibold text-slate-700" x-text="listing.available_from ? formatDate(listing.available_from) : '-'"></dd></div>
                             <div><dt class="text-xs text-slate-500">Photos</dt><dd class="mt-1 font-semibold text-slate-700" x-text="(listing.photo_paths?.length || 0) + (listing.photo_urls?.length || 0)"></dd></div>
                           </dl>
-                          <div class="mt-4 flex flex-wrap gap-2">
-                            <button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100" type="button" @click="editUnitListing(listing)">Edit listing</button>
-                            <a x-show="listing.listing_status === 'published'" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" href="available-units.html" target="_blank" rel="noopener">View public page</a>
+                          <p x-show="listingDisplayStatus(listing) === 'hidden'" class="mt-3 text-sm font-medium text-amber-800">This listing is hidden from the public Available Units page.</p>
+                          <p x-show="!canPublishListingUnit(listing)" class="mt-4 rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700" x-text="listingPermissionMessage(listing)"></p>
+                          <div x-show="canPublishListingUnit(listing) || listingDisplayStatus(listing) === 'published'" class="mt-4 flex flex-wrap gap-2">
+                            <button x-show="canPublishListingUnit(listing)" :disabled="leads.loading || leads.saving" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100" type="button" @click="editUnitListing(listing)">Edit listing</button>
+                            <a x-show="listingDisplayStatus(listing) === 'published'" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" href="available-units.html" target="_blank" rel="noopener">View public page</a>
                           </div>
                         </article>
                       </template>
                     </div>
                   </section>
 
-                  <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <div x-show="canManageLeads()" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft"><p class="text-sm text-slate-500">New Leads</p><p class="mt-2 text-3xl font-bold text-amber-700" x-text="leadStats().new"></p></div>
                     <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft"><p class="text-sm text-slate-500">Viewing Requests</p><p class="mt-2 text-3xl font-bold text-slate-900" x-text="leadStats().viewing_requested"></p></div>
                     <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft"><p class="text-sm text-slate-500">Follow Ups</p><p class="mt-2 text-3xl font-bold text-orange-700" x-text="leadStats().follow_up"></p></div>
                     <div class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft"><p class="text-sm text-slate-500">Converted</p><p class="mt-2 text-3xl font-bold text-emerald-700" x-text="leadStats().converted"></p></div>
                   </div>
 
-                  <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
+                  <section x-show="canManageLeads()" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
                     <div class="grid gap-3 border-b border-slate-200 p-4 sm:grid-cols-2 lg:grid-cols-4">
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Status</span>
@@ -6197,7 +6207,8 @@
                                 <span class="font-semibold">Opens the Staff page only.</span>
                                 <span x-text="staffAccessNotice()"></span>
                               </p>
-                              <label class="flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" x-model="staff.form.canPublishListings"> Publish listings</label>
+                              <label class="flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" x-model="staff.form.canPublishListings" aria-describedby="staff-listing-scope"> Publish listings</label>
+                              <p id="staff-listing-scope" class="text-xs text-slate-600">Personal staff can publish only for self-managed properties on a paid plan. IPMs and PMCs can publish only for properties they manage.</p>
                               <label class="flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" x-model="staff.form.canManageLeads"> Manage leads</label>
                               <label class="flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" x-model="staff.form.canScheduleViewings"> Schedule viewings</label>
                             </div>
@@ -12658,7 +12669,7 @@
             { page: 'payments', label: partnerMode ? 'Landlord Payments' : 'Payments', icon: 'card', visible: this.canShowAppPage('payments') },
             { page: 'finance', label: partnerMode ? 'Personal Finance' : 'Finance', icon: 'chart', visible: this.canShowAppPage('finance') },
             { page: 'maintenance', label: 'Maintenance', icon: 'wrench', visible: this.canShowAppPage('maintenance') },
-            { page: 'leads', label: 'Leads', icon: 'users', visible: this.canShowAppPage('leads') },
+            { page: 'leads', label: this.listingPageTitle(), icon: 'users', visible: this.canShowAppPage('leads') },
             { page: 'management-landlords', label: 'Landlords', icon: 'building', visible: this.profile?.role === 'management_leader' || (this.profile?.role === 'staff' && this.profile?.staff_type === 'freelancer') },
             { page: 'staff', label: 'Staff', icon: 'badge', visible: this.canManageStaffDirectory() || Boolean(this.permissions.can_manage_staff) },
             { page: 'notifications', label: 'Notifications', icon: 'bell', visible: true },
@@ -12719,10 +12730,7 @@
         },
 
         canShowAppPage(page) {
-          if (this.profile?.role === 'landlord') {
-            if (page === 'leads' && this.isFreeActiveLandlordAccount()) return false;
-            return true;
-          }
+          if (this.profile?.role === 'landlord') return true;
           if (!['staff', 'management_leader', 'management_staff'].includes(this.profile?.role)) return false;
 
           const permissionMap = {
@@ -22262,7 +22270,7 @@
 
           const { data: landlordPermission, error: landlordError } = await supabaseClient
             .from('management_landlord_permissions')
-            .select('id, management_company_id, leader_profile_id, landlord_id, all_properties, property_ids, can_view_properties, can_add_properties, can_edit_properties, can_archive_properties, can_view_units, can_add_units, can_edit_units, can_archive_units, can_mark_units_vacant, can_view_finance, can_view_payments, can_view_payment_proofs, can_view_lease_documents, can_upload_lease_documents, can_manage_leases, can_manage_maintenance, can_verify_payments, can_reject_payments, status, landlord:profiles!management_landlord_permissions_landlord_id_fkey(id, default_currency_code, full_name, email, landlord_code)')
+            .select('id, management_company_id, leader_profile_id, landlord_id, all_properties, property_ids, can_view_properties, can_add_properties, can_edit_properties, can_archive_properties, can_view_units, can_add_units, can_edit_units, can_archive_units, can_mark_units_vacant, can_publish_listings, can_view_finance, can_view_payments, can_view_payment_proofs, can_view_lease_documents, can_upload_lease_documents, can_manage_leases, can_manage_maintenance, can_verify_payments, can_reject_payments, status, landlord:profiles!management_landlord_permissions_landlord_id_fkey(id, default_currency_code, full_name, email, landlord_code)')
             .eq('management_company_id', staffPermission.management_company_id)
             .eq('landlord_id', this.profile.landlord_id)
             .eq('status', 'approved')
@@ -22282,7 +22290,7 @@
           const effective = this.permissionStateFromRow(staffPermission);
           // Property and unit actions require both grants, including every parent view.
           for (const key of ['can_view_properties', 'can_add_properties', 'can_edit_properties', 'can_archive_properties',
-            'can_view_units', 'can_add_units', 'can_edit_units', 'can_archive_units', 'can_mark_units_vacant']) {
+            'can_view_units', 'can_add_units', 'can_edit_units', 'can_archive_units', 'can_mark_units_vacant', 'can_publish_listings']) {
             effective[key] = Boolean(effective[key] && landlordPermission[key] &&
               PERMISSION_MATRIX[key].parents.every(parent => effective[parent]));
           }
@@ -22343,10 +22351,63 @@
           return stats;
         },
 
+        listingPageTitle() {
+          return this.canManageLeads() ? 'Leads' : 'Listings';
+        },
+
+        canViewUnitListings(unit = null) {
+          if (this.profile?.role === 'super_admin') return true;
+          if (this.profile?.role === 'admin_staff') return !unit || this.adminStaffCountryIds().includes(unit.country_id);
+          if (this.profile?.role === 'landlord') return !unit || this.profile.id === unit.landlord_id;
+          const inScope = grant => !unit || grant.all_properties || grant.property_ids?.includes(unit.property_id);
+          if (this.profile?.role === 'management_leader') {
+            // The active landlord's permissions alone do not describe the whole PMC portfolio.
+            return this.managementContext.relationships.some(grant => grant.status === 'approved'
+              && grant.can_view_properties && grant.can_view_units && grant.can_publish_listings
+              && (!unit || grant.landlord_id === unit.landlord_id) && inScope(grant));
+          }
+          return ['staff', 'management_staff'].includes(this.profile?.role) && this.canViewUnits()
+            && this.permissions.can_publish_listings && (!unit || this.currentLandlordId() === unit.landlord_id)
+            && inScope(this.permissions);
+        },
+
+        canPublishListingUnit(unit) {
+          if (['super_admin', 'admin_staff'].includes(this.profile?.role)) return false;
+          if (unit?.can_publish !== true || !this.canViewUnitListings(unit) || this.isFreeActiveLandlordAccount()
+            || this.leads.scope !== this.leadReadScope()) return false;
+          if (this.profile.role === 'management_leader' || this.profile.role === 'management_staff') {
+            return unit.publishing_scope === 'pmc';
+          }
+          const ipm = this.profile.role === 'staff' && this.profile.staff_type === 'freelancer';
+          return unit.publishing_scope === (ipm ? 'ipm' : 'self');
+        },
+
         canPublishListings() {
-          if (this.isFreeActiveLandlordAccount()) return false;
-          if (['landlord', 'super_admin', 'admin_staff'].includes(this.profile?.role)) return true;
-          return Boolean(this.permissions?.canPublishListings || this.permissions?.can_publish_listings);
+          return this.leads.units.some(unit => this.canPublishListingUnit(unit));
+        },
+
+        publishableListingUnits() {
+          return this.leads.units.filter(unit => this.canPublishListingUnit(unit));
+        },
+
+        unlistedReadOnlyProperties() {
+          // Saved listings already explain the lock. Show one notice for each remaining property.
+          if (this.leads.loading) return [];
+          const seen = new Set(this.savedUnitListings().map(unit => unit.property_id));
+          return this.leads.units.filter(unit => {
+            if (seen.has(unit.property_id) || this.canPublishListingUnit(unit)) return false;
+            seen.add(unit.property_id);
+            return true;
+          });
+        },
+
+        listingPermissionMessage(unit) {
+          if (unit?.publishing_scope === 'ipm') return 'Only the assigned IPM can publish or edit listings for this property.';
+          if (unit?.publishing_scope === 'pmc') return 'Only the assigned PMC can publish or edit listings for this property.';
+          if (unit?.publishing_scope === 'self' && this.isFreeActiveLandlordAccount()) {
+            return 'Upgrade to a paid plan to publish listings for properties you manage yourself.';
+          }
+          return 'You can view this property, but publishing and editing are unavailable.';
         },
 
         canManageLeads() {
@@ -22381,27 +22442,33 @@
             .filter((item) => item.listing_id)
             .sort((a, b) => {
               const rank = { published: 0, draft: 1, paused: 2 };
-              const statusDifference = (rank[a.listing_status] ?? 3) - (rank[b.listing_status] ?? 3);
+              const statusDifference = (rank[this.listingDisplayStatus(a)] ?? 3) - (rank[this.listingDisplayStatus(b)] ?? 3);
               if (statusDifference) return statusDifference;
               return `${a.property_name || ''} ${a.unit_number || ''}`.localeCompare(`${b.property_name || ''} ${b.unit_number || ''}`);
             });
         },
 
+        listingDisplayStatus(listing) {
+          return listing.listing_status === 'published' && listing.public_visible !== true ? 'hidden' : listing.listing_status;
+        },
+
         listingStatusLabel(status) {
-          return ({ published: 'Published', draft: 'Draft', paused: 'Paused' })[status] || 'Saved';
+          return ({ published: 'Published', draft: 'Draft', paused: 'Paused', hidden: 'Hidden' })[status] || 'Saved';
         },
 
         listingStatusBadgeClass(status) {
           return ({
             published: 'bg-emerald-100 text-emerald-700',
             draft: 'bg-amber-100 text-amber-700',
-            paused: 'bg-slate-200 text-slate-700'
+            paused: 'bg-slate-200 text-slate-700',
+            hidden: 'bg-amber-100 text-amber-800'
           })[status] || 'bg-slate-100 text-slate-600';
         },
 
         editUnitListing(unit) {
+          if (this.leads.loading || this.leads.saving || !this.canPublishListingUnit(unit)) return;
           this.leads.listingForm.unitId = unit.unit_id;
-          this.syncListingFormUnit();
+          if (!this.syncListingFormUnit()) return;
           this.leads.listingFormOpen = true;
           this.leads.error = '';
           this.leads.message = '';
@@ -22480,11 +22547,12 @@
           this.leads.listingForm.legacyPhotoUrls.splice(index, 1);
         },
 
-        async uploadListingPhotoFiles(unitId, files) {
+        async uploadListingPhotoFiles(unitId, files, stillAllowed) {
           const uploadedPaths = [];
           try {
             if (!this.profile?.id) throw new Error('Your account profile could not be verified. Please sign in again.');
             for (const file of files) {
+              if (!stillAllowed()) throw new Error('Listing access changed. Refresh and select the unit again.');
               this.validateImageFile(file);
               const extension = file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg';
               const objectPath = `${this.profile.id}/${unitId}/${this.generateSecureToken()}.${extension}`;
@@ -22528,6 +22596,7 @@
         },
 
         toggleListingForm() {
+          if (this.leads.loading || this.leads.saving || !this.canPublishListings()) return;
           this.leads.listingFormOpen = !this.leads.listingFormOpen;
           if (this.leads.listingFormOpen) {
             this.leads.error = '';
@@ -22536,10 +22605,10 @@
         },
 
         syncListingFormUnit() {
-          const unit = (this.leads.units || []).find((item) => item.unit_id === this.leads.listingForm.unitId);
-          if (!unit) {
+          const unit = this.selectedListingUnit();
+          if (!this.canPublishListingUnit(unit)) {
             this.resetListingForm();
-            return;
+            return false;
           }
           this.leads.error = '';
           this.leads.listingForm = {
@@ -22557,7 +22626,8 @@
             photoFiles: [],
             removedPhotoPaths: []
           };
-          if (this.$refs.listingPhotoInput) this.$refs.listingPhotoInput.value = '';
+          if (this.$refs?.listingPhotoInput) this.$refs.listingPhotoInput.value = '';
+          return true;
         },
 
         leadReadScope() {
@@ -22565,14 +22635,21 @@
           return JSON.stringify([
             this.user?.id, profile?.id, profile?.role, profile?.management_company_id, this.currentLandlordId(),
             profile?.country_id, profile?.country_ids, this.permissions.all_properties, this.permissions.property_ids,
-            this.canPublishListings(), this.canManageLeads(), this.canScheduleViewings()
+            profile?.staff_type, this.permissions.can_publish_listings, this.canViewUnitListings(),
+            this.canManageLeads(), this.canScheduleViewings(),
+            profile?.role === 'management_leader' && this.managementContext.relationships.map(grant => [
+              grant.landlord_id, grant.status, grant.all_properties, grant.property_ids,
+              grant.can_view_properties, grant.can_view_units, grant.can_publish_listings
+            ])
           ]);
         },
 
         clearLeadResults() {
           const state = this.leads;
           state.request++;
-          Object.assign(state, { scope: '', loadedStatus: null, loading: false, items: [], units: [], error: '', message: '' });
+          this.resetListingForm();
+          Object.assign(state, { scope: '', loadedStatus: null, loading: false, items: [], units: [], error: '', message: '',
+            listingFormOpen: false, scheduleLead: null, followupLead: null });
         },
 
         async loadLeadsPage() {
@@ -22597,20 +22674,33 @@
           state.error = '';
           try {
             const [leadResult, unitResult] = await Promise.all([
-              supabaseClient.rpc('get_listing_leads', { p_status: status || null }),
-              this.canPublishListings()
+              this.canManageLeads()
+                ? supabaseClient.rpc('get_listing_leads', { p_status: status || null })
+                : Promise.resolve({ data: [], error: null }),
+              this.canViewUnitListings()
                 ? supabaseClient.rpc('get_manageable_listing_units')
                 : Promise.resolve({ data: [], error: null })
             ]);
 
             if (!current()) return;
-            if (leadResult.error) throw leadResult.error;
             if (unitResult.error) throw unitResult.error;
+            state.units = (unitResult.data || []).filter(unit => this.canViewUnitListings(unit));
+            if (state.listingForm.unitId && !this.canPublishListingUnit(this.selectedListingUnit())) {
+              this.resetListingForm();
+              state.listingFormOpen = false;
+              state.error = 'Listing access changed. Refresh and select the unit again.';
+            }
+            if (leadResult.error) {
+              state.error = this.friendlyDatabaseError(leadResult.error, 'Listing leads could not be loaded.');
+              return;
+            }
             state.items = this.restrictRowsToAdminStaffCountries(leadResult.data || []);
-            state.units = this.restrictRowsToAdminStaffCountries(unitResult.data || []);
             state.loadedStatus = status;
           } catch (error) {
-            if (current()) state.error = this.friendlyDatabaseError(error, 'Listing leads could not be loaded.');
+            if (current()) {
+              state.units = [];
+              state.error = this.friendlyDatabaseError(error, 'Unit listings could not be loaded.');
+            }
           } finally {
             if (current()) state.loading = false;
             else if (state === this.leads && request === state.request) this.clearLeadResults();
@@ -22618,10 +22708,17 @@
         },
 
         async saveUnitListing() {
+          if (this.leads.loading || this.leads.saving) return;
           this.leads.error = '';
           this.leads.message = '';
           const form = this.leads.listingForm;
           const unit = this.selectedListingUnit();
+          const stillAllowed = () => this.leads.listingForm === form && this.leads.listingFormOpen
+            && !this.leads.loading && this.selectedListingUnit() === unit && this.canPublishListingUnit(unit);
+          if (!stillAllowed()) {
+            this.leads.error = 'Listing access changed. Refresh and select the unit again.';
+            return;
+          }
           const validationError = this.validateListingForSave(form, unit);
           if (validationError) {
             this.leads.error = validationError;
@@ -22632,7 +22729,8 @@
           let uploadedPaths = [];
           let listingSaved = false;
           try {
-            uploadedPaths = await this.uploadListingPhotoFiles(form.unitId, form.photoFiles || []);
+            uploadedPaths = await this.uploadListingPhotoFiles(form.unitId, form.photoFiles || [], stillAllowed);
+            if (!stillAllowed()) throw new Error('Listing access changed. Refresh and select the unit again.');
             const finalPhotoPaths = [...(form.photoPaths || []), ...uploadedPaths];
             const { error } = await supabaseClient.rpc('upsert_unit_listing', {
               p_unit_id: form.unitId,
@@ -22649,6 +22747,7 @@
             });
             if (error) throw error;
             listingSaved = true;
+            if (!stillAllowed()) return;
 
             let removalWarning = '';
             if (form.removedPhotoPaths?.length) {
@@ -22659,7 +22758,8 @@
               }
             }
 
-            this.leads.message = `${form.status === 'published' ? 'Listing published. It is now shown in My Unit Listings below and on the public Available Units page.' : 'Listing saved. It is now shown in My Unit Listings below.'}${removalWarning}`;
+            if (!stillAllowed()) return;
+            this.leads.message = `Listing saved. Check its visibility in My Unit Listings.${removalWarning}`;
             this.resetListingForm();
             this.leads.listingFormOpen = false;
             await this.loadLeadsPage();
@@ -22668,7 +22768,7 @@
               const { error: cleanupError } = await supabaseClient.storage.from(LISTING_PHOTO_BUCKET).remove(uploadedPaths);
               if (cleanupError) console.error('[Mushavo Homes listings] orphan photo cleanup failed', cleanupError);
             }
-            this.leads.error = this.friendlyDatabaseError(error, 'Listing could not be saved.');
+            if (this.leads.listingForm === form) this.leads.error = this.friendlyDatabaseError(error, 'Listing could not be saved.');
           } finally {
             this.leads.saving = false;
           }
@@ -23058,10 +23158,7 @@
           const clickedPage = clickEvent?.currentTarget?.dataset?.page || clickEvent?.target?.closest?.('[data-page]')?.dataset?.page || '';
           const requestedPage = explicitPage || clickedPage;
           if (!requestedPage) return;
-          let targetPage = this.normalizeRoutePage(requestedPage);
-          if (targetPage === 'leads' && this.isFreeActiveLandlordAccount()) {
-            targetPage = 'dashboard';
-          }
+          const targetPage = this.normalizeRoutePage(requestedPage);
           if (!this.isPageAllowed(targetPage)) return;
 
           const shellAtNavigationStart = this.currentShell;
@@ -23172,7 +23269,7 @@
             leases: 'Leases',
             payments: 'Payments',
             finance: 'Finance',
-            leads: 'Leads',
+            leads: this.listingPageTitle(),
             maintenance: 'Maintenance',
             'management-landlords': 'Connected Landlords',
             staff: 'Staff',

@@ -3349,6 +3349,81 @@ test('inspection appointment keeps the local time when saved, reopened and clear
   assert.deepEqual(writes[1],[null,null,'v2']);
 });
 
+for (const [kind,role,scope] of [
+  ['free landlord','landlord','ipm'], ['paid landlord','landlord','self'],
+  ['personal staff','staff','self'], ['IPM','staff','ipm'],
+  ['PMC leader','management_leader','pmc'], ['PMC staff','management_staff','pmc']
+]) {
+  test(kind+' sees only permitted listing actions on Available Units', async t => {
+    const free = kind === 'free landlord', leads = kind === 'paid landlord';
+    const owner = {id:role === 'landlord' ? user.id : randomUUID(),full_name:'Test landlord'};
+    const profile = {id:user.id,role,email:user.email,full_name:'Listing test',country_id:country.id};
+    if (role === 'staff' || role === 'management_staff') profile.landlord_id = owner.id;
+    if (role === 'staff') profile.staff_type = kind === 'IPM' ? 'freelancer' : 'landlord';
+    if (kind === 'IPM') profile.staff_subscription_status = 'active';
+    const company = {id:randomUUID(),leader_profile_id:kind === 'PMC leader' ? user.id : randomUUID(),
+      subscription_status:'active',company_name:'Test company'};
+    const grant = {id:randomUUID(),landlord_id:owner.id,landlord:owner,staff_profile_id:user.id,status:'approved',
+      all_properties:true,can_view_properties:true,can_view_units:true,can_publish_listings:true,can_manage_leads:false};
+    const listing = (publishing_scope,can_publish) => ({
+      landlord_id:owner.id,property_id:randomUUID(),property_name:'Fixture Court',unit_id:randomUUID(),
+      unit_number:'A1',unit_status:'vacant',monthly_rent:650,country_id:country.id,currency_code:'MYR',
+      listing_id:randomUUID(),listing_title:'Fixture '+publishing_scope,listing_status:'draft',
+      publishing_scope,can_publish
+    });
+    const units = [listing(scope,!free)];
+    if (leads) units.push(listing('ipm',false),listing('pmc',false));
+    const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
+      if (call.path === '/rest/v1/profiles' && call.url.searchParams.has('id')) return healthy([profile]);
+      if (call.path === '/rest/v1/landlord_subscriptions') return healthy([{landlord_id:owner.id,status:'active',
+        subscription_plan:free?'free':'growth',expires_at:'2099-01-01'}]);
+      if (call.path === '/rest/v1/staff_permissions') return healthy([grant]);
+      if (call.path === '/rest/v1/management_companies') return healthy([company]);
+      if (call.path === '/rest/v1/management_staff_permissions') return healthy([{...grant,company,management_company_id:company.id}]);
+      if (call.path === '/rest/v1/management_landlord_permissions') return healthy([{...grant,management_company_id:company.id}]);
+      if (call.path.endsWith('/get_manageable_listing_units')) return healthy(units);
+      if (call.path.endsWith('/upsert_unit_listing')) return healthy(units[0].listing_id);
+      return accountReads(call,role);
+    }});
+    const button = name => page.getByRole('button',{name,exact:true});
+    await page.setViewportSize({width:1366,height:900});
+    await visit('client.html');
+    await button(leads?'Leads':'Listings').first().click();
+    if (free) await page.setViewportSize({width:390,height:844});
+    for (const unit of units) {
+      const card = page.locator('article:visible').filter({hasText:unit.listing_title});
+      await card.waitFor();
+      assert.equal(await card.getByRole('button',{name:'Edit listing'}).count(),unit.can_publish?1:0);
+    }
+    assert.equal(calls.some(c => c.path.endsWith('/get_listing_leads')),leads);
+    assert.equal(await page.locator('select[x-model="leads.filterStatus"]:visible').count(),leads?1:0);
+    assert.equal(await button('Publish Unit Listing').count(),free?0:1);
+    if (free) {
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth > innerWidth),false);
+    } else {
+      await button('Edit listing').click();
+      const picker = page.locator('select[x-model="leads.listingForm.unitId"]:visible');
+      await picker.locator('option[value="'+units[0].unit_id+'"]').waitFor({state:'attached'});
+      assert.deepEqual(await picker.evaluate(el => Array.from(el.options,o => o.value).filter(Boolean)),[units[0].unit_id]);
+      assert.equal(await picker.inputValue(),units[0].unit_id);
+      const title = 'Updated vacancy for ' + kind;
+      await page.locator('input[x-model\\.trim="leads.listingForm.title"]:visible').fill(title);
+      const save = button('Save Listing');
+      // Edit scrolls the form into view. Finish scrolling before activating Save.
+      await save.evaluate(el => el.scrollIntoView({behavior:'instant',block:'center'}));
+      assert.equal(await save.isEnabled(),true);
+      const [write] = await Promise.all([
+        page.waitForRequest(req => req.method() === 'POST' && req.url() === api.origin + '/rest/v1/rpc/upsert_unit_listing'),
+        kind === 'PMC staff' ? save.press('Enter') : save.click()
+      ]);
+      assert.equal(write.postDataJSON().p_title,title);
+      await picker.waitFor({state:'hidden'});
+    }
+    const writes = calls.filter(c => c.path.endsWith('/upsert_unit_listing'));
+    assert.deepEqual(writes.map(c => c.body.p_unit_id),free?[]:[units[0].unit_id]);
+  });
+}
+
 for (const role of ['landlord','super_admin']) {
   test(role+' lead totals and rows follow the latest status even when an earlier response arrives last', async t => {
     const leads = ['new','viewing_requested','viewing_requested','viewing_scheduled','follow_up','converted']

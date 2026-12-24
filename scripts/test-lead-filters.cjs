@@ -22,6 +22,12 @@ function fixture(role='landlord') {
   }};
   const app = client.runInNewContext({window:{supabase:{createClient:()=>db}}});
   Object.assign(app,{user:{id:'member'},profile:{id:'member',role},currentShell:'app',currentPage:'leads'});
+  // Simulate explicit CRM access independently of publishing authority.
+  if (['staff','management_leader'].includes(role)) app.permissions.can_manage_leads = true;
+  if (role === 'management_leader') app.managementContext.relationships = [{
+    status:'approved', landlord_id:'owner', all_properties:true, can_view_properties:true,
+    can_view_units:true, can_publish_listings:true
+  }];
   function start(status) {
     app.leads.filterStatus = status;
     const pending = app.loadLeadsPage();
@@ -60,10 +66,10 @@ test('new → follow up → new rejects an earlier same-filter response, late un
   await second.pending;
   assert.equal(app.leads.loading,true);
   assert.equal(app.leads.error,'');
-  latest.unit.resolve({data:[{unit_id:'current'}]});
+  latest.unit.resolve({data:[{unit_id:'current',landlord_id:'member'}]});
   latest.list.resolve({data:[{lead_id:'latest'}]});
   await latest.pending;
-  first.unit.resolve({data:[{unit_id:'obsolete'}]});
+  first.unit.resolve({data:[{unit_id:'obsolete',landlord_id:'member'}]});
   await first.pending;
   assert.equal(app.leads.items[0].lead_id,'latest');
   assert.equal(app.leads.units[0].unit_id,'current');
@@ -107,6 +113,7 @@ test('leaving Leads or changing member, portfolio or permissions invalidates pen
     app => app.managementContext.activeLandlordId = 'other',
     app => app.permissions.property_ids = ['replacement'],
     app => app.profile.country_ids = ['different'],
+    app => app.managementContext.relationships[0].can_publish_listings = false,
     app => app.permissions.can_publish_listings = false
   ]) {
     const {app,start} = fixture('management_leader');
@@ -153,6 +160,7 @@ test('listing labels follow the building location, rents keep their recorded cur
   read.list.resolve({data:[{...unit,lead_id:'lead',status:'new'},{country_id:'zw',status:'new'}]});
   await read.pending;
   assert.equal(app.leads.units.length,1);
+  assert.equal(app.canPublishListingUnit({...unit,publishing_scope:'self',can_publish:true}),false);
   assert.equal(app.leadStats().new,1);
   assert.equal(app.listingUnitLabel(app.leads.units[0]),'Court / Unit 1 · Malaysia');
   assert.equal(app.listingUnitLabel(app.leads.items[0]),'Court / Unit 1 · Malaysia');
