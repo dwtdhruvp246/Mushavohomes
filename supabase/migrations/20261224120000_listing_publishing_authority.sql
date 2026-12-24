@@ -572,5 +572,460 @@ begin
 end;
 $$;
 
+-- The two request approval RPCs enumerate permission columns explicitly.
+-- Persist the owner's Publish listings choice on initial approval and on
+-- reconnection. Require explicit JSON true, clearing any stale grant otherwise.
+
+create or replace function public.approve_staff_landlord_request_with_permissions(
+  p_request_id uuid,
+  p_permissions jsonb default '{}'::jsonb
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  request_record public.staff_landlord_requests%rowtype;
+  staff_record public.profiles%rowtype;
+  permission_id uuid;
+  selected_property_ids uuid[];
+  all_properties_value boolean;
+begin
+  select *
+  into request_record
+  from public.staff_landlord_requests
+  where id = p_request_id
+  for update;
+
+  if not found then
+    raise exception 'Staff request not found.';
+  end if;
+
+  if request_record.landlord_id is distinct from auth.uid() or public.my_account_access_state() is distinct from 'active' then
+    raise exception 'Only this landlord can approve the request.';
+  end if;
+
+  if request_record.status <> 'pending' then
+    raise exception 'This request has already been reviewed.';
+  end if;
+
+  select *
+  into staff_record
+  from public.profiles
+  where id = request_record.staff_profile_id
+    and role = 'staff'
+    and archived_at is null;
+
+  if not found then
+    raise exception 'Staff profile not found.';
+  end if;
+
+  if staff_record.staff_type = 'freelancer' and not public.landlord_can_accept_partner_connection(request_record.landlord_id) then
+    raise exception 'This landlord has reached the IPM/PMC connection limit for their subscription.';
+  end if;
+
+  if staff_record.staff_type <> 'freelancer' and (
+    select count(*)
+    from public.staff_permissions sp
+    join public.profiles p on p.id = sp.staff_profile_id
+    where sp.landlord_id = request_record.landlord_id
+      and sp.status = 'approved'
+      and p.role = 'staff'
+      and coalesce(p.staff_type, 'landlord') <> 'freelancer'
+      and p.archived_at is null
+  ) >= coalesce((
+    select ls.personal_staff_limit
+    from public.landlord_subscriptions ls
+    where ls.landlord_id = request_record.landlord_id
+    order by ls.created_at desc
+    limit 1
+  ), 1) then
+    raise exception 'This landlord has reached the personal staff limit for their subscription.';
+  end if;
+
+  if (
+    select count(*)
+    from public.staff_permissions sp
+    where sp.staff_profile_id = request_record.staff_profile_id
+      and sp.status = 'approved'
+  ) >= coalesce((select p.staff_max_landlords from public.profiles p where p.id = request_record.staff_profile_id), 2) then
+    raise exception 'This staff member has reached their landlord limit.';
+  end if;
+
+  all_properties_value := coalesce((p_permissions ->> 'all_properties')::boolean, false);
+  selected_property_ids := case
+    when all_properties_value then '{}'::uuid[]
+    else public.uuid_array_from_jsonb(p_permissions -> 'property_ids')
+  end;
+
+  if not all_properties_value and coalesce(array_length(selected_property_ids, 1), 0) = 0 then
+    raise exception 'Select at least one property, or choose All properties.';
+  end if;
+
+  if exists (
+    select 1
+    from unnest(selected_property_ids) selected_property(property_id)
+    where not exists (
+      select 1
+      from public.properties p
+      where p.id = selected_property.property_id
+        and p.landlord_id = request_record.landlord_id
+        and p.archived_at is null
+    )
+  ) then
+    raise exception 'Selected properties must belong to this landlord.';
+  end if;
+
+  insert into public.staff_permissions (
+    landlord_id,
+    staff_profile_id,
+    all_properties,
+    property_ids,
+    can_view_properties,
+    can_add_properties,
+    can_edit_properties,
+    can_archive_properties,
+    can_view_units,
+    can_add_units,
+    can_edit_units,
+    can_archive_units,
+    can_mark_units_vacant,
+    can_view_tenants,
+    can_add_tenants,
+    can_edit_tenants,
+    can_archive_tenants,
+    can_view_leases,
+    can_create_leases,
+    can_edit_leases,
+    can_terminate_leases,
+    can_view_lease_documents,
+    can_upload_lease_documents,
+    can_manage_leases,
+    can_view_payments,
+    can_log_payments,
+    can_reject_payments,
+    can_view_payment_proofs,
+    can_verify_payments,
+    can_manage_maintenance,
+    can_create_maintenance,
+    can_assign_maintenance,
+    can_add_resolution_notes,
+    can_manage_staff,
+    can_publish_listings,
+    can_view_finance,
+    status,
+    accepted_at
+  )
+  values (
+    request_record.landlord_id,
+    request_record.staff_profile_id,
+    all_properties_value,
+    selected_property_ids,
+    coalesce((p_permissions ->> 'can_view_properties')::boolean, true),
+    coalesce((p_permissions ->> 'can_add_properties')::boolean, false),
+    coalesce((p_permissions ->> 'can_edit_properties')::boolean, false),
+    coalesce((p_permissions ->> 'can_archive_properties')::boolean, false),
+    coalesce((p_permissions ->> 'can_view_units')::boolean, false),
+    coalesce((p_permissions ->> 'can_add_units')::boolean, false),
+    coalesce((p_permissions ->> 'can_edit_units')::boolean, false),
+    coalesce((p_permissions ->> 'can_archive_units')::boolean, false),
+    coalesce((p_permissions ->> 'can_mark_units_vacant')::boolean, false),
+    coalesce((p_permissions ->> 'can_view_tenants')::boolean, false),
+    coalesce((p_permissions ->> 'can_add_tenants')::boolean, false),
+    coalesce((p_permissions ->> 'can_edit_tenants')::boolean, false),
+    coalesce((p_permissions ->> 'can_archive_tenants')::boolean, false),
+    coalesce((p_permissions ->> 'can_view_leases')::boolean, false),
+    coalesce((p_permissions ->> 'can_create_leases')::boolean, false),
+    coalesce((p_permissions ->> 'can_edit_leases')::boolean, false),
+    coalesce((p_permissions ->> 'can_terminate_leases')::boolean, false),
+    coalesce((p_permissions ->> 'can_view_lease_documents')::boolean, false),
+    coalesce((p_permissions ->> 'can_upload_lease_documents')::boolean, false),
+    coalesce((p_permissions ->> 'can_manage_leases')::boolean, false),
+    coalesce((p_permissions ->> 'can_view_payments')::boolean, false),
+    coalesce((p_permissions ->> 'can_log_payments')::boolean, false),
+    coalesce((p_permissions ->> 'can_reject_payments')::boolean, false),
+    coalesce((p_permissions ->> 'can_view_payment_proofs')::boolean, false),
+    coalesce((p_permissions ->> 'can_verify_payments')::boolean, false),
+    coalesce((p_permissions ->> 'can_manage_maintenance')::boolean, false),
+    coalesce((p_permissions ->> 'can_create_maintenance')::boolean, false),
+    coalesce((p_permissions ->> 'can_assign_maintenance')::boolean, false),
+    coalesce((p_permissions ->> 'can_add_resolution_notes')::boolean, false),
+    coalesce((p_permissions ->> 'can_manage_staff')::boolean, false),
+    coalesce(p_permissions -> 'can_publish_listings' = 'true'::jsonb, false),
+    coalesce((p_permissions ->> 'can_view_finance')::boolean, false),
+    'approved',
+    now()
+  )
+  on conflict (landlord_id, staff_profile_id)
+  do update set
+    all_properties = excluded.all_properties,
+    property_ids = excluded.property_ids,
+    can_view_properties = excluded.can_view_properties,
+    can_add_properties = excluded.can_add_properties,
+    can_edit_properties = excluded.can_edit_properties,
+    can_archive_properties = excluded.can_archive_properties,
+    can_view_units = excluded.can_view_units,
+    can_add_units = excluded.can_add_units,
+    can_edit_units = excluded.can_edit_units,
+    can_archive_units = excluded.can_archive_units,
+    can_mark_units_vacant = excluded.can_mark_units_vacant,
+    can_view_tenants = excluded.can_view_tenants,
+    can_add_tenants = excluded.can_add_tenants,
+    can_edit_tenants = excluded.can_edit_tenants,
+    can_archive_tenants = excluded.can_archive_tenants,
+    can_view_leases = excluded.can_view_leases,
+    can_create_leases = excluded.can_create_leases,
+    can_edit_leases = excluded.can_edit_leases,
+    can_terminate_leases = excluded.can_terminate_leases,
+    can_view_lease_documents = excluded.can_view_lease_documents,
+    can_upload_lease_documents = excluded.can_upload_lease_documents,
+    can_manage_leases = excluded.can_manage_leases,
+    can_view_payments = excluded.can_view_payments,
+    can_log_payments = excluded.can_log_payments,
+    can_reject_payments = excluded.can_reject_payments,
+    can_view_payment_proofs = excluded.can_view_payment_proofs,
+    can_verify_payments = excluded.can_verify_payments,
+    can_manage_maintenance = excluded.can_manage_maintenance,
+    can_create_maintenance = excluded.can_create_maintenance,
+    can_assign_maintenance = excluded.can_assign_maintenance,
+    can_add_resolution_notes = excluded.can_add_resolution_notes,
+    can_manage_staff = excluded.can_manage_staff,
+    can_publish_listings = excluded.can_publish_listings,
+    can_view_finance = excluded.can_view_finance,
+    status = 'approved',
+    accepted_at = now()
+  returning id into permission_id;
+
+  update public.staff_landlord_requests
+  set status = 'approved',
+      reviewed_at = now(),
+      reviewed_by = auth.uid()
+  where id = p_request_id;
+
+  update public.profiles p
+  set landlord_id = coalesce(p.landlord_id, request_record.landlord_id)
+  where p.id = request_record.staff_profile_id
+    and p.role = 'staff';
+
+  return permission_id;
+end;
+$$;
+
+create or replace function public.approve_management_landlord_request_with_permissions(
+  p_request_id uuid,
+  p_permissions jsonb default '{}'::jsonb
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  request_record public.management_landlord_requests%rowtype;
+  company_record public.management_companies%rowtype;
+  permission_id uuid;
+  selected_property_ids uuid[];
+  all_properties_value boolean;
+begin
+  select *
+  into request_record
+  from public.management_landlord_requests
+  where id = p_request_id
+  for update;
+
+  if not found then
+    raise exception 'Management request not found.';
+  end if;
+
+  if request_record.landlord_id is distinct from auth.uid() or public.my_account_access_state() is distinct from 'active' then
+    raise exception 'Only this landlord can approve the request.';
+  end if;
+
+  if request_record.status <> 'pending' then
+    raise exception 'This request has already been reviewed.';
+  end if;
+
+  if not public.landlord_can_accept_partner_connection(request_record.landlord_id) then
+    raise exception 'This landlord has reached the IPM/PMC connection limit for their subscription.';
+  end if;
+
+  select *
+  into company_record
+  from public.management_companies
+  where id = request_record.management_company_id
+    and archived_at is null;
+
+  if not found then
+    raise exception 'Management company record not found.';
+  end if;
+
+  if (
+    select count(*)
+    from public.management_landlord_permissions mlp
+    where mlp.management_company_id = company_record.id
+      and mlp.status = 'approved'
+      and mlp.landlord_id <> request_record.landlord_id
+  ) >= company_record.max_landlords then
+    raise exception 'This management company has reached its landlord limit.';
+  end if;
+
+  all_properties_value := coalesce((p_permissions ->> 'all_properties')::boolean, false);
+  selected_property_ids := case
+    when all_properties_value then '{}'::uuid[]
+    else public.uuid_array_from_jsonb(p_permissions -> 'property_ids')
+  end;
+
+  if not all_properties_value and coalesce(array_length(selected_property_ids, 1), 0) = 0 then
+    raise exception 'Select at least one property, or choose All properties.';
+  end if;
+
+  if exists (
+    select 1
+    from unnest(selected_property_ids) selected_property(property_id)
+    where not exists (
+      select 1
+      from public.properties p
+      where p.id = selected_property.property_id
+        and p.landlord_id = request_record.landlord_id
+        and p.archived_at is null
+    )
+  ) then
+    raise exception 'Selected properties must belong to this landlord.';
+  end if;
+
+  insert into public.management_landlord_permissions (
+    management_company_id,
+    leader_profile_id,
+    landlord_id,
+    all_properties,
+    property_ids,
+    can_view_properties,
+    can_add_properties,
+    can_edit_properties,
+    can_archive_properties,
+    can_view_units,
+    can_add_units,
+    can_edit_units,
+    can_archive_units,
+    can_mark_units_vacant,
+    can_view_tenants,
+    can_add_tenants,
+    can_edit_tenants,
+    can_archive_tenants,
+    can_view_leases,
+    can_create_leases,
+    can_edit_leases,
+    can_terminate_leases,
+    can_view_lease_documents,
+    can_upload_lease_documents,
+    can_manage_leases,
+    can_view_payments,
+    can_log_payments,
+    can_reject_payments,
+    can_view_payment_proofs,
+    can_verify_payments,
+    can_manage_maintenance,
+    can_create_maintenance,
+    can_assign_maintenance,
+    can_add_resolution_notes,
+    can_manage_staff,
+    can_publish_listings,
+    can_view_finance,
+    status,
+    accepted_at
+  )
+  values (
+    request_record.management_company_id,
+    request_record.leader_profile_id,
+    request_record.landlord_id,
+    all_properties_value,
+    selected_property_ids,
+    coalesce((p_permissions ->> 'can_view_properties')::boolean, true),
+    coalesce((p_permissions ->> 'can_add_properties')::boolean, false),
+    coalesce((p_permissions ->> 'can_edit_properties')::boolean, false),
+    coalesce((p_permissions ->> 'can_archive_properties')::boolean, false),
+    coalesce((p_permissions ->> 'can_view_units')::boolean, false),
+    coalesce((p_permissions ->> 'can_add_units')::boolean, false),
+    coalesce((p_permissions ->> 'can_edit_units')::boolean, false),
+    coalesce((p_permissions ->> 'can_archive_units')::boolean, false),
+    coalesce((p_permissions ->> 'can_mark_units_vacant')::boolean, false),
+    coalesce((p_permissions ->> 'can_view_tenants')::boolean, false),
+    coalesce((p_permissions ->> 'can_add_tenants')::boolean, false),
+    coalesce((p_permissions ->> 'can_edit_tenants')::boolean, false),
+    coalesce((p_permissions ->> 'can_archive_tenants')::boolean, false),
+    coalesce((p_permissions ->> 'can_view_leases')::boolean, false),
+    coalesce((p_permissions ->> 'can_create_leases')::boolean, false),
+    coalesce((p_permissions ->> 'can_edit_leases')::boolean, false),
+    coalesce((p_permissions ->> 'can_terminate_leases')::boolean, false),
+    coalesce((p_permissions ->> 'can_view_lease_documents')::boolean, false),
+    coalesce((p_permissions ->> 'can_upload_lease_documents')::boolean, false),
+    coalesce((p_permissions ->> 'can_manage_leases')::boolean, false),
+    coalesce((p_permissions ->> 'can_view_payments')::boolean, false),
+    coalesce((p_permissions ->> 'can_log_payments')::boolean, false),
+    coalesce((p_permissions ->> 'can_reject_payments')::boolean, false),
+    coalesce((p_permissions ->> 'can_view_payment_proofs')::boolean, false),
+    coalesce((p_permissions ->> 'can_verify_payments')::boolean, false),
+    coalesce((p_permissions ->> 'can_manage_maintenance')::boolean, false),
+    coalesce((p_permissions ->> 'can_create_maintenance')::boolean, false),
+    coalesce((p_permissions ->> 'can_assign_maintenance')::boolean, false),
+    coalesce((p_permissions ->> 'can_add_resolution_notes')::boolean, false),
+    coalesce((p_permissions ->> 'can_manage_staff')::boolean, true),
+    coalesce(p_permissions -> 'can_publish_listings' = 'true'::jsonb, false),
+    coalesce((p_permissions ->> 'can_view_finance')::boolean, false),
+    'approved',
+    now()
+  )
+  on conflict (management_company_id, landlord_id)
+  do update set
+    leader_profile_id = excluded.leader_profile_id,
+    all_properties = excluded.all_properties,
+    property_ids = excluded.property_ids,
+    can_view_properties = excluded.can_view_properties,
+    can_add_properties = excluded.can_add_properties,
+    can_edit_properties = excluded.can_edit_properties,
+    can_archive_properties = excluded.can_archive_properties,
+    can_view_units = excluded.can_view_units,
+    can_add_units = excluded.can_add_units,
+    can_edit_units = excluded.can_edit_units,
+    can_archive_units = excluded.can_archive_units,
+    can_mark_units_vacant = excluded.can_mark_units_vacant,
+    can_view_tenants = excluded.can_view_tenants,
+    can_add_tenants = excluded.can_add_tenants,
+    can_edit_tenants = excluded.can_edit_tenants,
+    can_archive_tenants = excluded.can_archive_tenants,
+    can_view_leases = excluded.can_view_leases,
+    can_create_leases = excluded.can_create_leases,
+    can_edit_leases = excluded.can_edit_leases,
+    can_terminate_leases = excluded.can_terminate_leases,
+    can_view_lease_documents = excluded.can_view_lease_documents,
+    can_upload_lease_documents = excluded.can_upload_lease_documents,
+    can_manage_leases = excluded.can_manage_leases,
+    can_view_payments = excluded.can_view_payments,
+    can_log_payments = excluded.can_log_payments,
+    can_reject_payments = excluded.can_reject_payments,
+    can_view_payment_proofs = excluded.can_view_payment_proofs,
+    can_verify_payments = excluded.can_verify_payments,
+    can_manage_maintenance = excluded.can_manage_maintenance,
+    can_create_maintenance = excluded.can_create_maintenance,
+    can_assign_maintenance = excluded.can_assign_maintenance,
+    can_add_resolution_notes = excluded.can_add_resolution_notes,
+    can_manage_staff = excluded.can_manage_staff,
+    can_publish_listings = excluded.can_publish_listings,
+    can_view_finance = excluded.can_view_finance,
+    status = 'approved',
+    accepted_at = now()
+  returning id into permission_id;
+
+  update public.management_landlord_requests
+  set status = 'approved',
+      reviewed_at = now(),
+      reviewed_by = auth.uid()
+  where id = p_request_id;
+
+  return permission_id;
+end;
+$$;
+
 notify pgrst, 'reload schema';
 commit;

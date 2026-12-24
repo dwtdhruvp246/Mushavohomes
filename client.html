@@ -22356,6 +22356,8 @@
         },
 
         canViewUnitListings(unit = null) {
+          if (this.profile?.role === 'super_admin') return true;
+          if (this.profile?.role === 'admin_staff') return !unit || this.adminStaffCountryIds().includes(unit.country_id);
           if (this.profile?.role === 'landlord') return !unit || this.profile.id === unit.landlord_id;
           const inScope = grant => !unit || grant.all_properties || grant.property_ids?.includes(unit.property_id);
           if (this.profile?.role === 'management_leader') {
@@ -22370,6 +22372,7 @@
         },
 
         canPublishListingUnit(unit) {
+          if (['super_admin', 'admin_staff'].includes(this.profile?.role)) return false;
           if (unit?.can_publish !== true || !this.canViewUnitListings(unit) || this.isFreeActiveLandlordAccount()
             || this.leads.scope !== this.leadReadScope()) return false;
           if (this.profile.role === 'management_leader' || this.profile.role === 'management_staff') {
@@ -22632,7 +22635,12 @@
           return JSON.stringify([
             this.user?.id, profile?.id, profile?.role, profile?.management_company_id, this.currentLandlordId(),
             profile?.country_id, profile?.country_ids, this.permissions.all_properties, this.permissions.property_ids,
-            profile?.staff_type, this.canViewUnitListings(), this.canManageLeads(), this.canScheduleViewings()
+            profile?.staff_type, this.permissions.can_publish_listings, this.canViewUnitListings(),
+            this.canManageLeads(), this.canScheduleViewings(),
+            profile?.role === 'management_leader' && this.managementContext.relationships.map(grant => [
+              grant.landlord_id, grant.status, grant.all_properties, grant.property_ids,
+              grant.can_view_properties, grant.can_view_units, grant.can_publish_listings
+            ])
           ]);
         },
 

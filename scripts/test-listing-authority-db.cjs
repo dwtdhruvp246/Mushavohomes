@@ -99,7 +99,7 @@ test('Available Units publishing authority follows each property and current acc
       select id,email,email,(case when id in (#2,#4,#9) then 'staff'
         when id=#3 then 'management_leader' when id=#5 then 'management_staff'
         when id=#10 then 'tenant' else 'landlord' end)::user_role,
-        case when id in (#2,#4,#5) then #1::uuid when id=#9 then #7::uuid end,
+        case when id in (#2,#4,#5) then #1::uuid end,
         case when id in (#2,#9) then 'freelancer' else 'landlord' end,
         (select id from countries where code='ZW') from auth.users;
     insert into landlord_subscriptions(landlord_id,subscription_plan,property_limit,unit_limit,
@@ -117,14 +117,15 @@ test('Available Units publishing authority follows each property and current acc
     insert into staff_permissions(landlord_id,staff_profile_id,all_properties,property_ids,
         can_view_units,can_publish_listings,status,accepted_at) values
       (#1,#2,false,array[#12::uuid],true,true,'pending',null),
-      (#1,#4,false,array[#11::uuid,#12::uuid,#13::uuid],true,false,'approved',now()),
-      (#7,#9,true,'{}',true,true,'approved',now());
+      (#1,#4,false,array[#11::uuid,#12::uuid,#13::uuid],true,false,'approved',now());
     insert into management_landlord_permissions(management_company_id,leader_profile_id,landlord_id,
         property_ids,can_view_units,can_publish_listings)
       select id,#3,#1,array[#13::uuid,#15::uuid],true,true from management_companies where leader_profile_id=#3;
-    insert into management_landlord_permissions(management_company_id,leader_profile_id,landlord_id,
-        all_properties,can_view_units,can_publish_listings)
-      select id,#3,#8,true,true,true from management_companies where leader_profile_id=#3;
+    insert into staff_landlord_requests(id,staff_profile_id,landlord_id,landlord_code)
+      select #31,#9,id,landlord_code from profiles where id=#7;
+    insert into management_landlord_requests(id,management_company_id,leader_profile_id,landlord_id,landlord_code)
+      select #32,c.id,#3,p.id,p.landlord_code from management_companies c
+      join profiles p on p.id=#8 where c.leader_profile_id=#3;
     insert into management_staff_permissions(management_company_id,staff_profile_id,property_ids,
         can_view_units,can_publish_listings,status,accepted_at)
       select id,#5,array[#13::uuid],true,false,'approved',now() from management_companies where leader_profile_id=#3;
@@ -214,8 +215,16 @@ test('Available Units publishing authority follows each property and current acc
     await checkPublic(saved, 5, 23, true);
   });
 
-  await t.test('approved whole-portfolio IPM and PMC assignments also cover Free owners', async () => {
-    for (const [owner, actor, unit, scope] of [[7,9,27,'ipm'], [8,3,28,'pmc']]) {
+  await t.test('Free owners approve IPM and PMC publishing explicitly on each new request', async () => {
+    for (const [owner, actor, unit, scope, request] of [[7,9,27,'ipm',31], [8,3,28,'pmc',32]]) {
+      const kind = scope === 'ipm' ? 'staff' : 'management';
+      const grants = scope === 'ipm' ? 'staff_permissions' : 'management_landlord_permissions';
+      const approve = permissions => value(`select approve_${kind}_landlord_request_with_permissions($1,$2::jsonb)`,
+        [id(request), JSON.stringify({all_properties:true,can_view_units:true,...permissions})]);
+      await blocked(actor, unit);
+      await login(owner);
+      const grant = await approve({can_publish_listings:true});
+      assert.equal(await value(`select can_publish_listings from ${grants} where id=$1`, [grant]), true);
       const saved = await publish(actor, unit, scope);
       const row = await blocked(owner, unit, scope);
       assert.equal(row.listing_id, saved);
@@ -223,6 +232,17 @@ test('Available Units publishing authority follows each property and current acc
       assert.equal(await readsPhoto(photo(actor, unit)), true);
       await checkPublic(saved, actor, unit, true);
       assert.equal(await blocked(5, unit), undefined);
+
+      // Reopen the fixture request with the previous grant suspended to exercise ON CONFLICT.
+      await login();
+      await rows(`update ${grants} set status='suspended' where id=$1`, [grant]);
+      await rows(`update ${kind}_landlord_requests set status='pending',reviewed_by=null,reviewed_at=null where id=$1`,
+        [id(request)]);
+      await login(owner);
+      assert.equal(await approve({}), grant);
+      assert.equal(await value(`select can_publish_listings from ${grants} where id=$1`, [grant]), false);
+      await blocked(actor, unit, scope);
+      await checkPublic(saved, actor, unit, false);
     }
   });
 
