@@ -31,6 +31,10 @@ before(async () => {
   await install(db, read('rentradar_loop1_schema.sql'));
   await install(db, read('supabase/migrations/20261208163001_account_requests_and_account_lifecycle.sql'));
   await install(db, read('supabase/migrations/20261208203000_private_listing_photos.sql'));
+  // The legacy account and photo migrations above also replace listing RPCs.
+  // Check restoration with the current routing and publishing rules in place.
+  await install(db, read('supabase/migrations/20261224140000_enquiry_routing.sql'));
+  await install(db, read('supabase/migrations/20261224160000_listing_handover.sql'));
   const people = [
     [1,'super_admin'],[2,'admin_staff'],[3,'landlord'],[4,'landlord'],[5,'landlord'],[6,'landlord'],
     [7,'tenant',4],[8,'staff',4,'freelancer'],[9,'management_staff',4],[10,'staff',4],[11,'tenant'],[12,'landlord'],
@@ -55,8 +59,10 @@ before(async () => {
     update invite_tokens set accepted_by=#17,used=true where id=#101;
     insert into landlord_subscriptions(invite_token_id) values (#100);
     insert into properties(id,landlord_id,name,city,address) values (#200,#3,'Demo building','City','Demo street');
-    insert into units(id,property_id,unit_number,monthly_rent) values (#209,#200,'A',350),(#211,#200,'B',350);
-    insert into unit_listings(id,landlord_id,property_id,unit_id,status,title,manager_profile_id) values (#210,#3,#200,#209,'published','Demo vacancy',#8);
+    insert into units(id,property_id,unit_number,monthly_rent,bathrooms) values (#209,#200,'A',350,1),(#211,#200,'B',350,1);
+    update landlord_subscriptions set subscription_plan='starter',status='active',expires_at=now()+interval '1 year' where landlord_id=#3;
+    insert into unit_listings(id,landlord_id,property_id,unit_id,status,title,manager_profile_id,published_by,manager_role,photo_urls)
+      values (#210,#3,#200,#209,'published','Demo vacancy',#8,#3,'landlord',array['https://example.invalid/old.jpg']);
     insert into tenants(id,profile_id,landlord_id,full_name,email,invite_accepted) values
       (#202,#11,#3,'Occupant','person-11@example.invalid',true),(#203,#11,#5,'Other relationship','person-11@example.invalid',true),
       (#204,#11,null,'Independent','person-11@example.invalid',true),(#205,#15,#5,'Empty link','person-15@example.invalid',true),
@@ -105,6 +111,8 @@ test('landlord archive preserves signed records and old entitlements, removes pu
     (select to_jsonb(t) from tenants t where t.id=$2) tenant,(select to_jsonb(l) from leases l where l.id=$3) lease,
     (select to_jsonb(p) from payments p where p.id=$4) payment`,[id(3),id(202),id(220),id(221)]);
   const before = await preserved();
+  await runAs(null);
+  assert.equal((await rows('select id from public.get_public_unit_listings()')).length,1);
   await runAs(1); await archive(3); await archive(3);
   await runAs(null); assert.equal((await rows('select id from public.get_public_unit_listings()')).length,0);
   await assert.rejects(lead(), /no longer available/i);
@@ -122,6 +130,21 @@ test('landlord archive preserves signed records and old entitlements, removes pu
   await seed("update landlord_subscriptions set status='active',access_suspended_at=null,subscription_plan='starter' where landlord_id=#3");
   await runAs(null); await assert.rejects(lead(), /no longer available/i);
   await db.exec('reset role'); await seed("update landlord_subscriptions set subscription_plan='free' where landlord_id=#3");
+  await runAs(null);
+  assert.equal((await rows('select id from public.get_public_unit_listings()')).length,0);
+  await assert.rejects(lead(), /no longer available/i);
+  const republish = () => db.query(`select public.upsert_unit_listing($1,'published','Demo vacancy',
+    'Restored home','City','available',current_date,true,true,'{}'::text[],array['https://example.invalid/old.jpg'])`,[id(209)]);
+  await runAs(3);
+  await assert.rejects(republish(),code('42501'));
+  await runAs(null);
+  await db.exec('reset role');
+  await seed("update landlord_subscriptions set subscription_plan='starter',expires_at=now()+interval '1 year' where landlord_id=#3");
+  await runAs(null);
+  await assert.rejects(lead(), /no longer available/i);
+  await runAs(3);
+  assert.equal((await first('select listing_status from get_manageable_listing_units() where unit_id=$1',[id(209)])).listing_status,'paused');
+  await republish();
   await runAs(null);
   assert.equal((await rows('select id from public.get_public_unit_listings()')).length,1);
   await lead();
