@@ -93,6 +93,10 @@ async function journey(t, options = {}) {
       unexpected.push(call.method + ' ' + call.path);
       response = unavailable();
     }
+    if (response.count !== undefined) {
+      headers['access-control-expose-headers'] = 'Content-Range';
+      headers['content-range'] = '*/'+response.count;
+    }
     if (response.offline) return route.abort('internetdisconnected');
     return route.fulfill({status:response.status, headers, contentType:'application/json', body:response.status === 204 ? '' : JSON.stringify(response.data)});
   });
@@ -3888,7 +3892,7 @@ for (const [kind,role] of [
   ['PMC leader','management_leader'], ['PMC staff','management_staff'], ['tenant','tenant'],
   ['super admin','super_admin'], ['admin staff','admin_staff']
 ]) {
-  test('UI1/UI2 compact controls and navigation for '+kind, async t => {
+  async function openAccount(t, dashboard = false) {
     const admin = ['super_admin','admin_staff'].includes(role);
     const owner = {id:role === 'landlord' ? user.id : randomUUID(),full_name:'Fixture Owner'};
     const profile = {id:user.id,role,email:user.email,full_name:'Fixture Member',country_id:country.id};
@@ -3923,13 +3927,25 @@ for (const [kind,role] of [
       tables.leases = [{id:randomUUID(),landlord_id:owner.id,tenant_id:tenant.id,unit_id:randomUUID(),status:'active',
         units:{unit_number:'1',properties:property},monthly_rent:500,start_date:'2025-01-01',end_date:'2099-01-01'}];
     }
-    const {page,visit} = await journey(t,{session:session(),respond(call) {
+    if (dashboard && !admin && role !== 'tenant') {
+      const statuses = kind === 'free landlord' ? ['vacant'] : ['occupied','vacant','occupied'];
+      tables.units = statuses.map(status=>({id:randomUUID(),property_id:property.id,status}));
+      tables.maintenance_requests = ['open','in_progress','resolved'].map(status=>({id:randomUUID(),status}));
+    }
+    if (dashboard && admin) {
+      tables.admin_notes = ['open','done'].map(status=>({id:randomUUID(),assigned_to:user.id,created_by:user.id,status,title:'Test note'}));
+    }
+    const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
       const name = call.path.split('/').pop();
       if (kind === 'IPM' && name === 'switch_staff_landlord') {
         assert.equal(call.body.p_landlord_id,otherOwner.id);
         profile.landlord_id = otherOwner.id;
         return healthy(true);
       }
+      if (dashboard && name === 'get_manageable_listing_units') {
+        return healthy([{landlord_id:user.id,listing_id:randomUUID(),listing_status:'draft',public_visible:false}]);
+      }
+      if (dashboard && name === 'properties' && call.method === 'HEAD') return {...healthy(null),count:1};
       if (name === 'profiles' && call.url.searchParams.has('id')) return healthy([profile]);
       if (call.method === 'GET' && tables[name]) return healthy(tables[name]);
       if (name === 'tenant_landlord_relationships') return healthy([{landlord_id:owner.id,landlord_name:owner.full_name}]);
@@ -3942,6 +3958,11 @@ for (const [kind,role] of [
     await visit('client.html');
     await language.waitFor();
     await page.evaluate(() => document.fonts.ready);
+    return {page,shell,header,language,owner,otherOwner,admin,calls};
+  }
+
+  test('UI1/UI2 compact controls and navigation for '+kind, async t => {
+    const {page,shell,header,language,owner,otherOwner,admin} = await openAccount(t);
     for (const width of [390,320,360,640,641,768,1024,1366]) {
       await page.setViewportSize({width,height:width < 768 ? 844 : 900});
       const label = kind+' at '+width+'px';
@@ -4033,5 +4054,45 @@ for (const [kind,role] of [
         assert.ok(gap >= 0 && gap <= 5,width+'px Finance label gap '+gap);
       }
     }
+  });
+
+  test('UI3 dashboard measurements for '+kind, async t => {
+    const {page,shell,admin,calls} = await openAccount(t,true);
+    const tenant = role === 'tenant';
+    if (kind === 'IPM') {
+      await page.setViewportSize({width:1366,height:900});
+      await shell.locator('#landlord-staff-sidebar').getByRole('button',{name:'Dashboard',exact:true}).click();
+    }
+    if (admin) await shell.locator('#super-admin-dashboard [x-text="card.label"]').first().waitFor();
+    else if (tenant) await shell.getByText('Outstanding Rent',{exact:true}).waitFor();
+    else {
+      const units = shell.locator('[x-text="dashboard.stats.units"]');
+      await units.filter({hasText:kind === 'free landlord' ? /^1$/ : /^3$/}).waitFor();
+      if (role === 'landlord') await shell.locator('[data-listing-count=draft]').filter({hasText:'1'}).waitFor();
+      else {
+        assert.equal(await shell.locator('#owner-listings-summary').count(),0);
+        assert.ok(!calls.some(c=>c.path.endsWith('/get_manageable_listing_units')));
+      }
+    }
+    const measured = {};
+    for (const width of [320,360,390,768,1024,1366]) {
+      await page.setViewportSize({width,height:width<768 ? 844 : 900});
+      const height = await shell.evaluate((root,mode)=>{
+        let first,last;
+        if (mode === 'admin') {
+          first = last = root.querySelector('#super-admin-dashboard [x-text="card.label"]').parentElement.parentElement;
+        } else if (mode === 'tenant') {
+          first = root.querySelector('[x-text="tenantBalanceLabel()"]').closest('section');
+          last = first.nextElementSibling;
+        } else {
+          first = root.querySelector('[x-text="dashboard.stats.units"]').parentElement.parentElement;
+          last = root.querySelector('[x-text="dashboard.stats.maintenanceResolved"]').closest('section');
+        }
+        return Math.round(last.getBoundingClientRect().bottom - first.getBoundingClientRect().top);
+      }, admin?'admin':tenant?'tenant':'app');
+      assert.ok(height>0,kind+' summary visible at '+width);
+      measured[width] = height;
+    }
+    t.diagnostic('Dashboard heights '+kind+' '+JSON.stringify(measured));
   });
 }
