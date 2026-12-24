@@ -13,14 +13,22 @@ const sql = text => text.replace(/#(\d+)/g, (_, n) => "'" + id(n) + "'");
 const photo = (actor, unit) => id(actor) + '/' + id(unit) + '/front.jpg';
 const denied = { code: '42501' };
 
-test('Available Units publishing authority follows each property and current account', async t => {
+// Reapply each migration against its own return types. Exercise the upgrade
+// on saved listings as well as the complete fresh schema.
+test('Available Units publishing authority survives an upgrade from AU2', t => publishingAuthority(t, true));
+test('Available Units publishing authority follows each property and current account', t => publishingAuthority(t, false));
+
+async function publishingAuthority(t, upgrade) {
   const db = new PGlite({extensions: {pgcrypto}});
   t.after(() => db.close());
   const schema = read('rentradar_loop1_schema.sql');
   const migration = read('supabase/migrations/20261224120000_listing_publishing_authority.sql').trim();
   assert.ok(migration && schema.includes(migration) && read('existing_database_patch.sql').includes(migration));
+  const routing = read('supabase/migrations/20261224140000_enquiry_routing.sql').trim();
+  const beforeRouting = schema.indexOf(routing);
+  assert.ok(routing && beforeRouting > schema.indexOf(migration));
   await providerFixture(db);
-  await install(db, schema);
+  await install(db, upgrade ? schema.slice(0, beforeRouting) : schema);
 
   const exec = query => db.exec(sql(query));
   const rows = async (query, args = []) => (await db.query(sql(query), args)).rows;
@@ -297,10 +305,12 @@ test('Available Units publishing authority follows each property and current acc
     for (const table of ['listing_leads','viewing_requests','lead_activity']) {
       assert.equal(await value('select count(*)::int from ' + table), 0, table);
     }
-    await install(db, migration);
+    if (upgrade) await install(db, migration);
+    await install(db, routing);
     const retained = await blocked(1, 24);
     assert.equal(retained.listing_status, 'published');
     assert.equal(retained.public_visible, false);
+    assert.equal(await value('select enquiries_enabled from get_manageable_listing_units() where unit_id=#24'), false);
     assert.equal((await blocked(1, 21)).listing_status, 'published');
   });
-});
+}

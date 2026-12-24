@@ -40,8 +40,15 @@ function fixture() {
   const document={
     getElementById:el,
     createElement(tag){
+      if (tag === 'p') return {};
       assert.equal(tag,'template');
-      const field={dataset:{field:'rent'}}, card={field,querySelectorAll(){return [field];},querySelector(){return {dataset:{}};}};
+      const button = {
+        dataset:{lead:''},
+        removeAttribute(name){assert.equal(name,'data-lead');delete this.dataset.lead;},
+        after(note){this.note=note;}
+      };
+      const field={dataset:{field:'rent'}}, card={field,button,querySelectorAll(){return [field];},
+        querySelector(selector){assert.equal(selector,'button');return button;}};
       return {content:{firstElementChild:card}};
     }
   };
@@ -88,11 +95,16 @@ test('a delayed country lookup cannot relabel another country’s results',async
 test('the recorded unit currency takes priority over listing country and follows each offer',async()=>{
   const {loadListings,el,fixtures}=fixture();
   el('countryFilter').value='MY';
-  fixtures.rows=async()=>({data:[{...row('MY'),currency_code:'ZAR'},{...row('MY','b'),currency_code:'BWP'}]});
+  fixtures.rows=async()=>({data:[{...row('MY'),currency_code:'ZAR',enquiries_enabled:true},
+    {...row('MY','b'),currency_code:'BWP',enquiries_enabled:false}]});
   await loadListings();
   const cards=el('listings').cards;
   assert.match(cards[0].field.textContent,/ZAR/);
   assert.match(cards[1].field.textContent,/BWP/);
+  assert.equal(cards[0].button.dataset.lead,'a');
+  assert.equal(cards[1].button.disabled,true);
+  assert.equal(cards[1].button.dataset.lead,undefined);
+  assert.match(cards[1].button.note.textContent,/temporarily unavailable/);
 });
 
 test('mixed-currency rents require one currency for a range and a new market clears that range', async () => {
