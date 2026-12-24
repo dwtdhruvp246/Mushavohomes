@@ -3054,6 +3054,42 @@
                     </article>
                   </div>
 
+                  <template x-if="ownerListingDashboardActive() && (!dashboard.listings.ownerId || dashboard.listings.ownerId === profile.id)">
+                    <section id="owner-listings-summary" aria-labelledby="owner-listings-title" :aria-busy="dashboard.listings.loading" class="rounded-xl border border-slate-200 bg-white p-3 shadow-soft sm:p-5">
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <h2 id="owner-listings-title" class="text-sm font-semibold text-slate-900">Available Units</h2>
+                        <button type="button" class="inline-flex items-center gap-1 rounded-lg px-2 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 focus-visible:ring-2 focus-visible:ring-emerald-500" @click.prevent.stop="navigate('leads', $event)">
+                          <span>View listings</span>
+                          <svg class="h-4 w-4" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 10h12m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        </button>
+                      </div>
+                      <dl class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
+                        <div class="min-w-0 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5">
+                          <dt class="text-xs font-medium text-emerald-800 sm:text-sm">Live</dt>
+                          <dd data-listing-count="published" class="mt-1 text-2xl font-bold leading-none text-emerald-700" x-text="dashboard.listings.counts?.published ?? '—'"></dd>
+                        </div>
+                        <div class="min-w-0 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
+                          <dt class="text-xs font-medium text-slate-600 sm:text-sm">Draft</dt>
+                          <dd data-listing-count="draft" class="mt-1 text-2xl font-bold leading-none text-slate-900" x-text="dashboard.listings.counts?.draft ?? '—'"></dd>
+                        </div>
+                        <div class="min-w-0 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
+                          <dt class="text-xs font-medium text-slate-600 sm:text-sm">Paused</dt>
+                          <dd data-listing-count="paused" class="mt-1 text-2xl font-bold leading-none text-slate-900" x-text="dashboard.listings.counts?.paused ?? '—'"></dd>
+                        </div>
+                        <div class="min-w-0 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
+                          <dt class="text-xs font-medium text-slate-600 sm:text-sm">Hidden</dt>
+                          <dd data-listing-count="hidden" class="mt-1 text-2xl font-bold leading-none" :class="dashboard.listings.counts?.hidden ? 'text-amber-700' : 'text-slate-900'" x-text="dashboard.listings.counts?.hidden ?? '—'"></dd>
+                        </div>
+                      </dl>
+                      <p role="status" x-show="dashboard.listings.loading" class="sr-only">Loading your listings...</p>
+                      <p x-show="dashboard.listings.counts && !Object.values(dashboard.listings.counts).some(Boolean)" class="mt-3 text-sm text-slate-600">No unit listings have been saved yet.</p>
+                      <div x-show="dashboard.listings.error" class="mt-3 flex flex-wrap items-center gap-2 text-sm">
+                        <span role="alert" class="text-red-700" x-text="dashboard.listings.error"></span>
+                        <button type="button" class="rounded-lg border border-slate-200 bg-white px-3 py-2 font-semibold text-slate-700 hover:bg-slate-50" @click="loadOwnerListingSummary">Retry</button>
+                      </div>
+                    </section>
+                  </template>
+
                   <section class="rounded-xl border border-slate-200 bg-white p-3 shadow-soft sm:p-5">
                     <h2 class="text-sm font-semibold text-slate-900">Maintenance</h2>
                     <div class="mt-3 grid grid-cols-3 gap-2 sm:mt-4 sm:gap-4">
@@ -5356,7 +5392,10 @@
                     <p x-show="!leads.loading && !leads.error && !leads.units.length && isFreeActiveLandlordAccount()" class="mt-3 text-sm text-slate-600">Upgrade to a paid plan to publish listings for properties you manage yourself.</p>
                     <template x-for="unit in unlistedReadOnlyProperties()" :key="unit.property_id">
                       <div class="mt-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600">
-                        <p class="break-words font-semibold text-slate-800" x-text="unit.property_name"></p>
+                        <div class="flex flex-wrap items-center gap-2">
+                          <p class="min-w-0 break-words font-semibold text-slate-800" x-text="unit.property_name"></p>
+                          <span x-show="profile?.role === 'landlord'" data-listing-manager class="text-xs font-medium text-slate-600" x-text="listingManagerLabel(unit)"></span>
+                        </div>
                         <p class="mt-1" x-text="listingPermissionMessage(unit)"></p>
                       </div>
                     </template>
@@ -5370,12 +5409,37 @@
                             </div>
                             <span class="shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold" :class="listingStatusBadgeClass(listingDisplayStatus(listing))" x-text="listingStatusLabel(listingDisplayStatus(listing))"></span>
                           </div>
+                          <template x-if="profile?.role === 'landlord'">
+                            <div class="mt-3 flex flex-wrap items-center gap-2 text-xs font-semibold">
+                              <span data-listing-manager class="rounded-md bg-slate-200/70 px-2 py-1 text-slate-700" x-text="listingManagerLabel(listing)"></span>
+                              <span x-show="!canPublishListingUnit(listing)" class="text-slate-600">View only</span>
+                            </div>
+                          </template>
                           <dl class="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4 md:grid-cols-2 xl:grid-cols-4">
                             <div><dt class="text-xs text-slate-500">Rent</dt><dd class="mt-1 font-semibold text-emerald-700" x-text="listingAskingRent(listing)"></dd></div>
                             <div><dt class="text-xs text-slate-500">Availability</dt><dd class="mt-1 font-semibold text-slate-700" x-text="listing.availability_status === 'available_soon' ? 'Available soon' : 'Available now'"></dd></div>
                             <div><dt class="text-xs text-slate-500">Available from</dt><dd class="mt-1 font-semibold text-slate-700" x-text="listing.available_from ? formatDate(listing.available_from) : '-'"></dd></div>
                             <div><dt class="text-xs text-slate-500">Photos</dt><dd class="mt-1 font-semibold text-slate-700" x-text="(listing.photo_paths?.length || 0) + (listing.photo_urls?.length || 0)"></dd></div>
                           </dl>
+                          <template x-if="profile?.role === 'landlord' && (listing.public_area || listing.listing_summary || listing.photo_paths?.length)">
+                            <details class="mt-3 border-t border-slate-200 pt-3 text-sm text-slate-700" x-data="{ showingPhotos: false, photoIndex: 0 }" @toggle.self="showingPhotos = $el.open; photoIndex = 0">
+                              <summary class="cursor-pointer font-semibold text-slate-800">Listing details</summary>
+                              <p x-show="listing.public_area" data-i18n-ignore class="mt-2 font-medium" x-text="listing.public_area"></p>
+                              <p x-show="listing.listing_summary" data-i18n-ignore class="mt-1 whitespace-pre-line" x-text="listing.listing_summary"></p>
+                              <template x-if="showingPhotos && listing.photo_paths?.length">
+                                <div class="mt-3" x-effect="if (photoIndex >= (listing.photo_paths?.length || 0)) photoIndex = 0">
+                                  <template x-for="path in (listing.photo_paths || []).slice(photoIndex, photoIndex + 1)" :key="path">
+                                    <img class="h-52 w-full rounded-lg bg-slate-100 object-contain" alt="Listing photo" x-init="previewListingPhoto($el, path)">
+                                  </template>
+                                  <div x-show="listing.photo_paths?.length > 1" class="mt-2 flex items-center justify-between gap-2 text-xs">
+                                    <button type="button" @click="photoIndex--" :disabled="photoIndex === 0" class="rounded-lg border border-slate-200 bg-white px-2 py-2.5 font-semibold disabled:opacity-50">Previous photo</button>
+                                    <span class="shrink-0" aria-live="polite" x-text="(photoIndex + 1) + ' / ' + listing.photo_paths?.length"></span>
+                                    <button type="button" @click="photoIndex++" :disabled="photoIndex >= (listing.photo_paths?.length || 0) - 1" class="rounded-lg border border-slate-200 bg-white px-2 py-2.5 font-semibold disabled:opacity-50">Next photo</button>
+                                  </div>
+                                </div>
+                              </template>
+                            </details>
+                          </template>
                           <p x-show="listingDisplayStatus(listing) === 'hidden'" class="mt-3 text-sm font-medium text-amber-800">This listing is hidden from the public Available Units page.</p>
                           <p x-show="!canPublishListingUnit(listing)" class="mt-4 rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700" x-text="listingPermissionMessage(listing)"></p>
                           <div x-show="canPublishListingUnit(listing) || listingDisplayStatus(listing) === 'published'" class="mt-4 flex flex-wrap gap-2">
@@ -7593,6 +7657,7 @@
           generatedInviteLink: ''
         },
         dashboard: {
+          listings: { request: 0, ownerId: '', loading: false, counts: null, error: '' },
           loading: false,
           error: '',
           stats: {
@@ -12870,8 +12935,51 @@
           return icons[icon] || icons.dashboard;
         },
 
+        ownerListingDashboardActive() {
+          return this.currentShell === 'app' && this.currentPage === 'dashboard'
+            && this.profile?.role === 'landlord' && Boolean(this.user?.id) && this.user.id === this.profile.id;
+        },
+
+        clearOwnerListingSummary() {
+          const state = this.dashboard.listings;
+          state.request++;
+          Object.assign(state, { ownerId: '', loading: false, counts: null, error: '' });
+        },
+
+        async loadOwnerListingSummary() {
+          if (!this.ownerListingDashboardActive()) return this.clearOwnerListingSummary();
+          const state = this.dashboard.listings;
+          const ownerId = this.profile.id;
+          const token = this.navigationToken;
+          const request = ++state.request;
+          const current = () => state.request === request && token === this.navigationToken
+            && this.ownerListingDashboardActive() && this.profile.id === ownerId;
+          Object.assign(state, { ownerId, loading: true, counts: null, error: '' });
+          try {
+            // Summarize saved rows only. Never load the lead inbox or retain individual listings here.
+            const { data, error } = await supabaseClient.rpc('get_manageable_listing_units')
+              .select('landlord_id,listing_id,listing_status,public_visible').not('listing_id', 'is', null);
+            if (!current()) return;
+            if (error || !Array.isArray(data)) throw new Error();
+            const counts = { published: 0, draft: 0, paused: 0, hidden: 0 };
+            for (const listing of data) {
+              if (!listing?.listing_id || listing.landlord_id !== ownerId) continue;
+              const status = this.listingDisplayStatus(listing);
+              if (Object.hasOwn(counts, status)) counts[status]++;
+            }
+            state.counts = counts;
+          } catch {
+            if (current()) state.error = 'Unit listings could not be loaded.';
+          } finally {
+            if (current()) state.loading = false;
+            else if (state.request === request) this.clearOwnerListingSummary();
+          }
+        },
+
         async loadDashboardData() {
           this.beginDataLoad('dashboard', this.dashboard);
+          // Other dashboard cards can render even when the listing read is slow.
+          void this.loadOwnerListingSummary();
           this.dashboard.error = '';
 
           const paymentAccess = this.profile?.role === 'landlord' || this.permissions.can_view_payments || this.permissions.can_verify_payments;
@@ -21255,6 +21363,7 @@
 
         realtimeTables() {
           return [
+            ...(this.profile?.role === 'landlord' ? ['unit_listings'] : []),
             'profiles',
             'countries',
             'pricing_plans',
@@ -21336,14 +21445,17 @@
             return new Set(tenantMap[page] || []);
           }
 
+          const listingGrants = this.profile?.role === 'landlord'
+            ? ['landlord_subscriptions', 'staff_permissions', 'management_landlord_permissions', 'management_staff_permissions', 'management_companies']
+            : [];
           const appMap = {
-            dashboard: ['properties', 'units', 'leases', 'payments', 'payment_submissions', 'maintenance_requests', 'maintenance_quotes', 'maintenance_activity'],
+            dashboard: [...(this.profile?.role === 'landlord' ? ['unit_listings', ...listingGrants] : []), 'properties', 'units', 'leases', 'payments', 'payment_submissions', 'maintenance_requests', 'maintenance_quotes', 'maintenance_activity'],
             properties: ['properties', 'units', 'tenants', 'leases', 'maintenance_requests', 'maintenance_activity', 'staff_permissions', 'management_landlord_permissions', 'notifications'],
             leases: ['leases', 'tenants', 'units', 'properties', 'notifications'],
             payments: ['payments', 'payment_submissions', 'leases', 'tenants', 'units', 'properties'],
             finance: ['payments', 'leases', 'tenants', 'units', 'properties', 'partner_payments', 'partner_reconciliations'],
             maintenance: ['maintenance_requests', 'maintenance_quotes', 'maintenance_activity', 'properties', 'units', 'staff_permissions', 'management_staff_permissions'],
-            leads: ['unit_listings', 'listing_leads', 'viewing_requests', 'lead_followups', 'lead_activity', 'properties', 'units', 'profiles'],
+            leads: ['unit_listings', ...listingGrants, 'listing_leads', 'viewing_requests', 'lead_followups', 'lead_activity', 'properties', 'units', 'profiles'],
             staff: ['staff_permissions', 'staff_landlord_requests', 'management_landlord_permissions', 'management_landlord_requests', 'invite_tokens', 'profiles'],
             'management-landlords': ['staff_landlord_requests', 'staff_permissions', 'management_landlord_requests', 'management_landlord_permissions', 'profiles', 'properties', 'tenants'],
             notifications: ['notifications', 'staff_landlord_requests', 'management_landlord_requests'],
@@ -22401,6 +22513,13 @@
           });
         },
 
+        listingManagerLabel(unit) {
+          if (unit?.publishing_scope === 'self') return 'Self-managed';
+          if (unit?.publishing_scope === 'ipm') return 'Managed by IPM';
+          if (unit?.publishing_scope === 'pmc') return 'Managed by PMC';
+          return 'Management unavailable';
+        },
+
         listingPermissionMessage(unit) {
           if (unit?.publishing_scope === 'ipm') return 'Only the assigned IPM can publish or edit listings for this property.';
           if (unit?.publishing_scope === 'pmc') return 'Only the assigned PMC can publish or edit listings for this property.';
@@ -23165,6 +23284,7 @@
           const navToken = (this.navigationToken || 0) + 1;
           this.navigationToken = navToken;
           if (targetPage !== this.currentPage && ['leads','admin-leads'].includes(this.currentPage)) this.clearLeadResults();
+          if (targetPage !== this.currentPage && this.currentPage === 'dashboard') this.clearOwnerListingSummary();
 
           this.currentPage = targetPage;
           this.pageTitle = this.titleForPage(targetPage);
@@ -23353,6 +23473,7 @@
           this.leads.filterStatus = '';
           this.leads.listingFormOpen = false;
           this.resetListingForm();
+          this.clearOwnerListingSummary();
           this.dashboard.stats = {
             properties: 0,
             units: 0,
