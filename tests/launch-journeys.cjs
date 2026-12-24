@@ -3406,7 +3406,17 @@ for (const [kind,role,scope] of [
       await picker.locator('option[value="'+units[0].unit_id+'"]').waitFor({state:'attached'});
       assert.deepEqual(await picker.evaluate(el => Array.from(el.options,o => o.value).filter(Boolean)),[units[0].unit_id]);
       assert.equal(await picker.inputValue(),units[0].unit_id);
-      await button('Save Listing').click();
+      const title = 'Updated vacancy for ' + kind;
+      await page.locator('input[x-model\\.trim="leads.listingForm.title"]:visible').fill(title);
+      const save = button('Save Listing');
+      // Edit scrolls the form into view. Finish scrolling before activating Save.
+      await save.evaluate(el => el.scrollIntoView({behavior:'instant',block:'center'}));
+      assert.equal(await save.isEnabled(),true);
+      const [write] = await Promise.all([
+        page.waitForRequest(req => req.method() === 'POST' && req.url() === api.origin + '/rest/v1/rpc/upsert_unit_listing'),
+        kind === 'PMC staff' ? save.press('Enter') : save.click()
+      ]);
+      assert.equal(write.postDataJSON().p_title,title);
       await picker.waitFor({state:'hidden'});
     }
     const writes = calls.filter(c => c.path.endsWith('/upsert_unit_listing'));
