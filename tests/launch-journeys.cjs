@@ -3028,6 +3028,11 @@ for (const role of ['super_admin','admin_staff']) {
     const dashboard = page.locator('#super-admin-dashboard');
     await dashboard.getByText(mobile ? /all your assigned countries/ : /all countries/).waitFor();
     await dashboard.getByText('USD 91.00',{exact:true}).waitFor();
+    const market = dashboard.getByRole('combobox',{name:'Properties by country'});
+    await market.selectOption(zw.id);
+    assert.equal(await market.inputValue(),zw.id);
+    assert.match(await market.locator('option:checked').innerText(),/Zimbabwe.*1/);
+    await dashboard.getByText('USD 91.00',{exact:true}).waitFor();
     for (const amount of ['USD 40.00','USD 60.00']) await dashboard.getByRole('cell',{name:amount}).waitFor();
     await go('IPM');
     await page.locator('#super-admin-staff').getByRole('searchbox').fill('Other name');
@@ -4057,7 +4062,7 @@ for (const [kind,role] of [
   });
 
   test('UI3 dashboard measurements for '+kind, async t => {
-    const {page,shell,admin,calls} = await openAccount(t,true);
+    const {page,shell,admin,calls,language} = await openAccount(t,true);
     const tenant = role === 'tenant';
     if (kind === 'IPM') {
       await page.setViewportSize({width:1366,height:900});
@@ -4073,6 +4078,14 @@ for (const [kind,role] of [
         assert.equal(await shell.locator('#owner-listings-summary').count(),0);
         assert.ok(!calls.some(c=>c.path.endsWith('/get_manageable_listing_units')));
       }
+    }
+    const summary = shell.locator(admin ? '[data-admin-summary]' : tenant ? '[data-rent-summary]' : '[data-portfolio-summary]');
+    await summary.waitFor();
+    if (!admin && !tenant) {
+      const metrics = await summary.locator('dd[x-text^="dashboard.stats."]').allTextContents();
+      const free = kind === 'free landlord';
+      assert.deepEqual(metrics,['1',free?'1':'3',free?'0':'2','1','0','1','1','1']);
+      if (role !== 'landlord') assert.ok(!calls.some(call=>call.path.endsWith('/payment_submissions')));
     }
     const measured = {};
     for (const width of [320,360,390,768,1024,1366]) {
@@ -4090,9 +4103,33 @@ for (const [kind,role] of [
         }
         return Math.round(last.getBoundingClientRect().bottom - first.getBoundingClientRect().top);
       }, admin?'admin':tenant?'tenant':'app');
-      assert.ok(height>0,kind+' summary visible at '+width);
+      const phone = width < 704;
+      const max = admin ? (phone ? 266 : width === 768 ? 180 : 164)
+        : tenant ? (phone ? 320 : 200) : role === 'landlord' ? (phone ? 385 : 245) : (phone ? 270 : 180);
+      assert.ok(height>0 && height <= max,kind+' summary at '+width+'px measured '+height+'px');
+      assert.ok(await summary.evaluate(el=>el.scrollWidth <= el.clientWidth+1 && el.getBoundingClientRect().right <= innerWidth+1),
+        kind+' dashboard width at '+width);
+      if (tenant && width>=360) {
+        const rent = await summary.locator(':scope > div').evaluateAll(rows=>rows.map(row=>row.getBoundingClientRect().top));
+        assert.equal(rent.length,2);
+        assert.equal(rent[0],rent[1],'The rent amounts share a row');
+        const sizes = await shell.locator('[data-tenant-actions] button').evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().height));
+        assert.ok(sizes.length===2 && sizes.every(size=>size>=44));
+      }
       measured[width] = height;
     }
     t.diagnostic('Dashboard heights '+kind+' '+JSON.stringify(measured));
+    await page.setViewportSize({width:360,height:780});
+    for (const code of ['ms','zh','en']) {
+      await language.selectOption(code);
+      assert.ok(await summary.evaluate(el=>el.scrollWidth<=el.clientWidth+1),kind+' '+code+' fits on phones');
+    }
+    if (admin) {
+      const notes = summary.locator('[data-open-notes]');
+      await notes.getByText('Open Notes',{exact:true}).waitFor();
+      assert.ok(await notes.evaluate(el=>el.getBoundingClientRect().height>=44));
+      await notes.click();
+      await shell.locator('#super-admin-notes').getByRole('heading',{name:'Notes',exact:true}).waitFor();
+    }
   });
 }
