@@ -3571,6 +3571,8 @@ for (const [kind,role,scope] of [
         kind === 'PMC staff' ? save.press('Enter') : save.click()
       ]);
       assert.equal(write.postDataJSON().p_title,title);
+      await page.getByText('Listing saved. Check its visibility in My Unit Listings.',{exact:true}).waitFor();
+      await button('Publish Unit Listing').waitFor();
       await picker.waitFor({state:'hidden'});
     }
     const writes = calls.filter(c => c.path.endsWith('/upsert_unit_listing'));
