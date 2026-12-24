@@ -144,7 +144,10 @@ Inspection actions should require the correct property/unit/tenant/lease context
 
 Public listing flow is enquiry/viewing first, not full document application.
 
-- Public users see only published listings.
+- A paid, active landlord can publish for self-managed properties. Personal staff need the owner's explicit **Publish listings** permission and an approved assignment covering that property. Free owners can view their listings.
+- On an externally managed property, only its assigned active IPM or PMC can publish, including for Free owners. An approved PMC employee needs both the landlord's grant to the company and the company's grant to the employee for that property. The landlord retains read-only access. A lapsed plan or missing grant on an approved assignment does not transfer publishing rights back to the owner.
+- The same rules cover drafts, edits, pauses and photo changes. The existing rule limiting removal of an uploaded image to its uploader still applies. Viewing a listing grants no additional access to leads.
+- Public results, photos and new enquiries check the recorded publisher's current authority. Ineligible listings are hidden without rewriting their saved status and may reappear when eligibility returns. Available Now requires a vacant unit. Available Soon can include an occupied unit.
 - Public asking rents display the recorded unit currency. Older listings without a recorded code keep the original market fallback. Missing currencies are labelled explicitly. Listings, enquiries and viewings follow the property country. Select a rent currency to apply a price range when a market contains several currencies.
 - Exact address stays hidden.
 - Listing leads are separate from general contact enquiries.
