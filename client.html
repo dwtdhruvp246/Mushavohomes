@@ -2321,7 +2321,7 @@
                   <template x-if="!leads.loading && leads.loadedStatus === leads.filterStatus && !leads.items.length">
                     <tr><td class="px-4 py-8 text-center text-sm text-slate-500" colspan="7">No listing leads yet.</td></tr>
                   </template>
-                  <template x-for="lead in leads.items" :key="lead.lead_id">
+                  <template x-for="lead in visibleLeadRows()" :key="lead.lead_id">
                     <tr class="odd:bg-white even:bg-slate-50/60 align-top">
                       <td class="px-4 py-3"><p class="font-semibold text-slate-900" x-text="lead.lead_name"></p><p class="text-xs text-slate-500" x-text="lead.lead_email"></p><p class="text-xs text-slate-500" x-text="lead.lead_phone || '-'"></p></td>
                       <td class="px-4 py-3"><p class="font-semibold text-slate-900" x-text="lead.listing_title || lead.property_name"></p><p class="text-xs text-slate-500" x-text="`${lead.property_name || '-'} / Unit ${lead.unit_number || '-'}`"></p><p class="mt-1 max-w-xs whitespace-normal break-words text-xs text-slate-600" x-text="lead.message || '-'"></p></td>
@@ -2331,13 +2331,13 @@
                       <td class="px-4 py-3 text-slate-700" x-text="lead.followup_due_at ? formatDateTime(lead.followup_due_at) : '-'"></td>
                       <td class="px-4 py-3">
                         <div class="flex flex-wrap gap-2">
-                          <button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="toggleLeadSaved(lead)" x-text="lead.saved ? 'Unsave' : 'Save'"></button>
-                          <select class="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-700" :disabled="lead.status === 'converted'" :value="lead.status" @change="updateLeadStatus(lead, $event.target)">
-                            <template x-for="status in leadStatusOptions().filter(option => option.value !== 'converted' || lead.status === 'converted')" :key="`lead-status-${lead.lead_id}-${status.value}`"><option :value="status.value" x-text="status.label"></option></template>
+                          <button :disabled="!canActOnLead(lead)" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="toggleLeadSaved(lead)" x-text="lead.saved ? 'Unsave' : 'Save'"></button>
+                          <select class="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-700" :disabled="!canActOnLead(lead) || lead.status === 'converted'" :value="lead.status" @change="updateLeadStatus(lead, $event.target)">
+                            <template x-for="status in leadStatusOptions(lead)" :key="`lead-status-${lead.lead_id}-${status.value}`"><option :value="status.value" x-text="status.label"></option></template>
                           </select>
-                          <button class="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100" type="button" @click="promptScheduleLead(lead)">Schedule</button>
-                          <button class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-100" type="button" @click="promptLeadFollowup(lead)">Follow Up</button>
-                          <button x-show="lead.status !== 'converted'" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="convertListingLead(lead)">Convert</button>
+                          <button x-show="canScheduleViewings(lead)" :disabled="!canActOnLead(lead)" class="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100" type="button" @click="promptScheduleLead(lead)">Schedule</button>
+                          <button :disabled="!canActOnLead(lead)" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-100" type="button" @click="promptLeadFollowup(lead)">Follow Up</button>
+                          <button x-show="lead.status !== 'converted'" :disabled="!canActOnLead(lead)" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="convertListingLead(lead)">Convert</button>
                         </div>
                       </td>
                     </tr>
@@ -5413,6 +5413,12 @@
                             <div class="mt-3 flex flex-wrap items-center gap-2 text-xs font-semibold">
                               <span data-listing-manager class="rounded-lg bg-slate-200 px-2 py-1 text-slate-700" x-text="listingManagerLabel(listing)"></span>
                               <span x-show="!canPublishListingUnit(listing)" class="text-slate-600">View only</span>
+                              <template x-if="listingEnquiryCount(listing) !== null">
+                                <span class="inline-flex items-center gap-1 text-slate-700">
+                                  <span>Enquiries</span>
+                                  <span data-enquiry-count x-text="listingEnquiryCount(listing)"></span>
+                                </span>
+                              </template>
                             </div>
                           </template>
                           <dl class="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4 md:grid-cols-2 xl:grid-cols-4">
@@ -5441,6 +5447,12 @@
                                 </div>
                               </template>
                             </details>
+                          </template>
+                          <template x-if="listingDisplayStatus(listing) === 'published' && listing.enquiries_enabled === false">
+                            <p data-enquiry-unavailable class="mt-3 text-sm font-medium text-amber-800">
+                              <span>Enquiries unavailable</span>
+                              <span x-text="listingEnquiryNotice(listing)"></span>
+                            </p>
                           </template>
                           <p x-show="listingDisplayStatus(listing) === 'hidden'" class="mt-3 text-sm font-medium text-amber-800">This listing is hidden from the public Available Units page.</p>
                           <p x-show="!canPublishListingUnit(listing)" class="mt-4 rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-700" x-text="listingPermissionMessage(listing)"></p>
@@ -5478,7 +5490,7 @@
                         <tbody class="divide-y divide-slate-200">
                           <template x-if="leads.loading && !leads.items.length"><tr><td class="px-4 py-8 text-center text-sm text-slate-500" colspan="6" role="status">Loading...</td></tr></template>
                           <template x-if="!leads.loading && leads.loadedStatus === leads.filterStatus && !leads.items.length"><tr><td class="px-4 py-8 text-center text-sm text-slate-500" colspan="6">No listing leads yet.</td></tr></template>
-                          <template x-for="lead in leads.items" :key="lead.lead_id">
+                          <template x-for="lead in visibleLeadRows()" :key="lead.lead_id">
                             <tr class="odd:bg-white even:bg-slate-50/60 align-top">
                               <td class="px-4 py-3"><p class="font-semibold text-slate-900" x-text="lead.lead_name"></p><p class="text-xs text-slate-500" x-text="lead.lead_email"></p><p class="text-xs text-slate-500" x-text="lead.lead_phone || '-'"></p></td>
                               <td class="px-4 py-3"><p class="font-semibold text-slate-900" x-text="lead.listing_title || lead.property_name"></p><p class="text-xs text-slate-500" x-text="listingUnitLabel(lead)"></p><p class="mt-1 max-w-xs whitespace-normal break-words text-xs text-slate-600" x-text="lead.message || '-'"></p></td>
@@ -5487,13 +5499,13 @@
                               <td class="px-4 py-3 text-slate-700" x-text="lead.followup_due_at ? formatDateTime(lead.followup_due_at) : '-'"></td>
                               <td class="px-4 py-3">
                                 <div class="flex flex-wrap gap-2">
-                                  <button x-show="canManageLeads()" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="toggleLeadSaved(lead)" x-text="lead.saved ? 'Unsave' : 'Save'"></button>
-                                  <select x-show="canManageLeads()" class="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-700" :disabled="lead.status === 'converted'" :value="lead.status" @change="updateLeadStatus(lead, $event.target)">
-                                    <template x-for="status in leadStatusOptions().filter(option => option.value !== 'converted' || lead.status === 'converted')" :key="`app-lead-status-${lead.lead_id}-${status.value}`"><option :value="status.value" x-text="status.label"></option></template>
+                                  <button :disabled="!canActOnLead(lead)" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="toggleLeadSaved(lead)" x-text="lead.saved ? 'Unsave' : 'Save'"></button>
+                                  <select class="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs font-semibold text-slate-700" :disabled="!canActOnLead(lead) || lead.status === 'converted'" :value="lead.status" @change="updateLeadStatus(lead, $event.target)">
+                                    <template x-for="status in leadStatusOptions(lead)" :key="`app-lead-status-${lead.lead_id}-${status.value}`"><option :value="status.value" x-text="status.label"></option></template>
                                   </select>
-                                  <button x-show="canScheduleViewings()" class="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100" type="button" @click="promptScheduleLead(lead)">Schedule</button>
-                                  <button x-show="canManageLeads()" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-100" type="button" @click="promptLeadFollowup(lead)">Follow Up</button>
-                                  <button x-show="canManageLeads() && lead.status !== 'converted'" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="convertListingLead(lead)">Convert</button>
+                                  <button x-show="canScheduleViewings(lead)" :disabled="!canActOnLead(lead)" class="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100" type="button" @click="promptScheduleLead(lead)">Schedule</button>
+                                  <button :disabled="!canActOnLead(lead)" class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-700 hover:bg-amber-100" type="button" @click="promptLeadFollowup(lead)">Follow Up</button>
+                                  <button x-show="lead.status !== 'converted'" :disabled="!canActOnLead(lead)" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="convertListingLead(lead)">Convert</button>
                                 </div>
                               </td>
                             </tr>
@@ -6275,7 +6287,11 @@
                               </p>
                               <label class="flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" x-model="staff.form.canPublishListings" aria-describedby="staff-listing-scope"> Publish listings</label>
                               <p id="staff-listing-scope" class="text-xs text-slate-600">Personal staff can publish only for self-managed properties on a paid plan. IPMs and PMCs can publish only for properties they manage.</p>
-                              <label class="flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" x-model="staff.form.canManageLeads"> Manage leads</label>
+                              <label class="flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" x-model="staff.form.canManageLeads" aria-describedby="staff-lead-scope"> Manage leads</label>
+                              <p id="staff-lead-scope" x-show="staff.form.canPublishListings && !staff.form.canManageLeads" class="text-xs text-amber-700">
+                                <span>Publishing alone does not give access to enquiries.</span>
+                                <span x-show="staff.modal === 'management-permissions' || staff.selectedMember?.staff_type === 'freelancer'">Enable Manage leads for the assigned IPM or PMC to receive enquiries.</span>
+                              </p>
                               <label class="flex items-center gap-2 text-sm font-medium text-slate-700"><input type="checkbox" x-model="staff.form.canScheduleViewings"> Schedule viewings</label>
                             </div>
                           </div>
@@ -21447,9 +21463,8 @@
             return new Set(tenantMap[page] || []);
           }
 
-          const listingGrants = this.profile?.role === 'landlord'
-            ? ['landlord_subscriptions', 'staff_permissions', 'management_landlord_permissions', 'management_staff_permissions', 'management_companies']
-            : [];
+          const listingGrants = ['landlord_subscriptions', 'staff_permissions', 'management_landlord_permissions',
+            'management_staff_permissions', 'management_companies'];
           const appMap = {
             dashboard: [...(this.profile?.role === 'landlord' ? ['unit_listings', ...listingGrants] : []), 'properties', 'units', 'leases', 'payments', 'payment_submissions', 'maintenance_requests', 'maintenance_quotes', 'maintenance_activity'],
             properties: ['properties', 'units', 'tenants', 'leases', 'maintenance_requests', 'maintenance_activity', 'staff_permissions', 'management_landlord_permissions', 'notifications'],
@@ -21457,7 +21472,7 @@
             payments: ['payments', 'payment_submissions', 'leases', 'tenants', 'units', 'properties'],
             finance: ['payments', 'leases', 'tenants', 'units', 'properties', 'partner_payments', 'partner_reconciliations'],
             maintenance: ['maintenance_requests', 'maintenance_quotes', 'maintenance_activity', 'properties', 'units', 'staff_permissions', 'management_staff_permissions'],
-            leads: ['unit_listings', ...listingGrants, 'listing_leads', 'viewing_requests', 'lead_followups', 'lead_activity', 'properties', 'units', 'profiles'],
+            leads: ['unit_listings', ...listingGrants, 'notifications', 'listing_leads', 'viewing_requests', 'lead_followups', 'lead_activity', 'properties', 'units', 'profiles'],
             staff: ['staff_permissions', 'staff_landlord_requests', 'management_landlord_permissions', 'management_landlord_requests', 'invite_tokens', 'profiles'],
             'management-landlords': ['staff_landlord_requests', 'staff_permissions', 'management_landlord_requests', 'management_landlord_permissions', 'profiles', 'properties', 'tenants'],
             notifications: ['notifications', 'staff_landlord_requests', 'management_landlord_requests'],
@@ -22384,7 +22399,7 @@
 
           const { data: landlordPermission, error: landlordError } = await supabaseClient
             .from('management_landlord_permissions')
-            .select('id, management_company_id, leader_profile_id, landlord_id, all_properties, property_ids, can_view_properties, can_add_properties, can_edit_properties, can_archive_properties, can_view_units, can_add_units, can_edit_units, can_archive_units, can_mark_units_vacant, can_publish_listings, can_view_finance, can_view_payments, can_view_payment_proofs, can_view_lease_documents, can_upload_lease_documents, can_manage_leases, can_manage_maintenance, can_verify_payments, can_reject_payments, status, landlord:profiles!management_landlord_permissions_landlord_id_fkey(id, default_currency_code, full_name, email, landlord_code)')
+            .select('id, management_company_id, leader_profile_id, landlord_id, all_properties, property_ids, can_view_properties, can_add_properties, can_edit_properties, can_archive_properties, can_view_units, can_add_units, can_edit_units, can_archive_units, can_mark_units_vacant, can_publish_listings, can_manage_leads, can_schedule_viewings, can_view_finance, can_view_payments, can_view_payment_proofs, can_view_lease_documents, can_upload_lease_documents, can_manage_leases, can_manage_maintenance, can_verify_payments, can_reject_payments, status, landlord:profiles!management_landlord_permissions_landlord_id_fkey(id, default_currency_code, full_name, email, landlord_code)')
             .eq('management_company_id', staffPermission.management_company_id)
             .eq('landlord_id', this.profile.landlord_id)
             .eq('status', 'approved')
@@ -22404,7 +22419,8 @@
           const effective = this.permissionStateFromRow(staffPermission);
           // Property and unit actions require both grants, including every parent view.
           for (const key of ['can_view_properties', 'can_add_properties', 'can_edit_properties', 'can_archive_properties',
-            'can_view_units', 'can_add_units', 'can_edit_units', 'can_archive_units', 'can_mark_units_vacant', 'can_publish_listings']) {
+            'can_view_units', 'can_add_units', 'can_edit_units', 'can_archive_units', 'can_mark_units_vacant', 'can_publish_listings',
+            'can_manage_leads', 'can_schedule_viewings']) {
             effective[key] = Boolean(effective[key] && landlordPermission[key] &&
               PERMISSION_MATRIX[key].parents.every(parent => effective[parent]));
           }
@@ -22426,8 +22442,8 @@
           }
         },
 
-        leadStatusOptions() {
-          return [
+        leadStatusOptions(lead = null) {
+          const options = [
             { value: 'new', label: 'New' },
             { value: 'viewing_requested', label: 'Viewing Requested' },
             { value: 'viewing_scheduled', label: 'Viewing Scheduled' },
@@ -22435,6 +22451,9 @@
             { value: 'converted', label: 'Converted' },
             { value: 'lost', label: 'Lost' }
           ];
+          // These statuses are set by the viewing and tenant-link workflows only.
+          return options.filter(option => !lead || lead.status === option.value
+            || !['viewing_scheduled', 'converted'].includes(option.value));
         },
 
         leadStatusLabel(status) {
@@ -22458,7 +22477,7 @@
             return { new: '–', viewing_requested: '–', follow_up: '–', converted: '–' };
           }
           const stats = { new: 0, viewing_requested: 0, viewing_scheduled: 0, follow_up: 0, converted: 0, lost: 0 };
-          (this.leads.items || []).forEach((lead) => {
+          this.visibleLeadRows().forEach((lead) => {
             const key = lead.status || 'new';
             stats[key] = (stats[key] || 0) + 1;
           });
@@ -22531,15 +22550,63 @@
           return 'You can view this property, but publishing and editing are unavailable.';
         },
 
-        canManageLeads() {
-          if (this.isFreeActiveLandlordAccount()) return false;
-          if (['landlord', 'super_admin', 'admin_staff'].includes(this.profile?.role)) return true;
-          return Boolean(this.permissions?.canManageLeads || this.permissions?.can_manage_leads);
+        listingEnquiryCount(listing) {
+          const count = listing?.enquiry_count;
+          if (this.profile?.role !== 'landlord' || this.profile.id !== listing?.landlord_id
+            || !/^\d+$/.test(String(count)) || !Number.isSafeInteger(Number(count))) return null;
+          return Number(count);
         },
 
-        canScheduleViewings() {
-          if (this.canManageLeads()) return true;
-          return Boolean(this.permissions?.canScheduleViewings || this.permissions?.can_schedule_viewings);
+        listingEnquiryNotice(listing) {
+          if (this.profile?.role !== 'landlord') return 'Ask the landlord to check Manage leads and the active management plan.';
+          if (['ipm', 'pmc'].includes(listing.publishing_scope)) {
+            return 'Check that the assigned IPM or PMC has an active plan and Manage leads permission for this property.';
+          }
+          return 'Check your plan and the current property assignment.';
+        },
+
+        leadPermission(lead, scheduling) {
+          if (!this.user?.id || this.user.id !== this.profile?.id) return false;
+          const role = this.profile.role;
+          if (role === 'super_admin') return true;
+          if (role === 'admin_staff') return !lead || this.adminStaffCountryIds().includes(lead.country_id);
+          if (lead && (!lead.landlord_id || !lead.property_id)) return false;
+
+          // The CRM request returns manageable enquiries only. Never use publication
+          // rights as a CRM grant. Reject known mismatches during an assignment change.
+          const listing = lead && this.leads.units.find(row => row.property_id === lead.property_id);
+          if (listing && listing.landlord_id !== lead.landlord_id) return false;
+          if (role === 'landlord') return !this.isFreeActiveLandlordAccount()
+            && (!lead || lead.landlord_id === this.profile.id) && (!listing || listing.publishing_scope === 'self');
+          const allows = grant => grant.can_view_properties === true && grant.can_view_units === true
+            && grant.can_manage_leads === true && (!scheduling || grant.can_schedule_viewings === true)
+            && (grant.all_properties === true || (lead ? grant.property_ids?.includes(lead.property_id) : grant.property_ids?.length > 0));
+          const companyGrant = () => this.managementContext.relationships.some(grant => grant.status === 'approved'
+            && (!lead || grant.landlord_id === lead.landlord_id)
+            && (role !== 'management_staff' || grant.landlord_id === this.currentLandlordId()) && allows(grant));
+          if (role === 'management_leader') return (!listing || listing.publishing_scope === 'pmc') && companyGrant();
+          if (!['staff', 'management_staff'].includes(role) || !this.currentLandlordId()
+            || (lead && this.currentLandlordId() !== lead.landlord_id) || !allows(this.permissions)) return false;
+          if (role === 'management_staff') return (!listing || listing.publishing_scope === 'pmc') && companyGrant();
+          return !listing || listing.publishing_scope === (this.profile.staff_type === 'freelancer' ? 'ipm' : 'self');
+        },
+
+        canManageLeads(lead = null) {
+          return this.leadPermission(lead, false);
+        },
+
+        canScheduleViewings(lead = null) {
+          return (!lead || (lead.can_schedule === true && lead.status !== 'converted')) && this.leadPermission(lead, true);
+        },
+
+        visibleLeadRows() {
+          return this.leads.scope === this.leadReadScope() ? this.leads.items.filter(lead => this.canManageLeads(lead)) : [];
+        },
+
+        canActOnLead(lead) {
+          return Boolean(lead?.lead_id && !this.leads.loading && this.leads.loadedStatus === this.leads.filterStatus
+            && ['leads', 'admin-leads'].includes(this.currentPage) && this.leads.scope === this.leadReadScope()
+            && this.leads.items.includes(lead) && this.canManageLeads(lead));
         },
 
         listingUnitLabel(listing) {
@@ -22757,20 +22824,28 @@
             this.user?.id, profile?.id, profile?.role, profile?.management_company_id, this.currentLandlordId(),
             profile?.country_id, profile?.country_ids, this.permissions.all_properties, this.permissions.property_ids,
             profile?.staff_type, this.permissions.can_publish_listings, this.canViewUnitListings(),
+            this.permissions.can_manage_leads, this.permissions.can_schedule_viewings,
             this.canManageLeads(), this.canScheduleViewings(),
-            profile?.role === 'management_leader' && this.managementContext.relationships.map(grant => [
+            ['management_leader', 'management_staff'].includes(profile?.role) && this.managementContext.relationships.map(grant => [
               grant.landlord_id, grant.status, grant.all_properties, grant.property_ids,
-              grant.can_view_properties, grant.can_view_units, grant.can_publish_listings
+              grant.can_view_properties, grant.can_view_units, grant.can_publish_listings,
+              grant.can_manage_leads, grant.can_schedule_viewings
             ])
           ]);
         },
 
+        clearLeadContacts() {
+          const state = this.leads;
+          if (state.confirming && state.confirming === this.confirmDialog) this.resolveConfirm(false);
+          Object.assign(state, { items: [], loadedStatus: null, confirming: null, scheduleLead: null, followupLead: null });
+        },
+
         clearLeadResults() {
           const state = this.leads;
+          this.clearLeadContacts();
           state.request++;
           this.resetListingForm();
-          Object.assign(state, { scope: '', loadedStatus: null, loading: false, items: [], units: [], error: '', message: '',
-            listingFormOpen: false, scheduleLead: null, followupLead: null });
+          Object.assign(state, { scope: '', loading: false, units: [], error: '', message: '', listingFormOpen: false });
         },
 
         async loadLeadsPage() {
@@ -22786,10 +22861,7 @@
             && navigationToken === this.navigationToken && scope === this.leadReadScope();
 
           // Keep a matching snapshot during refresh, never show rows under another filter.
-          if (status !== state.loadedStatus) {
-            state.items = [];
-            state.loadedStatus = null;
-          }
+          if (status !== state.loadedStatus || state.confirming) this.clearLeadContacts();
           state.scope = scope;
           state.loading = true;
           state.error = '';
@@ -22812,14 +22884,16 @@
               state.error = 'Listing access changed. Refresh and select the unit again.';
             }
             if (leadResult.error) {
+              this.clearLeadContacts();
               state.error = this.friendlyDatabaseError(leadResult.error, 'Listing leads could not be loaded.');
               return;
             }
-            state.items = this.restrictRowsToAdminStaffCountries(leadResult.data || []);
+            state.items = (leadResult.data || []).filter(lead => this.canManageLeads(lead));
             state.loadedStatus = status;
           } catch (error) {
             if (current()) {
               state.units = [];
+              this.clearLeadContacts();
               state.error = this.friendlyDatabaseError(error, 'Unit listings could not be loaded.');
             }
           } finally {
@@ -22898,6 +22972,8 @@
         async updateLeadStatus(lead, select) {
           const status = select.value;
           select.value = lead.status;
+          if (!this.canActOnLead(lead) || lead.status === 'converted' || status === lead.status
+            || !this.leadStatusOptions(lead).some(option => option.value === status)) return;
           this.leads.error = '';
           try {
             const { error } = await supabaseClient.rpc('set_listing_lead_status', {
@@ -22906,13 +22982,14 @@
               p_lost_reason: null
             });
             if (error) throw error;
-            await this.loadLeadsPage();
+            if (this.canActOnLead(lead)) await this.loadLeadsPage();
           } catch (error) {
-            this.leads.error = this.friendlyDatabaseError(error, 'Lead status could not be updated.');
+            if (this.canActOnLead(lead)) this.leads.error = this.friendlyDatabaseError(error, 'Lead status could not be updated.');
           }
         },
 
         async toggleLeadSaved(lead) {
+          if (!this.canActOnLead(lead)) return;
           this.leads.error = '';
           try {
             const { error } = await supabaseClient.rpc('toggle_listing_lead_saved', {
@@ -22920,15 +22997,16 @@
               p_saved: !lead.saved
             });
             if (error) throw error;
-            lead.saved = !lead.saved;
+            if (this.canActOnLead(lead)) lead.saved = !lead.saved;
           } catch (error) {
-            this.leads.error = this.friendlyDatabaseError(error, 'Lead could not be saved.');
+            if (this.canActOnLead(lead)) this.leads.error = this.friendlyDatabaseError(error, 'Lead could not be saved.');
           }
         },
 
         async promptScheduleLead(lead) {
+          if (!this.canActOnLead(lead) || !this.canScheduleViewings(lead)) return;
           const value = window.prompt('Viewing date and time (YYYY-MM-DD HH:mm)');
-          if (!value) return;
+          if (!value || !this.canActOnLead(lead) || !this.canScheduleViewings(lead)) return;
           this.leads.error = '';
           try {
             const { error } = await supabaseClient.rpc('schedule_listing_viewing', {
@@ -22937,17 +23015,18 @@
               p_notes: null
             });
             if (error) throw error;
-            await this.loadLeadsPage();
+            if (this.canActOnLead(lead)) await this.loadLeadsPage();
           } catch (error) {
-            this.leads.error = this.friendlyDatabaseError(error, 'Viewing could not be scheduled.');
+            if (this.canActOnLead(lead)) this.leads.error = this.friendlyDatabaseError(error, 'Viewing could not be scheduled.');
           }
         },
 
         async promptLeadFollowup(lead) {
+          if (!this.canActOnLead(lead)) return;
           const dueAt = window.prompt('Follow-up date and time (YYYY-MM-DD HH:mm)');
-          if (!dueAt) return;
+          if (!dueAt || !this.canActOnLead(lead)) return;
           const note = window.prompt('Follow-up note');
-          if (!note) return;
+          if (!note || !this.canActOnLead(lead)) return;
           this.leads.error = '';
           try {
             const { error } = await supabaseClient.rpc('add_listing_lead_followup', {
@@ -22957,28 +23036,34 @@
               p_assigned_to: null
             });
             if (error) throw error;
-            await this.loadLeadsPage();
+            if (this.canActOnLead(lead)) await this.loadLeadsPage();
           } catch (error) {
-            this.leads.error = this.friendlyDatabaseError(error, 'Follow-up could not be added.');
+            if (this.canActOnLead(lead)) this.leads.error = this.friendlyDatabaseError(error, 'Follow-up could not be added.');
           }
         },
 
         async convertListingLead(lead) {
-          const confirmed = await this.requestConfirm({
+          if (!this.canActOnLead(lead) || lead.status === 'converted') return;
+          const choice = this.requestConfirm({
             title: 'Convert lead',
             message: 'Create a tenant-link request from this lead? This does not create a lease automatically.',
             confirmText: 'Convert Lead',
             tone: 'success'
           });
-          if (!confirmed) return;
+          const dialog = this.confirmDialog;
+          this.leads.confirming = dialog;
+          const confirmed = await choice;
+          if (this.leads.confirming !== dialog) return;
+          this.leads.confirming = null;
+          if (!confirmed || !this.canActOnLead(lead) || lead.status === 'converted') return;
           this.leads.error = '';
           try {
             const { data: tenantId, error } = await supabaseClient.rpc('convert_listing_lead', { p_lead_id: lead.lead_id });
             if (error) throw error;
             if (!tenantId) throw new Error('No tenant request was confirmed. Ask support to review this lead before retrying.');
-            await this.loadLeadsPage();
+            if (this.canActOnLead(lead)) await this.loadLeadsPage();
           } catch (error) {
-            this.leads.error = this.friendlyDatabaseError(error, 'Lead could not be converted.');
+            if (this.canActOnLead(lead)) this.leads.error = this.friendlyDatabaseError(error, 'Lead could not be converted.');
           }
         },
 

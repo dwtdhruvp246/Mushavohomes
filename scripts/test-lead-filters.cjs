@@ -13,7 +13,10 @@ function fixture(role='landlord') {
   const leads = [], units = [];
   const db = {rpc(method,args) {
     const gate = Promise.withResolvers();
-    if (method === 'get_listing_leads') leads.push({...gate,status:args.p_status});
+    if (method === 'get_listing_leads') leads.push({...gate,status:args.p_status,
+      resolve:result=>gate.resolve({...result,data:result.data?.map((row,i)=>({
+        lead_id:'fixture-'+i,landlord_id:role==='landlord'?'member':'owner',property_id:'site',...row
+      }))})});
     else {
       assert.equal(method,'get_manageable_listing_units');
       units.push(gate);
@@ -23,10 +26,13 @@ function fixture(role='landlord') {
   const app = client.runInNewContext({window:{supabase:{createClient:()=>db}}});
   Object.assign(app,{user:{id:'member'},profile:{id:'member',role},currentShell:'app',currentPage:'leads'});
   // Simulate explicit CRM access independently of publishing authority.
-  if (['staff','management_leader'].includes(role)) app.permissions.can_manage_leads = true;
+  if (role==='staff') Object.assign(app.profile,{landlord_id:'owner',staff_type:'landlord'});
+  if (['staff','management_leader'].includes(role)) Object.assign(app.permissions,{
+    can_view_properties:true,can_view_units:true,can_manage_leads:true,all_properties:true
+  });
   if (role === 'management_leader') app.managementContext.relationships = [{
     status:'approved', landlord_id:'owner', all_properties:true, can_view_properties:true,
-    can_view_units:true, can_publish_listings:true
+    can_view_units:true, can_publish_listings:true, can_manage_leads:true
   }];
   function start(status) {
     app.leads.filterStatus = status;

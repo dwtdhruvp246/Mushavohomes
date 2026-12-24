@@ -22,7 +22,8 @@ async function main() {
     return {error:rpcError};
   } };
   const handler = Function('supabaseClient', 'return ({'+source+'}).updateLeadStatus')(client);
-  const ctx = {leads:{error:''},async loadLeadsPage(){refreshed++;},friendlyDatabaseError(e){return e.message;}};
+  const ctx = {leads:{error:''}, canActOnLead:()=>true, leadStatusOptions:()=>[{value:'follow_up'}],
+    async loadLeadsPage(){refreshed++;},friendlyDatabaseError(e){return e.message;}};
   const select = {value:'follow_up'}, lead={lead_id:'abc',status:'new'};
   await handler.call(ctx,lead,select);
   assert.equal(select.value,'new'); assert.equal(ctx.leads.error,'Not authorized'); assert.equal(refreshed,0);
