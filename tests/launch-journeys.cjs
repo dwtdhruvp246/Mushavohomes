@@ -923,7 +923,12 @@ test('tenant drafts, files, rent and submissions stay with the selected lease ac
   await choose(1);
   assert.equal(await app.evaluate(el => Alpine.$data(el).tenant.rentBalance),300);
   await page.getByText('South Rentals',{exact:true}).waitFor();
+  await page.locator('[data-home-switcher] [role="status"]').filter({hasText:/Building 2.*Unit 2/}).waitFor();
+  await page.setViewportSize({width:768,height:900});
+  const subtitle = page.locator('[data-tenant-home] [x-text="tenantHomeSubtitle()"]');
+  await subtitle.filter({hasText:/Building 2.*Unit 2/}).waitFor();
   await choose(0);
+  await subtitle.filter({hasText:/Building 1.*Unit 1/}).waitFor();
   await page.setViewportSize({width:1366,height:900});
   await button('Payments').click();
   const ref = page.locator('[x-model\\.trim="tenant.paymentForm.reference"]');

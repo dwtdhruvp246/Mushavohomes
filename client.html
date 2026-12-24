@@ -475,7 +475,7 @@
     [data-admin-markets] { border-top: var(--summary-line); }
     [data-admin-markets] > section { padding: .625rem var(--summary-inset); }
     [data-admin-markets] > section > :is(select, p) { margin-top: .25rem; }
-    [data-admin-markets] > section + section { border-left: var(--summary-line); }
+    [data-admin-markets] > section:last-of-type { border-left: var(--summary-line); }
     [data-admin-markets] p { display: flex; gap: .25rem .75rem; flex-wrap: wrap; }
     [data-admin-markets] p > span { min-width: 0; }
     [data-admin-markets] h2 > span + span { font-size: 1.125rem; }
@@ -485,10 +485,15 @@
       [data-admin-totals] div:nth-of-type(2) .font-bold { font-size: 1.125rem; }
     }
     @media (min-width: 64rem) {
+      [data-admin-markets]:not([data-empty]) > section ~ section { border-left: var(--summary-line); }
       [data-admin-markets][data-empty] { grid-template-columns: repeat(2, minmax(0,1fr)); }
     }
 
     /* Tenant Home keeps the two balances, their dates and both actions together. */
+    /* On small screens the switcher already shows the full lease underneath the select. */
+    @media (max-width: 47.999rem) {
+      [data-tenant-home] [data-multiple-leases="true"] { display: none; }
+    }
     [data-home-switcher] { margin-bottom: .75rem; padding: .75rem; }
     [data-home-switcher] select { margin-top: .25rem; }
     [data-tenant-home] > section:first-child { padding: .5rem .75rem; }
@@ -875,11 +880,7 @@
                 <div class="min-w-0">
                   <p class="text-sm font-medium text-slate-600" x-text="card.label"></p>
                   <p class="font-bold" :class="card.className" x-text="card.value"></p>
-                  <p class="text-xs text-slate-600">
-                    <template x-for="part in card.details" :key="part.label">
-                      <span><span x-text="part.value"></span> <span x-text="part.label"></span></span>
-                    </template>
-                  </p>
+                  <p class="text-xs text-slate-600" x-text="card.caption"></p>
                 </div>
               </template>
               <button data-open-notes type="button" class="text-left text-emerald-700 hover:bg-emerald-50 focus:ring-2 focus:ring-emerald-500" @click.prevent.stop="navigate('admin-notes', $event)">
@@ -6878,7 +6879,7 @@
                 <div class="flex items-center justify-between gap-4">
                   <div>
                     <h1 class="text-xl font-bold text-slate-900" x-text="tenant.tenantRow?.full_name || profile?.full_name || 'Home'"></h1>
-                    <p class="mt-1 text-sm text-slate-500" x-show="!tenant.mustSelect && !tenant.switchingLease && tenant.leases.length <= 1" x-text="tenantHomeSubtitle()"></p>
+                    <p class="mt-1 text-sm text-slate-500" x-show="!tenant.mustSelect && !tenant.switchingLease" :data-multiple-leases="tenant.leases.length > 1" x-text="tenantHomeSubtitle()"></p>
                   </div>
                   <button class="shrink-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="refreshCurrentPage">Refresh</button>
                 </div>
@@ -10042,18 +10043,9 @@
           const enquiries = this.restrictRowsToAdminStaffCountries(this.admin.enquiries || []);
           const openEnquiries = enquiries.filter(row => !['resolved', 'archived'].includes(row.status || 'new')).length;
           return [
-            {
-              label: 'Landlords', value: this.admin.stats.total, className: 'text-slate-900',
-              details: [{label: 'active', value: this.admin.stats.active}, {label: 'trial', value: this.admin.stats.trial}]
-            },
-            {
-              label: 'Net platform cash receipts', value: this.adminCashTotal('net', 'all', 'all'), className: 'text-emerald-700',
-              details: [{label: 'this month (UTC)', value: this.adminCashTotal('net', 'month', 'all')}]
-            },
-            {
-              label: 'Open Enquiries', value: openEnquiries, className: 'text-amber-700',
-              details: [{label: 'total enquiries', value: enquiries.length}]
-            }
+            { label: 'Landlords', value: this.admin.stats.total, caption: `${this.admin.stats.active} active, ${this.admin.stats.trial} trial`, className: 'text-slate-900' },
+            { label: 'Net platform cash receipts', value: this.adminCashTotal('net', 'all', 'all'), caption: `${this.adminCashTotal('net', 'month', 'all')} this month (UTC)`, className: 'text-emerald-700' },
+            { label: 'Open Enquiries', value: openEnquiries, caption: `${enquiries.length} total enquiries`, className: 'text-amber-700' }
           ];
         },
 

@@ -2117,6 +2117,15 @@
     if (language === DEFAULT_LANGUAGE) return text;
     const dictionary = translations[language] || {};
     if (dictionary[text]) return dictionary[text];
+    const monthSuffix = ' this month (UTC)';
+    if (text.endsWith(monthSuffix)) {
+      const total = text.slice(0, -monthSuffix.length);
+      return (dictionary[total] || total) + ' ' + dictionary['this month (UTC)'];
+    }
+    const plans = text.match(/^(\d+) active, (\d+) trial$/);
+    if (plans) return `${plans[1]} ${dictionary.active}, ${plans[2]} ${dictionary.trial}`;
+    const enquiries = text.match(/^(\d+) total enquiries$/);
+    if (enquiries) return enquiries[1] + ' ' + dictionary['total enquiries'];
     const paidSuffix = text.match(/^(.*)\s-\s(Paid|Unpaid)$/);
     if (paidSuffix && dictionary[paidSuffix[2]]) return `${paidSuffix[1]} - ${dictionary[paidSuffix[2]]}`;
     const unitLabel = text.match(/^Unit\s+(.+)$/);
