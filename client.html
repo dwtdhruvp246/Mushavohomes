@@ -5282,7 +5282,7 @@
                     </template>
                   </section>
 
-                  <section x-ref="listingFormSection" x-cloak x-show="canPublishListings() && leads.listingFormOpen" x-transition.opacity.duration.150ms class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
+                  <section x-ref="listingFormSection" x-cloak :class="{ hidden: !canPublishListings() || !leads.listingFormOpen }" class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
                     <div class="mb-4">
                       <h2 class="text-base font-bold text-slate-900">Publish Unit Listing</h2>
                       <p class="mt-1 text-sm text-slate-500">Public listings hide the exact address and only show safe vacancy details.</p>
@@ -23091,6 +23091,8 @@
           this.leads.message = '';
           const form = this.leads.listingForm;
           const unit = this.selectedListingUnit();
+          const { navigationToken } = this;
+          const scope = this.leads.scope;
           const stillAllowed = () => this.leads.listingForm === form && this.leads.listingFormOpen
             && !this.leads.loading && this.selectedListingUnit() === unit && this.canPublishListingUnit(unit);
           if (!stillAllowed()) {
@@ -23125,10 +23127,10 @@
             });
             if (error) throw error;
             listingSaved = true;
-            if (!stillAllowed()) return;
 
             let removalWarning = '';
             if (form.removedPhotoPaths?.length) {
+              if (!stillAllowed()) return;
               const { error: removalError } = await supabaseClient.storage.from(LISTING_PHOTO_BUCKET).remove(form.removedPhotoPaths);
               if (removalError) {
                 removalWarning = ' The listing was saved, but one or more removed photo files could not be deleted.';
@@ -23136,7 +23138,13 @@
               }
             }
 
-            if (!stillAllowed()) return;
+            // A refresh can replace the row after the write. Acknowledge the save
+            // only in the original editor and scope, with current publishing access.
+            const current = this.selectedListingUnit();
+            if (this.leads.listingForm !== form || !this.leads.listingFormOpen
+              || navigationToken !== this.navigationToken || scope !== this.leads.scope
+              || current?.unit_id !== unit.unit_id || current.property_id !== unit.property_id
+              || current.landlord_id !== unit.landlord_id || !this.canPublishListingUnit(current)) return;
             this.leads.message = `Listing saved. Check its visibility in My Unit Listings.${removalWarning}`;
             this.resetListingForm();
             this.leads.listingFormOpen = false;

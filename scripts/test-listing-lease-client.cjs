@@ -196,3 +196,23 @@ for (const role of ['landlord','staff']) {
     assert.match(app.leads.message,/Listing saved/);
   });
 }
+
+test('a save receipt follows the same editor through a refresh, never another session or form',async()=>{
+  for (const change of ['refresh','permission','switch','reopen','navigate']) {
+    const {app,state,edit,unit}=await fixture('landlord','self',{listing_id:'saved',listing_status:'draft',
+      unit_status:'vacant',listing_eligible:true,listing_block_reason:null});
+    edit().title='Save draft';
+    state.saveResponse=async()=>{
+      await app.loadLeadsPage();
+      if (change==='permission') unit().can_publish=false;
+      if (change==='switch') app.user.id='other';
+      if (change==='reopen') app.syncListingFormUnit();
+      if (change==='navigate') app.navigationToken++;
+      return {data:'saved'};
+    };
+    await app.saveUnitListing();
+    assert.equal(state.writes.length,1);
+    assert.equal(app.leads.listingFormOpen,change!=='refresh',change);
+    assert.equal(app.leads.message.includes('Listing saved.'),change==='refresh',change);
+  }
+});
