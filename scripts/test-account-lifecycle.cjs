@@ -35,6 +35,7 @@ before(async () => {
   // Check restoration with the current routing and publishing rules in place.
   await install(db, read('supabase/migrations/20261224140000_enquiry_routing.sql'));
   await install(db, read('supabase/migrations/20261224160000_listing_handover.sql'));
+  await install(db, read('supabase/migrations/20261224180000_listing_lease_and_enquiry_controls.sql'));
   const people = [
     [1,'super_admin'],[2,'admin_staff'],[3,'landlord'],[4,'landlord'],[5,'landlord'],[6,'landlord'],
     [7,'tenant',4],[8,'staff',4,'freelancer'],[9,'management_staff',4],[10,'staff',4],[11,'tenant'],[12,'landlord'],
