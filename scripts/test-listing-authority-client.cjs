@@ -26,7 +26,7 @@ function fixture(role='landlord', staff_type) {
       if (name==='get_manageable_listing_units') return {data:state.units};
       if (name==='get_listing_leads') {
         state.contacts.push(args);
-        return {data:[{lead_id:'private'}]};
+        return {data:[{lead_id:'private',landlord_id:'owner',property_id:'property-one'}]};
       }
       assert.equal(name,'upsert_unit_listing');
       state.writes.push(args);

@@ -151,7 +151,9 @@ Public listing flow is enquiry/viewing first, not full document application.
 - Public results, photos and new enquiries check the recorded publisher's current authority. Ineligible listings are hidden without rewriting their saved status and may reappear when eligibility returns. Available Now requires a vacant unit. Available Soon can include an occupied unit.
 - Public asking rents display the recorded unit currency. Older listings without a recorded code keep the original market fallback. Missing currencies are labelled explicitly. Listings, enquiries and viewings follow the property country. Select a rent currency to apply a price range when a market contains several currencies.
 - Exact address stays hidden.
-- Listing leads are separate from general contact enquiries.
+- Listing leads are separate from general contact enquiries. Each new enquiry or viewing request notifies the self-managing paid owner, assigned IPM or assigned PMC leader. The listing publisher does not decide who receives enquiries.
+- A managed owner sees the listing status and total enquiry count without applicant names, contact information, messages or lead actions. An eligible listing remains visible if the manager lacks **Manage leads**. The contact button stays disabled until the owner restores the grant for that property.
+- Approved personal staff on self-managed properties need **Manage leads**. PMC staff need both the company grant and their own grant for the property. **Schedule viewings** is additional. Changing the listing manager does not automatically disclose earlier applicants to a replacement manager. Existing country-scoped administration and tenant invitation checks still apply.
 - Converted leads create tenant-link requests first, not automatic leases.
 
 ## Automation

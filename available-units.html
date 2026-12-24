@@ -265,6 +265,17 @@
       if (!countries.size) showStatus('No countries currently have published listings.');
     }
 
+    function closeEnquiries(button) {
+      button.disabled = true;
+      button.removeAttribute('data-lead');
+      button.className = 'mt-5 h-12 w-full rounded-xl bg-slate-100 px-5 font-bold text-slate-600';
+      button.textContent = 'Enquiries unavailable';
+      const note = document.createElement('p');
+      note.className = 'mt-2 text-sm leading-6 text-slate-600';
+      note.textContent = 'This listing is still visible. Enquiries are temporarily unavailable.';
+      button.after(note);
+    }
+
     function listingCard(listing, currencyCode) {
       const photo = listing.show_photos === false ? null : listing.photo_paths?.[0];
       const availability = listing.availability_status === 'available_soon' ? 'Available soon' : 'Available now';
@@ -296,7 +307,9 @@
         beds: text(listing.bedrooms, 0), available: date(listing.available_from)
       };
       card.querySelectorAll('[data-field]').forEach(field => { field.textContent = values[field.dataset.field]; });
-      card.querySelector('button').dataset.lead = listing.id;
+      const contact = card.querySelector('button');
+      if (listing.enquiries_enabled === true) contact.dataset.lead = listing.id;
+      else closeEnquiries(contact);
       if (photo) {
         const cover = card.querySelector('[data-cover]');
         const image = document.createElement('img');
@@ -367,7 +380,9 @@
     let leadTrigger = null;
     function openLeadModal(id, trigger) {
       state.selectedListing = state.listings.find((listing) => listing.id === id);
-      if (!state.selectedListing) return;
+      if (state.selectedListing?.enquiries_enabled !== true) return;
+      el('leadSubmitButton').disabled = false;
+      el('leadSubmitButton').textContent = 'Submit Enquiry';
       el('leadListingTitle').textContent = state.selectedListing.title || state.selectedListing.property_name || 'Available unit';
       el('leadMessageStatus').classList.add('hidden');
       el('leadForm').reset();
@@ -381,7 +396,8 @@
 
     async function submitLead(event) {
       event.preventDefault();
-      if (!state.selectedListing) return;
+      const listing = state.selectedListing;
+      if (listing?.enquiries_enabled !== true || el('leadSubmitButton').disabled) return;
       const button = el('leadSubmitButton');
       const messageBox = el('leadMessageStatus');
       button.disabled = true;
@@ -389,22 +405,30 @@
       messageBox.className = 'mt-4 hidden rounded-2xl p-4 text-sm font-semibold';
       const preferred = el('leadViewing').value ? new Date(el('leadViewing').value).toISOString() : null;
       const { error } = await supabaseClient.rpc('submit_listing_lead', {
-        p_listing_id: state.selectedListing.id,
+        p_listing_id: listing.id,
         p_name: el('leadName').value.trim(),
         p_email: el('leadEmail').value.trim(),
         p_phone: el('leadPhone').value.trim(),
         p_message: el('leadMessage').value.trim(),
         p_preferred_viewing: preferred
       });
+      if (state.selectedListing !== listing) return;
       button.disabled = false;
       button.textContent = 'Submit Enquiry';
       if (error) {
         messageBox.className = 'mt-4 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-700';
+        if (error.message === 'Enquiries are currently unavailable for this listing.') {
+          listing.enquiries_enabled = false;
+          button.disabled = true;
+          if (leadTrigger?.isConnected && !leadTrigger.disabled) closeEnquiries(leadTrigger);
+          messageBox.textContent = 'Enquiries are currently unavailable for this listing.';
+          return;
+        }
         messageBox.textContent = 'Enquiry could not be submitted. Please check your details and try again.';
         return;
       }
       messageBox.className = 'mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-semibold text-emerald-700';
-      messageBox.textContent = 'Enquiry submitted. The Mushavo Homes team will review it.';
+      messageBox.textContent = 'Enquiry submitted to the team managing this listing.';
       event.target.reset();
     }
 

@@ -147,7 +147,7 @@ test('the pricing page renders plan names as text and restricts paid links to en
 });
 
 test('visitor filters a public listing, retries an enquiry, and recovers keyboard focus', async t => {
-  const listing = {id:'33333333-3333-4333-8333-333333333333',country_id:country.id,country_name:country.name,title:'Fixture unit',public_area:'Fixture district',monthly_rent:1200,photo_paths:[],photo_urls:[]};
+  const listing = {id:'33333333-3333-4333-8333-333333333333',country_id:country.id,country_name:country.name,title:'Fixture unit',public_area:'Fixture district',monthly_rent:1200,photo_paths:[],photo_urls:[],enquiries_enabled:true};
   let attempt = 0;
   const {page,visit,calls} = await journey(t,{respond(call) {
     if (call.path.endsWith('/get_public_unit_listings')) {
@@ -183,6 +183,28 @@ test('visitor filters a public listing, retries an enquiry, and recovers keyboar
   await page.keyboard.press('Escape');
   await dialog.waitFor({state:'hidden'});
   assert.ok(await trigger.evaluate(el => document.activeElement === el));
+});
+
+test('a visible listing without an enquiry recipient keeps its card and disables contact', async t => {
+  const listing = {id:randomUUID(),country_id:country.id,country_name:country.name,title:'Managed flat',
+    monthly_rent:900,photo_paths:[],photo_urls:[],enquiries_enabled:false};
+  const {page,visit,calls} = await journey(t,{respond(call) {
+    if (!call.path.endsWith('/get_public_unit_listings')) return;
+    if (call.url.searchParams.has('select')) {
+      const after = call.url.searchParams.getAll('country_id').some(x => x.startsWith('gt.'));
+      return healthy(after ? [] : [{country_id:country.id,country_name:country.name}]);
+    }
+    return healthy([listing]);
+  }});
+  await visit('available-units.html');
+  await page.selectOption('#countryFilter',country.id);
+  const card = page.getByRole('article').filter({hasText:listing.title});
+  await card.waitFor();
+  await card.getByText('This listing is still visible. Enquiries are temporarily unavailable.',{exact:true}).waitFor();
+  assert.ok(await card.getByRole('button',{name:'Enquiries unavailable',exact:true}).isDisabled());
+  assert.equal(await card.getByRole('button',{name:/request viewing/i}).count(),0);
+  assert.equal(await page.getByRole('dialog').count(),0);
+  assert.equal(calls.some(call=>call.path.endsWith('/submit_listing_lead')),false);
 });
 
 for (const [purpose,source] of [['privacy','privacy.html'],['deletion','privacy.html']]) {
@@ -3357,6 +3379,7 @@ for (const [plan,width] of [['free',390],['growth',1366]]) {
       currency_code:'ZAR',listing_id:randomUUID(),listing_title:title,listing_status:status,
       public_area:'Market Hill',listing_summary:'A quiet courtyard',
       availability_status:live?'available_soon':'available',public_visible:live,publishing_scope:scope,
+      enquiry_count:scope==='ipm'?7:0,enquiries_enabled:!live,
       can_publish:plan==='growth' && scope==='self'
     });
     const units = [
@@ -3369,6 +3392,10 @@ for (const [plan,width] of [['free',390],['growth',1366]]) {
       if (call.path === '/rest/v1/landlord_subscriptions') return healthy([{landlord_id:user.id,
         status:'active',subscription_plan:plan,expires_at:'2099-01-01'}]);
       if (call.path.endsWith('/get_manageable_listing_units')) return healthy(units);
+      // Simulate one stale managed response alongside the owner's legitimate self-managed enquiry.
+      if (call.path.endsWith('/get_listing_leads')) return healthy([units[0],units[3]].map(unit=>({
+        ...unit,lead_id:randomUUID(),status:'new',lead_name:unit.can_publish?'Direct contact':'Managed contact'
+      })));
       return accountReads(call,'landlord');
     }});
     await page.setViewportSize({width,height:844});
@@ -3395,12 +3422,19 @@ for (const [plan,width] of [['free',390],['growth',1366]]) {
     }
     const live = cards.filter({hasText:'Live vacancy'});
     assert.match(await live.innerText(),/ZAR 650[.]00/);
+    assert.match(await live.locator('[data-enquiry-count]').innerText(),/\b7\b/);
+    assert.ok(await live.locator('[data-enquiry-unavailable]').isVisible());
+    assert.equal(await live.getByRole('link',{name:'View public page'}).count(),1);
+    assert.equal(await live.getByRole('button',{name:'Schedule'}).count(),0);
     assert.match(await live.innerText(),/Available soon/i);
     await live.locator('summary').click();
     await live.getByText('Market Hill',{exact:true}).waitFor();
     await live.getByText('A quiet courtyard',{exact:true}).waitFor();
     await cards.filter({hasText:'Hidden vacancy'}).getByText('Hidden',{exact:true}).waitFor();
     assert.equal(calls.some(c => c.path.endsWith('/get_listing_leads')),plan==='growth');
+    const names=page.locator('p[x-text="lead.lead_name"]:visible');
+    if (plan==='growth') await names.filter({hasText:'Direct contact'}).waitFor();
+    assert.deepEqual(await names.allInnerTexts(),plan==='growth'?['Direct contact']:[]);
     assert.equal(calls.some(c => c.path.endsWith('/upsert_unit_listing')),false);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth > innerWidth),false);
   });
@@ -3505,10 +3539,51 @@ for (const [kind,role,scope] of [
   });
 }
 
+test('a PMC leader can schedule only for the authorized property in a mixed portfolio',async t => {
+  const company={id:randomUUID(),leader_profile_id:user.id,company_name:'Fixture PMC',subscription_status:'active'};
+  const leads=['Manage only','Can book','Booking paused'].map((name,index)=>({
+    lead_id:randomUUID(),landlord_id:randomUUID(),property_id:randomUUID(),country_id:country.id,unit_id:randomUUID(),
+    listing_id:randomUUID(),lead_name:name,property_name:'Test homes',unit_number:String(index+1),status:'new',
+    can_schedule:index===1
+  }));
+  const grants=leads.map((lead,index)=>({
+    id:randomUUID(),management_company_id:company.id,leader_profile_id:user.id,status:'approved',
+    landlord_id:lead.landlord_id,landlord:{id:lead.landlord_id,full_name:'Owner '+index},
+    all_properties:false,property_ids:[lead.property_id],can_view_properties:true,can_view_units:true,
+    can_publish_listings:false,can_manage_leads:true,can_schedule_viewings:index>0
+  }));
+  const {page,visit,calls}=await journey(t,{session:session(),respond(call) {
+    if (call.path==='/rest/v1/management_companies') return healthy([company]);
+    if (call.path==='/rest/v1/management_landlord_permissions') return healthy(grants);
+    if (call.path.endsWith('/get_listing_leads')) return healthy(leads);
+    if (call.path.endsWith('/schedule_listing_viewing')) return healthy(null);
+    return accountReads(call,'management_leader');
+  }});
+  await page.setViewportSize({width:1366,height:900});
+  await visit('client.html');
+  await page.getByRole('button',{name:'Leads',exact:true}).first().click();
+  const row=lead=>page.getByRole('row').filter({has:page.getByText(lead.lead_name,{exact:true})});
+  const schedule=lead=>row(lead).getByRole('button',{name:'Schedule',exact:true});
+  for (const lead of leads) {
+    await row(lead).waitFor();
+    assert.equal(await schedule(lead).count(),Number(lead.can_schedule));
+    assert.equal(await row(lead).locator('select option[value="viewing_scheduled"]').count(),0);
+    assert.ok(await row(lead).getByRole('button',{name:'Follow Up',exact:true}).isVisible());
+  }
+  page.once('dialog',dialog=>dialog.accept('2099-06-01 13:00'));
+  const [request]=await Promise.all([
+    page.waitForRequest(req=>req.method()==='POST' && req.url()===api.origin+'/rest/v1/rpc/schedule_listing_viewing'),
+    schedule(leads[1]).click()
+  ]);
+  assert.equal(request.postDataJSON().p_lead_id,leads[1].lead_id);
+  assert.equal(calls.some(call=>call.path.endsWith('/set_listing_lead_status')),false);
+});
+
 for (const role of ['landlord','super_admin']) {
   test(role+' lead totals and rows follow the latest status even when an earlier response arrives last', async t => {
     const leads = ['new','viewing_requested','viewing_requested','viewing_scheduled','follow_up','converted']
-      .map((status,i) => ({lead_id:randomUUID(),status,lead_name:'Visitor '+i}));
+      .map((status,i) => ({lead_id:randomUUID(),landlord_id:user.id,property_id:randomUUID(),
+        country_id:country.id,status,lead_name:'Visitor '+i,can_schedule:true}));
     const {page,visit} = await journey(t,{session:session(),respond(call) {
       if (call.path === '/rest/v1/landlord_subscriptions') return healthy([{status:'active',subscription_plan:'starter',expires_at:'2099-01-01'}]);
       if (call.path.endsWith('/get_listing_leads')) {
