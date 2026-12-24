@@ -23522,7 +23522,8 @@
           // Check Settings before awaiting any other page. A late response must not reset a new draft.
           if (this.currentShell === 'app') {
             if (this.currentPage === 'settings') return this.loadSettingsData();
-            if (this.currentPage === 'dashboard') await this.loadDashboardData();
+            // A late dashboard response must not reload Listings during a draft save.
+            if (this.currentPage === 'dashboard') return this.loadDashboardData();
           if (this.currentPage === 'properties') await this.loadPropertyUnitData();
             if (this.currentPage === 'leases') await this.loadTenantLeaseData();
             if (this.currentPage === 'payments') await this.loadPaymentsData();
