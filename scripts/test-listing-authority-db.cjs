@@ -25,6 +25,7 @@ async function publishingAuthority(t, upgrade) {
   const migration = read('supabase/migrations/20261224120000_listing_publishing_authority.sql').trim();
   assert.ok(migration && schema.includes(migration) && read('existing_database_patch.sql').includes(migration));
   const routing = read('supabase/migrations/20261224140000_enquiry_routing.sql').trim();
+  const handover = read('supabase/migrations/20261224160000_listing_handover.sql').trim();
   const beforeRouting = schema.indexOf(routing);
   assert.ok(routing && beforeRouting > schema.indexOf(migration));
   await providerFixture(db);
@@ -166,6 +167,12 @@ async function publishingAuthority(t, upgrade) {
     await checkPublic(saved, 4, 21, false);
     await login(1);
     await exec('update staff_permissions set can_publish_listings=true where staff_profile_id=#4');
+    if (!upgrade) {
+      await checkPublic(saved, 4, 21, false);
+      await login(4);
+      assert.equal((await listing(21)).listing_status, 'paused');
+      assert.equal(await save(21, 'published', [photo(4, 21)]),saved);
+    }
     await checkPublic(saved, 4, 21, true);
   });
 
@@ -220,6 +227,12 @@ async function publishingAuthority(t, upgrade) {
     await checkPublic(saved, 5, 23, false);
     await login();
     await exec('update profiles set landlord_id=#1 where id=#5');
+    if (!upgrade) {
+      await checkPublic(saved, 5, 23, false);
+      await login(5);
+      assert.equal((await listing(23)).listing_status, 'paused');
+      assert.equal(await save(23, 'published', [photo(5, 23)]),saved);
+    }
     await checkPublic(saved, 5, 23, true);
   });
 
@@ -265,6 +278,12 @@ async function publishingAuthority(t, upgrade) {
         await login(1);
         const owner = await listing(unit);
         assert.equal(owner.can_publish, unit === 21);
+        if (active && !upgrade) {
+          assert.equal(owner.listing_status, 'paused');
+          await checkPublic(owner.listing_id, actor, unit, false);
+          await login(actor);
+          assert.equal(await save(unit, 'published', [photo(actor, unit)]), owner.listing_id);
+        }
         await checkPublic(owner.listing_id, actor, unit, active);
         if (active) {
           await login(actor);
@@ -306,11 +325,14 @@ async function publishingAuthority(t, upgrade) {
       assert.equal(await value('select count(*)::int from ' + table), 0, table);
     }
     if (upgrade) await install(db, migration);
-    await install(db, routing);
+    if (upgrade) await install(db, routing);
+    await install(db, handover);
     const retained = await blocked(1, 24);
-    assert.equal(retained.listing_status, 'published');
+    assert.equal(retained.listing_status, 'paused');
+    // Upgrading changes the effective display status without writing to older rows.
+    assert.equal(await value('select status from unit_listings where id=$1',[ownerListing]),upgrade ? 'published' : 'paused');
     assert.equal(retained.public_visible, false);
     assert.equal(await value('select enquiries_enabled from get_manageable_listing_units() where unit_id=#24'), false);
-    assert.equal((await blocked(1, 21)).listing_status, 'published');
+    assert.equal((await blocked(1, 21)).listing_status, 'paused');
   });
 }
