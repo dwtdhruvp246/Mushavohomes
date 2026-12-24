@@ -33,7 +33,7 @@ async function fixture(role='landlord',scope='ipm',changes={}) {
       return {data:null};
     }
     assert.equal(name,'upsert_unit_listing');
-    return {data:'saved'};
+    return state.saveResponse ? state.saveResponse() : {data:'saved'};
   }};
   const app = vm.runInNewContext(source+'\nmushavoApp()', {
     window:{supabase:{createClient:()=>db},MushavoSessionSecurity:{expiredResponse:()=>false}}
@@ -167,3 +167,32 @@ test('blocked occupied units expose the server reason and never advertise a stal
     assert.equal(app.canConfirmNonRenewal(unit()),false);
   }
 });
+
+for (const role of ['landlord','staff']) {
+  test(role+' saving a listing draft is independent of a late dashboard response',async()=>{
+    const {app,state,edit}=await fixture(role,'self',{listing_id:'saved',listing_status:'draft',
+      unit_status:'vacant',listing_eligible:true,listing_block_reason:null,can_confirm_non_renewal:false,
+      confirmation_lease_id:null,lease_end_date:null});
+    let finishDashboard, finishWrite, reportWrite;
+    const submitted = new Promise(resolve=>{reportWrite=resolve;});
+    app.currentPage='dashboard';
+    app.loadDashboardData=()=>new Promise(resolve=>{finishDashboard=resolve;});
+    const pendingDashboard=app.refreshCurrentPage();
+    app.currentPage='leads';
+    app.navigationToken++;
+    await app.loadLeadsPage();
+    const form=edit();
+    form.title='Updated draft';
+    state.saveResponse=()=>new Promise(resolve=>{finishWrite=resolve;reportWrite();});
+    const pendingSave=app.saveUnitListing();
+    await submitted;
+    finishDashboard();
+    await pendingDashboard;
+    finishWrite({data:'saved'});
+    await pendingSave;
+    assert.equal(state.writes.length,1);
+    assert.equal(state.writes[0][1].p_title,'Updated draft');
+    assert.equal(app.leads.listingFormOpen,false);
+    assert.match(app.leads.message,/Listing saved/);
+  });
+}
