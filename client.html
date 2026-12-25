@@ -710,7 +710,7 @@
       grid-template-columns: minmax(0,1fr);
       align-items: end;
     }
-    main[id] form:is([data-editor="profile"], [data-editor="password"]) > * { margin-block: 0; }
+    main[id] form[data-editor].space-y-4 > :not([hidden]) { margin-block: 0; }
     main[id] form[data-editor="profile"] > div { justify-content: start; }
     main[id] form[data-editor="profile"] > button { width: fit-content; }
     main[id] :is(section,article):has(> [data-password-editor]) { padding-block: .5rem; }
@@ -811,18 +811,23 @@
     #admin-finance-form > button { margin-top: .5rem; }
     #admin-finance-form form {
       grid-template-columns: minmax(0, 1fr);
-      gap: .75rem;
-      margin-block: .75rem .5rem;
+      gap: .5rem .75rem;
+      margin-block: .625rem .375rem;
     }
     #admin-finance-form small { display: block; margin-top: .25rem; line-height: 1.25; }
     #admin-finance-form input[type=date] { max-width: 11.25rem; padding-inline: .375rem; }
     #admin-finance-form input[maxlength="3"] { max-width: 7rem; }
-    @media (min-width: 24rem) and (max-width: 58.999rem) {
+    @media (min-width: 24rem) and (max-width: 43.999rem) {
       #admin-finance-form form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       #admin-finance-form label:nth-child(3), #admin-finance-form label:nth-child(6) { grid-column: 1 / -1; }
     }
     @media (min-width: 24rem) and (max-width: 35.999rem) {
       #admin-finance-form label:nth-child(-n+2) { grid-column: 1 / -1; }
+    }
+    @media (min-width: 44rem) and (max-width: 58.999rem) {
+      #admin-finance-form form { grid-template-columns: repeat(4, minmax(0,1fr)); }
+      #admin-finance-form label:nth-child(-n+3) { grid-column: span 2; }
+      #admin-finance-form button[type=submit] { grid-column: -2 / -1; }
     }
     @media (min-width: 59rem) {
       #admin-finance-form form { grid-template-columns: 11.25rem minmax(0, 1.25fr) minmax(0, 1fr) 10rem 11rem; }
@@ -908,8 +913,8 @@
 
     /* Staff permissions have their own scrolling body and persistent actions. */
     .fixed.inset-0 > section.overflow-hidden {
-      max-height: calc(100vh - 2 * var(--panel-gap));
-      max-height: calc(100dvh - 2 * var(--panel-gap));
+      max-height: 88vh;
+      max-height: 88dvh;
     }
     .fixed.inset-0 > section.overflow-hidden > .border-b,
     .fixed.inset-0 > section.overflow-hidden > form > .border-t {
@@ -7366,8 +7371,8 @@
               </section>
 
               <section data-tenant-actions class="mt-3 grid gap-2 sm:grid-cols-2">
-                <button class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-left text-sm font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click.prevent.stop="navigate('tenant-payments', $event); $nextTick(() => { if ($refs.paymentEditor) $refs.paymentEditor.open = true })" x-text="tenant.activeLease?.status === 'active' ? 'Submit Payment' : 'Payment history'">Submit Payment</button>
-                <button class="rounded-xl border border-slate-200 bg-white px-4 py-3 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click.prevent.stop="navigate('tenant-maintenance', $event); $nextTick(() => { if ($refs.repairEditor) $refs.repairEditor.open = true })" x-text="tenant.activeLease?.status === 'active' ? 'New Maintenance Request' : 'Maintenance history'">New Maintenance Request</button>
+                <button class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-left text-sm font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click.prevent.stop="tenant.editorFromHome = 'paymentEditor'; navigate('tenant-payments', $event)" x-text="tenant.activeLease?.status === 'active' ? 'Submit Payment' : 'Payment history'">Submit Payment</button>
+                <button class="rounded-xl border border-slate-200 bg-white px-4 py-3 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click.prevent.stop="tenant.editorFromHome = 'repairEditor'; navigate('tenant-maintenance', $event)" x-text="tenant.activeLease?.status === 'active' ? 'New Maintenance Request' : 'Maintenance history'">New Maintenance Request</button>
               </section>
 
               <section data-tenant-details class="mt-3 grid gap-3 sm:mt-5 lg:grid-cols-2">
@@ -7506,8 +7511,8 @@
                   <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="refreshCurrentPage">Refresh</button>
                 </div>
                 <p class="text-sm text-slate-600" x-show="!tenant.loading && tenant.activeLease?.status !== 'active'">An active lease is required to submit a payment. Your payment history is shown below.</p>
-                <details data-tenant-editor="paymentEditor" x-ref="paymentEditor" x-show="tenant.activeLease?.status === 'active'"
-                         x-init="if (tenant.paymentForm.edited || tenant.paymentForm.proofFile) $el.open = true">
+                <details data-tenant-editor="paymentEditor" x-show="tenant.activeLease?.status === 'active'"
+                         x-init="$el.open = !!(tenant.editorFromHome === $el.dataset.tenantEditor || tenant.paymentForm.edited || tenant.paymentForm.proofFile); tenant.editorFromHome = ''">
                   <summary>Payment submission</summary>
                 <form x-show="tenant.activeLease?.status === 'active'" @submit.prevent="submitTenantPayment">
                   <fieldset class="grid min-w-0 gap-3 sm:grid-cols-2" :disabled="tenant.saving || !!tenant.switchingLease">
@@ -7608,8 +7613,8 @@
               <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
                 <h1 class="text-xl font-bold text-slate-900">Maintenance</h1>
                 <p class="mt-3 text-sm text-slate-600" x-show="!tenant.loading && tenant.activeLease?.status !== 'active'">Select an active lease to report a repair. Your previous requests are shown below.</p>
-                <details data-tenant-editor="repairEditor" x-ref="repairEditor" x-show="tenant.activeLease?.status === 'active'"
-                         x-init="if (tenant.maintenanceForm.description || tenant.maintenanceForm.photoFile) $el.open = true">
+                <details data-tenant-editor="repairEditor" x-show="tenant.activeLease?.status === 'active'"
+                         x-init="$el.open = !!(tenant.editorFromHome === $el.dataset.tenantEditor || tenant.maintenanceForm.description || tenant.maintenanceForm.photoFile); tenant.editorFromHome = ''">
                   <summary>New Maintenance Request</summary>
                 <form x-show="tenant.activeLease?.status === 'active'" @submit.prevent="submitTenantMaintenance">
                   <fieldset class="mt-5 min-w-0 space-y-4" :disabled="tenant.saving || !!tenant.switchingLease">

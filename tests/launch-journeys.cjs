@@ -74,6 +74,7 @@ async function measureEditor(t, page, locator, label) {
     if (label==='Invite QR') assert.ok(w<=384);
     if (label==='Add lease' && width>=768) assert.ok(h<=350,'Lease form at '+width);
     if (label.startsWith('Profile ') && width>=768) assert.ok(h<=190,'Profile at '+width);
+    if (label.startsWith('Profile ') && width<768) assert.ok(h<=(label==='Profile tenant'?212:296),'Phone profile at '+width);
     if (label.startsWith('Legacy ') && !label.startsWith('Legacy open')) assert.ok(h<=180,'Closed editor at '+width);
   }
 }
@@ -959,6 +960,11 @@ test('tenant drafts, files, rent and submissions stay with the selected lease ac
   await choose(0);
   await subtitle.filter({hasText:/Building 1.*Unit 1/}).waitFor();
   await page.setViewportSize({width:1366,height:900});
+  await button('Submit Payment').click();
+  await page.locator('[data-tenant-editor=paymentEditor] form').waitFor();
+  await waitReady();
+  await button('Home').click();
+  await waitReady();
   await button('Payments').click();
   const ref = page.locator('[x-model\\.trim="tenant.paymentForm.reference"]');
   const amount = page.locator('[x-model\\.number="tenant.paymentForm.amount"]');
