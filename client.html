@@ -602,7 +602,7 @@
       [data-admin-markets][data-empty] { grid-template-columns: repeat(2, minmax(0,1fr)); }
     }
 
-    /* Tenant Home keeps the two balances, their dates and both actions together. */
+    /* Tenant Home keeps the two balances and both actions together. */
     /* On small screens the switcher already shows the full lease underneath the select. */
     @media (max-width: 47.999rem) {
       [data-tenant-home] [data-multiple-leases="true"] { display: none; }
@@ -614,7 +614,7 @@
     [data-rent-summary] { padding: .75rem; gap: .25rem 1rem; }
     [data-rent-summary] .font-bold { font-size: clamp(1rem, 2.4vw, 1.375rem); line-height: 1.35; }
     [data-rent-summary] > div + div { border-left: var(--summary-line); padding-left: .75rem; }
-    [data-rent-summary] > p + p { padding-left: .75rem; }
+    [data-rent-summary] > p { grid-column: 1 / -1; }
     [data-tenant-actions] { grid-template-columns: repeat(2, minmax(0,1fr)); }
     [data-tenant-actions] button { padding: .375rem .5rem; min-height: 2.75rem; text-align: center; overflow-wrap: anywhere; }
     [data-tenant-details] > article { padding: .75rem; min-width: 0; }
@@ -625,8 +625,6 @@
     [data-tenant-history] > div:first-child > div { flex: 1 1 10rem; }
     @media (max-width: 39.999rem) {
       [data-rent-summary] { column-gap: .625rem; }
-      [data-rent-summary] > p { grid-column: 1 / -1; }
-      [data-rent-summary] > p + p { padding: 0; }
     }
     @media (max-width: 21.999rem) {
       [data-rent-summary], [data-tenant-actions] { grid-template-columns: minmax(0, 1fr); }
@@ -1055,6 +1053,240 @@
     [data-unit-history] > section > div > div > .flex { flex-wrap: wrap; gap: .5rem; }
     /* A populated payment table needs the whole row for receipt and proof actions. */
     [data-unit-history]:has(tbody td:not([colspan])) { grid-template-columns: minmax(0,1fr); }
+    /* Keep the lease identity, dates and financial labels visible above the records. */
+    [data-lease-detail], [data-contact-history] { overflow-wrap: anywhere; }
+    [data-lease-heading], [data-checklist-header], [data-history-heading] {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: .375rem .75rem;
+    }
+    [data-lease-heading] > div { flex: 1 1 12rem; min-width: 0; }
+    [data-lease-heading] h2 { scroll-margin-top: 1rem; }
+    [data-lease-heading] > span, [data-lease-grid] summary > span {
+      padding: .1875rem .5rem;
+      background: #f1f5f9;
+      border-radius: .625rem;
+      color: #334155;
+      font-size: .8125rem;
+      font-weight: 600;
+    }
+    [data-lease-detail] :is(summary, button, h2):focus-visible {
+      outline: 2px solid #047857;
+      outline-offset: -2px;
+    }
+    [data-lease-detail] :is(summary, button) { min-height: var(--control-height); max-width: 100%; }
+    [data-lease-summary] {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: .5rem .75rem;
+      padding-block: .625rem;
+      margin-top: .5rem;
+      border-block: 1px solid #e2e8f0;
+      font-variant-numeric: tabular-nums;
+    }
+    [data-lease-summary] > div { min-width: 0; }
+    [data-lease-summary] > div > p:first-child { color: #475569; font-size: .8125rem; }
+    [data-lease-summary] button { margin-top: 0; }
+    [data-lease-detail] summary {
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+      padding: .375rem .625rem;
+      cursor: pointer;
+      font-size: .875rem;
+      font-weight: 600;
+      color: #047857;
+    }
+    [data-lease-detail] summary::-webkit-details-marker { display: none; }
+    [data-lease-detail] summary::after { content: "▾" / ""; margin-left: auto; }
+    [data-lease-detail] details[open] > summary::after { transform: rotate(180deg); }
+    [data-lease-detail] summary:hover, [data-lease-detail] details[open] > summary { background: #ecfdf5; }
+    [data-lease-detail] details:not([open]) > :not(summary) { display: none; }
+    [data-lease-upload] summary { padding-inline: 0; }
+    [data-lease-upload] summary > span:last-child { color: #475569; font-weight: 400; }
+    [data-lease-grid] { display: grid; gap: .5rem; margin-top: .5rem; grid-template-columns: minmax(0, 1fr); }
+    [data-lease-grid] details { min-width: 0; border: 1px solid #dbe3eb; border-radius: .625rem; }
+    [data-lease-grid] details[open] { grid-column: 1 / -1; }
+    [data-lease-grid] summary { border-radius: .625rem; }
+    [data-lease-grid] summary > h3 { flex: 1 1 auto; }
+    [data-lease-grid] summary > span { flex: none; max-width: 48%; }
+    [data-lease-grid] details > :is(.border-b, .mb-4, p, [data-checklist-header]) {
+      margin: 0;
+      padding: .5rem .75rem;
+    }
+    [data-lease-grid] details > div > p { margin-top: 0; }
+    [data-lease-detail] details form { min-width: 0; margin: 0; padding: .625rem .75rem; gap: .625rem; }
+    [data-lease-detail] details form > * { min-width: 0; }
+    [data-lease-detail] details :is(input, textarea, select) { max-width: 100%; }
+    [data-lease-detail] details textarea { min-height: 4rem; }
+    [data-lease-grid] .divide-y > p { padding: .625rem .75rem; }
+    [data-checklist-items] { grid-template-columns: repeat(auto-fit,minmax(min(100%,15rem),1fr)); padding: .625rem; gap: .5rem; }
+    [data-checklist-items] > div { padding: .5rem; }
+    [data-checklist-items] > div > div { margin-top: .25rem; }
+    [data-checklist-items] label { min-height: var(--control-height); gap: .5rem; align-items: center; padding-block: .25rem; }
+    [data-checklist-items] input { flex: none; margin-top: 0; }
+    [data-lease-history] { margin-top: .75rem; }
+    [data-history-heading], [data-contact-history] > section > div:first-child, [data-lease-history] > p {
+      padding: .5rem .75rem;
+    }
+    [data-history-heading] { border-bottom: 1px solid #e2e8f0; background: #f8fafc; }
+    [data-contact-history] { display: grid; grid-template-columns: minmax(0,1fr); gap: .75rem; }
+    :is([data-lease-list], [data-lease-history], [data-contact-history]) table :is(th, td) { overflow-wrap: anywhere; }
+    @media (min-width: 40rem) {
+      [data-lease-grid] { grid-template-columns: repeat(2, minmax(0,1fr)); }
+      [data-lease-settlement] form { grid-template-columns: repeat(2, minmax(0,1fr)); align-items: end; }
+      [data-lease-settlement] form > :is(div, p, button) { grid-column: 1 / -1; }
+      [data-lease-detail] details form > button { justify-self: start; }
+    }
+    @media (min-width: 48rem) {
+      [data-lease-summary] { grid-template-columns: 1.2fr 1fr 1.3fr 1fr; }
+      [data-contact-history]:not(:has(td:not([colspan]))) { grid-template-columns: repeat(auto-fit, minmax(min(100%,18rem),1fr)); }
+    }
+    @media (min-width: 48rem) and (max-width: 74.999rem) {
+      :is([data-lease-list], [data-lease-history], [data-contact-history]) table td:not([colspan]) { min-width: 3rem; }
+      #landlord-staff-shell [data-lease-list] td[data-actions] > div.flex { min-width: 5.75rem; }
+      :is([data-lease-history], [data-contact-history]) td[data-actions] button { min-width: 5.75rem; white-space: normal; }
+    }
+    @media (max-width: 47.999rem) {
+      :is([data-lease-history], [data-contact-history], [data-lease-list]) table[data-cards] tbody tr { padding: .625rem; gap: .375rem .5rem; }
+      [data-lease-detail] [data-history-heading] button { padding-inline: .5rem; }
+    }
+
+
+    /* Keep the rent balance and verification actions in view as payment lists change. */
+    [data-owner-payments], [data-rent-due] {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: .75rem;
+    }
+    [data-payment-toolbar], [data-rent-caption] { padding: .625rem .75rem; }
+    [data-payment-heading], [data-payment-tabs] {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: .375rem .75rem;
+    }
+    [data-payment-heading] > div:first-child { flex: 1 1 auto; min-width: 0; }
+    [data-payment-heading] button { padding-inline: .625rem; }
+    [data-payment-tabs] { margin-top: .375rem; align-items: stretch; }
+    [data-payment-tabs] button {
+      min-height: var(--control-height);
+      padding: .25rem .5rem;
+      overflow-wrap: anywhere;
+    }
+    [data-payment-tabs] button:focus-visible { outline: 2px solid #047857; outline-offset: -2px; }
+    [data-payment-tabs] [aria-pressed=true] { background: #ecfdf5; border-radius: .5rem .5rem 0 0; }
+    [data-pending-summary] {
+      display: grid;
+      grid-template-columns: 2fr 1fr 1fr 1.25fr;
+      font-variant-numeric: tabular-nums;
+    }
+    [data-pending-summary] > div { min-width: 0; padding: .5rem .75rem; overflow-wrap: anywhere; }
+    [data-pending-summary] > div + div { border-left: 1px solid #e2e8f0; }
+    [data-pending-summary] dt { font-size: .8125rem; font-weight: 500; line-height: 1.125rem; color: #475569; }
+    [data-pending-summary] dd { font-size: 1.125rem; line-height: 1.375rem; }
+    [data-owner-payments] table { font-variant-numeric: tabular-nums; }
+    [data-owner-payments] table :is(th, td) { overflow-wrap: anywhere; }
+    @media (max-width: 39.999rem) {
+      [data-payment-tabs] {
+        display: grid;
+        grid-template-columns: minmax(0,1fr) minmax(0,1.35fr) minmax(0,1fr);
+        gap: .125rem;
+      }
+      [data-payment-tabs] button { font-size: .8125rem; line-height: 1.125rem; padding-inline: .125rem; }
+      [data-payment-tabs] button span { margin-left: 0; }
+      [data-pending-summary] { grid-template-columns: .85fr 1fr 1.25fr; }
+      [data-pending-summary] > div { display: flex; flex-direction: column; justify-content: space-between; padding: .5rem; }
+      [data-pending-summary] > div:first-child {
+        grid-column: 1 / -1;
+        flex-flow: row wrap;
+        align-items: baseline;
+        gap: .125rem .75rem;
+        border-bottom: 1px solid #e2e8f0;
+      }
+      [data-pending-summary] > div:nth-child(2) { border-left: 0; }
+    }
+    @media (max-width: 47.999rem) {
+      [data-owner-payments] table[data-cards] tbody tr { padding: .625rem; gap: .375rem .5rem; }
+      [data-owner-payments] table[data-cards] td[data-actions] button { padding-inline: .5rem; }
+    }
+    @media (min-width: 48rem) and (max-width: 74.999rem) {
+      [data-owner-payments] table th { text-transform: none; letter-spacing: normal; }
+      [data-owner-payments] table td:not([colspan]) { min-width: 2.75rem; }
+      #landlord-staff-shell [data-owner-payments] td[data-actions] > div.flex,
+      [data-owner-payments] td[data-actions] button { min-width: 5.75rem; white-space: normal; }
+    }
+
+
+    /* Keep the full selected lease readable alongside the switcher on narrow screens. */
+    [data-lease-context] { padding: .625rem .75rem; margin-bottom: .75rem; overflow-wrap: anywhere; }
+    [data-lease-context] :is(select, p) { margin-top: .25rem; }
+    @media (min-width: 48rem) {
+      [data-lease-context] {
+        display: grid;
+        grid-template-columns: fit-content(35%) minmax(0, 1fr);
+        gap: .25rem .75rem;
+        align-items: center;
+      }
+      [data-lease-context] :is(select, p) { grid-column: 2; margin-top: 0; }
+    }
+    [data-tenant-details] {
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+      align-items: start;
+      margin-top: .75rem;
+      overflow-wrap: anywhere;
+    }
+    [data-tenant-details] > article { padding-block: .625rem; }
+    [data-tenant-details] dl { margin-top: .25rem; }
+    [data-tenant-details] dl > div { align-items: baseline; gap: .625rem; }
+    [data-tenant-details] dl > div + div { margin-top: .25rem; }
+    [data-tenant-details] dd { text-align: right; }
+    [data-tenant-details] dt { flex: none; max-width: 45%; }
+    [data-tenant-details] button { min-height: var(--control-height); }
+    [data-tenant-contacts] { margin-top: .5rem; padding-top: .5rem; }
+    [data-tenant-contacts] > div { margin-top: .25rem; }
+    [data-tenant-contacts] > div > div { padding: .5rem; }
+    [data-tenant-contacts] .flex { flex-wrap: wrap; gap: .25rem; }
+
+    /* Submissions include pending proof. Verified receipts stay in a separate list. */
+    [data-tenant-payments] {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      align-items: start;
+      gap: .75rem;
+      overflow-wrap: anywhere;
+    }
+    #tenant-shell [data-tenant-payments] > section { min-width: 0; padding: .625rem .75rem; }
+    [data-payment-entry] { grid-column: 1 / -1; }
+    #tenant-shell [data-payment-entry] > .flex:first-child { margin-bottom: .5rem; gap: .375rem .75rem; }
+    [data-payment-entry] > .flex:first-child > div {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: .125rem .75rem;
+    }
+    [data-tenant-due] { color: #0f172a; font-variant-numeric: tabular-nums; }
+    :is([data-tenant-receipts], [data-tenant-submissions]) > div { margin-top: .25rem; }
+    :is([data-tenant-receipts], [data-tenant-submissions]):has(> div > p) {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: .125rem .75rem;
+    }
+    :is([data-tenant-receipts], [data-tenant-submissions]) > div:has(> p) { margin: 0; }
+    :is([data-tenant-receipts], [data-tenant-submissions]) > div > div { padding-block: .5rem; }
+    :is([data-tenant-receipts], [data-tenant-submissions]) > div > div:last-child { padding-bottom: 0; }
+    :is([data-tenant-receipts], [data-tenant-submissions]) .flex { gap: .5rem; }
+    :is([data-tenant-receipts], [data-tenant-submissions]) .flex > div:first-child { min-width: 0; }
+    [data-tenant-proof] { display: grid; justify-items: end; max-width: 45%; text-align: right; }
+    [data-tenant-proof] button { min-height: var(--control-height); }
+    [data-tenant-receipts] button { flex: none; max-width: 45%; }
+    [data-tenant-submissions] input[type=file] { max-width: 100%; }
+    @media (min-width: 48rem) {
+      [data-tenant-payments] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
   </style>
 </head>
 <body class="min-h-screen overflow-x-hidden bg-slate-50 text-slate-900 antialiased">
@@ -4927,7 +5159,7 @@
                       <button class="self-end rounded-lg bg-emerald-500 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="tenantLease.saving">Save</button>
                       <button class="self-end rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="cancelTenantEdit">Cancel</button>
                     </form>
-                    <div class="grid gap-6 xl:grid-cols-2">
+                    <div data-contact-history>
                       <section class="overflow-hidden rounded-lg border border-slate-200">
                         <div class="border-b border-slate-200 bg-slate-50 px-4 py-3"><h3 class="text-sm font-semibold text-slate-900">Lease History</h3></div>
                         <div class="overflow-x-auto">
@@ -5181,50 +5413,60 @@
                     </section>
                   </div>
 
-                  <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
+                  <section data-lease-list class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
                     <div class="overflow-x-auto">
                       <table :aria-busy="tenantLease.loading" class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
                         <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-4 py-3">Tenant</th><th data-secondary class="px-4 py-3">Property</th><th class="px-4 py-3">Unit</th><th class="px-4 py-3">Dates</th><th class="px-4 py-3">Rent</th><th class="px-4 py-3">Status</th><th data-no-sort data-secondary class="px-4 py-3">Document</th><th data-actions data-no-sort class="px-4 py-3">Actions</th></tr></thead>
                         <tbody class="divide-y divide-slate-200">
                           <template x-if="!tenantLease.loading && tenantLease.leases.length === 0"><tr><td class="px-4 py-8 text-center text-sm text-slate-500" colspan="8">No leases yet.</td></tr></template>
                           <template x-for="lease in tenantLease.leases" :key="lease.id">
-                            <tr class="odd:bg-white even:bg-slate-50/60"><td class="px-4 py-3 font-semibold text-slate-900" x-text="lease.tenant?.full_name || '-'"></td><td class="px-4 py-3" x-text="leasePropertyLabel(lease)"></td><td class="px-4 py-3" x-text="leaseUnitLabel(lease)"></td><td class="px-4 py-3" x-text="`${formatDate(lease.start_date)} - ${formatDate(lease.end_date)}`"></td><td class="px-4 py-3" x-text="formatCurrency(lease.monthly_rent, lease.currency_code)"></td><td class="px-4 py-3" x-text="titleCase(lease.status)"></td><td class="px-4 py-3" x-text="leaseDocumentLabel(lease)"></td><td class="px-4 py-3"><div class="flex flex-wrap gap-2"><button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="viewLease(lease)">View</button><button x-show="canTerminateLeases() && lease.status === 'active'" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="deleteLease(lease)">Terminate</button></div></td></tr>
+                            <tr class="odd:bg-white even:bg-slate-50/60"><td class="px-4 py-3 font-semibold text-slate-900" x-text="lease.tenant?.full_name || '-'"></td><td class="px-4 py-3" x-text="leasePropertyLabel(lease)"></td><td class="px-4 py-3" x-text="leaseUnitLabel(lease)"></td><td class="px-4 py-3" x-text="`${formatDate(lease.start_date)} - ${formatDate(lease.end_date)}`"></td><td class="px-4 py-3" x-text="formatCurrency(lease.monthly_rent, lease.currency_code)"></td><td class="px-4 py-3" x-text="titleCase(lease.status)"></td><td class="px-4 py-3" x-text="leaseDocumentLabel(lease)"></td><td class="px-4 py-3"><div class="flex flex-wrap gap-2"><button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" :id="'lease-view-' + lease.id" @click="viewLease(lease); $nextTick(() => $refs.leaseHeading?.focus())">View</button><button x-show="canTerminateLeases() && lease.status === 'active'" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="deleteLease(lease)">Terminate</button></div></td></tr>
                           </template>
                         </tbody>
                       </table>
                     </div>
                   </section>
 
-                  <section x-show="tenantLease.selectedLease" class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
-                    <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"><div><h2 class="text-lg font-bold text-slate-900">Lease Detail</h2><p class="mt-1 text-sm text-slate-500" x-text="tenantLease.selectedLease ? `${tenantLease.selectedLease.tenant?.full_name || '-'} - ${leaseUnitLabel(tenantLease.selectedLease)}` : ''"></p></div><button x-show="canTerminateLeases() && tenantLease.selectedLease?.status === 'active'" class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-100" type="button" @click="deleteLease(tenantLease.selectedLease)">Terminate Lease</button></div>
-                    <div class="grid gap-4 lg:grid-cols-4">
-                      <div class="rounded-lg border border-slate-200 bg-slate-50 p-4"><p class="text-sm text-slate-500">Dates</p><p class="mt-2 font-semibold text-slate-900" x-text="tenantLease.selectedLease ? `${formatDate(tenantLease.selectedLease.start_date)} - ${formatDate(tenantLease.selectedLease.end_date)}` : '-'"></p></div>
-                      <div class="rounded-lg border border-slate-200 bg-slate-50 p-4"><p class="text-sm text-slate-500">Monthly Rent</p><p class="mt-2 font-semibold text-slate-900" x-text="formatCurrency(tenantLease.selectedLease?.monthly_rent, tenantLease.selectedLease?.currency_code)"></p></div>
-                      <div class="rounded-lg border border-slate-200 bg-slate-50 p-4"><p class="text-sm text-slate-500">Deposit</p><p class="mt-2 font-semibold text-slate-900" x-text="leaseDepositLabel(tenantLease.selectedLease)"></p></div>
-                      <div class="rounded-lg border border-slate-200 bg-slate-50 p-4"><p class="text-sm text-slate-500">Agreement</p><button x-show="canViewLeaseDocuments() && leaseDocumentPath(tenantLease.selectedLease)" class="mt-2 text-sm font-semibold text-emerald-700 underline" type="button" @click="openLeaseDocument(tenantLease.selectedLease)">Download PDF</button><p x-show="!leaseDocumentPath(tenantLease.selectedLease)" class="mt-2 text-sm font-semibold text-slate-900">No PDF uploaded</p><p x-show="leaseDocumentPath(tenantLease.selectedLease) && !canViewLeaseDocuments()" class="mt-2 text-sm font-semibold text-slate-900">Hidden by permission</p></div>
+                  <section data-lease-detail x-show="tenantLease.selectedLease" x-effect="if ($el.dataset.lease !== (tenantLease.selectedLease?.id || '')) { $el.dataset.lease = tenantLease.selectedLease?.id || ''; $el.querySelectorAll('details[open]').forEach(panel => panel.open = false) }" class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
+                    <div data-lease-heading>
+                      <div>
+                        <h2 x-ref="leaseHeading" tabindex="-1" class="text-lg font-bold text-slate-900">Lease Detail</h2>
+                        <p class="text-sm text-slate-600" data-i18n-ignore x-text="tenantLease.selectedLease ? [tenantLease.selectedLease.tenant?.full_name, leasePropertyLabel(tenantLease.selectedLease), leaseUnitLabel(tenantLease.selectedLease)].filter(part => part && part !== '-').join(' · ') : ''"></p>
+                      </div>
+                      <span x-text="titleCase(tenantLease.selectedLease?.status)"></span>
+                      <button type="button" class="text-sm font-semibold text-emerald-700 underline" @click="document.getElementById('lease-view-' + tenantLease.selectedLease?.id)?.focus()">Back to leases</button>
+                      <button x-show="canTerminateLeases() && tenantLease.selectedLease?.status === 'active'" class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-100" type="button" @click="deleteLease(tenantLease.selectedLease)">Terminate Lease</button>
                     </div>
-                    <form x-show="canUploadLeaseDocuments()" class="mt-5 grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:grid-cols-[1fr_auto]" @submit.prevent="uploadDocumentForSelectedLease">
-                      <label class="block">
-                        <span class="mb-2 block text-sm font-medium text-slate-700">Upload or replace lease agreement</span>
-                        <input x-ref="selectedLeaseDocumentInput" class="w-full rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-slate-700 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="file" accept="application/pdf,.pdf" @change="handleLeaseDocumentSelection($event, 'selected')">
-                        <span class="mt-1 block text-xs text-slate-500">PDF only, max 20 MB.</span>
-                      </label>
-                      <button class="self-end rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="tenantLease.saving || !tenantLease.selectedLeaseDocumentFile">Save PDF</button>
-                    </form>
-                    <div class="mt-6 grid gap-5 xl:grid-cols-2">
-                      <section class="overflow-hidden rounded-lg border border-slate-200">
-                        <div class="flex flex-col gap-3 border-b border-slate-200 bg-slate-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-                          <div>
-                            <h3 class="text-sm font-semibold text-slate-900">Lease Lifecycle</h3>
-                            <p class="mt-1 text-xs text-slate-500">Generation, move-in, renewal, expiry, and move-out tasks.</p>
-                          </div>
-                          <button x-show="canEditLeases()" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-60" type="button" @click="createLeaseLifecycleChecklist" :disabled="tenantLease.saving">Create Checklist</button>
+                    <div data-lease-summary>
+                      <div><p class="text-sm text-slate-500">Dates</p><p class="text-sm font-semibold text-slate-900" x-text="tenantLease.selectedLease ? `${formatDate(tenantLease.selectedLease.start_date)} - ${formatDate(tenantLease.selectedLease.end_date)}` : '-'"></p></div>
+                      <div><p class="text-sm text-slate-500">Monthly Rent</p><p class="text-sm font-semibold text-slate-900" x-text="formatCurrency(tenantLease.selectedLease?.monthly_rent, tenantLease.selectedLease?.currency_code)"></p></div>
+                      <div><p class="text-sm text-slate-500">Deposit</p><p class="text-sm font-semibold text-slate-900" x-text="leaseDepositLabel(tenantLease.selectedLease)"></p></div>
+                      <div><p class="text-sm text-slate-500">Agreement</p><button x-show="canViewLeaseDocuments() && leaseDocumentPath(tenantLease.selectedLease)" class="text-sm font-semibold text-emerald-700 underline" type="button" @click="openLeaseDocument(tenantLease.selectedLease)">Download PDF</button><p x-show="!leaseDocumentPath(tenantLease.selectedLease)" class="text-sm font-semibold text-slate-900">No PDF uploaded</p><p x-show="leaseDocumentPath(tenantLease.selectedLease) && !canViewLeaseDocuments()" class="text-sm font-semibold text-slate-900">Hidden by permission</p></div>
+                    </div>
+                    <details data-lease-upload x-show="canUploadLeaseDocuments()">
+                      <summary><span id="lease-pdf-label">Upload or replace lease agreement</span><span x-show="tenantLease.selectedLeaseDocumentFile" x-text="tenantLease.selectedLeaseDocumentFile?.name"></span></summary>
+                      <form class="mt-5 grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 sm:grid-cols-[1fr_auto]" @submit.prevent="uploadDocumentForSelectedLease">
+                        <label class="block">
+                          <input aria-labelledby="lease-pdf-label" x-ref="selectedLeaseDocumentInput" class="w-full rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-sm file:font-semibold file:text-slate-700 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="file" accept="application/pdf,.pdf" @change="handleLeaseDocumentSelection($event, 'selected')">
+                          <span class="mt-1 block text-xs text-slate-500">PDF only, max 20 MB.</span>
+                        </label>
+                        <button class="self-end rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="tenantLease.saving || !tenantLease.selectedLeaseDocumentFile">Save PDF</button>
+                      </form>
+                    </details>
+                    <p role="status" x-show="!tenantLease.leaseTasksReady && !tenantLease.error" class="text-sm text-slate-500">Loading...</p>
+                    <p x-show="tenantLease.error" class="text-sm text-red-700" x-text="tenantLease.error"></p>
+                    <div data-lease-grid x-show="tenantLease.leaseTasksReady">
+                      <details data-lease-checklist>
+                        <summary><h3 class="text-sm font-semibold text-slate-900">Lease Lifecycle</h3><span x-text="tenantLease.selectedLeaseLifecycleItems.length ? tenantLease.selectedLeaseLifecycleItems.filter(item => item.is_done).length + ' / ' + tenantLease.selectedLeaseLifecycleItems.length : '0'"></span></summary>
+                        <div data-checklist-header>
+                          <p class="mt-1 text-xs text-slate-500">Generation, move-in, renewal, expiry, and move-out tasks.</p>
+                          <button x-show="canEditLeases() && !tenantLease.selectedLeaseLifecycleItems.length" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-60" type="button" @click="createLeaseLifecycleChecklist" :disabled="tenantLease.saving">Create Checklist</button>
                         </div>
-                        <div class="grid gap-3 p-4 md:grid-cols-2">
-                          <template x-for="category in leaseLifecycleCategories()" :key="category.key">
+                        <p x-show="!tenantLease.selectedLeaseLifecycleItems.length" class="text-sm text-slate-500">No checklist items yet.</p>
+                        <div data-checklist-items x-show="tenantLease.selectedLeaseLifecycleItems.length" class="grid gap-3 p-4 md:grid-cols-2">
+                          <template x-for="category in leaseLifecycleCategories().filter(entry => selectedLeaseLifecycleItemsFor(entry.key).length)" :key="category.key">
                             <div class="rounded-lg border border-slate-200 bg-white p-3">
                               <h4 class="text-xs font-bold uppercase tracking-wide text-slate-500" x-text="category.label"></h4>
-                              <template x-if="selectedLeaseLifecycleItemsFor(category.key).length === 0"><p class="mt-3 text-sm text-slate-500">No checklist items yet.</p></template>
                               <div class="mt-3 space-y-2">
                                 <template x-for="item in selectedLeaseLifecycleItemsFor(category.key)" :key="item.id">
                                   <label class="flex min-w-0 items-start gap-2 rounded-lg bg-slate-50 p-2 text-sm">
@@ -5239,11 +5481,10 @@
                             </div>
                           </template>
                         </div>
-                      </section>
-
-                      <section class="overflow-hidden rounded-lg border border-slate-200">
+                      </details>
+                      <details data-lease-documents>
+                        <summary><h3 class="text-sm font-semibold text-slate-900">Tenant Documents</h3><span x-text="tenantLease.selectedLeaseDocuments.length"></span></summary>
                         <div class="border-b border-slate-200 bg-slate-50 px-4 py-3">
-                          <h3 class="text-sm font-semibold text-slate-900">Tenant Documents</h3>
                           <p class="mt-1 text-xs text-slate-500">Do not upload identity documents or include identification numbers in files, titles or notes.</p>
                         </div>
                         <form x-show="canUploadLeaseDocuments()" class="grid gap-3 border-b border-slate-200 p-4 sm:grid-cols-2" @submit.prevent="uploadTenantDocumentForSelectedLease">
@@ -5286,13 +5527,10 @@
                             </div>
                           </template>
                         </div>
-                      </section>
-                    </div>
-
-                    <div class="mt-6 grid gap-5 xl:grid-cols-2">
-                      <section class="rounded-lg border border-slate-200 p-4">
+                      </details>
+                      <details data-lease-settlement>
+                        <summary><h3 class="text-sm font-semibold text-slate-900">Deposit Settlement</h3><span x-text="titleCase(tenantLease.selectedLeaseDepositSettlement?.status || 'not_started')"></span></summary>
                         <div class="mb-4">
-                          <h3 class="text-sm font-semibold text-slate-900">Deposit Settlement</h3>
                           <p class="mt-1 text-xs text-slate-500">Track refundable deposit deductions and settlement status.</p>
                         </div>
                         <form class="grid gap-3" @submit.prevent="saveDepositSettlement">
@@ -5326,11 +5564,10 @@
                           </label>
                           <button x-show="canEditLeases()" class="rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="tenantLease.saving">Save Settlement</button>
                         </form>
-                      </section>
-
-                      <section class="overflow-hidden rounded-lg border border-slate-200">
+                      </details>
+                      <details data-lease-references>
+                        <summary><h3 class="text-sm font-semibold text-slate-900">Tenant Reference Requests</h3><span x-text="tenantLease.selectedLeaseReferenceRequests.length"></span></summary>
                         <div class="border-b border-slate-200 bg-slate-50 px-4 py-3">
-                          <h3 class="text-sm font-semibold text-slate-900">Tenant Reference Requests</h3>
                           <p class="mt-1 text-xs text-slate-500">Ask for tenant consent before sharing rental references.</p>
                         </div>
                         <form x-show="canEditLeases()" class="grid gap-3 border-b border-slate-200 p-4 sm:grid-cols-2" @submit.prevent="createTenantReferenceRequest">
@@ -5361,19 +5598,21 @@
                             </div>
                           </template>
                         </div>
-                      </section>
+                      </details>
                     </div>
-                    <section class="mt-6 overflow-hidden rounded-lg border border-slate-200">
-                      <div class="flex flex-col gap-2 border-b border-slate-200 bg-slate-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                    <section data-lease-history class="overflow-hidden rounded-lg border border-slate-200">
+                      <div data-history-heading>
                         <h3 class="text-sm font-semibold text-slate-900">Payment History</h3>
-                        <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="downloadTenantRentalHistoryReport">Download Rental History</button>
+                        <button x-show="canViewFinancials()" :disabled="!tenantLease.leaseHistoryReady" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="downloadTenantRentalHistoryReport">Download Rental History</button>
                       </div>
-                      <div class="overflow-x-auto">
+                      <p x-show="!canViewFinancials()" class="text-sm text-slate-500">Hidden by permission</p>
+                      <p role="status" x-show="canViewFinancials() && !tenantLease.leaseHistoryReady && !tenantLease.error" class="text-sm text-slate-500">Loading...</p>
+                      <div x-show="canViewFinancials() && tenantLease.leaseHistoryReady" class="overflow-x-auto">
                         <table class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
                           <thead class="bg-white text-xs uppercase tracking-wide text-slate-500"><tr><th class="px-4 py-3">Receipt</th><th class="px-4 py-3">Period</th><th class="px-4 py-3">Amount</th><th class="px-4 py-3">Date</th><th data-secondary class="px-4 py-3">Method</th><th data-secondary class="px-4 py-3">Notes</th><th data-actions data-no-sort class="px-4 py-3">Actions</th></tr></thead>
                           <tbody class="divide-y divide-slate-200">
                             <template x-if="tenantLease.selectedLeasePayments.length === 0"><tr><td class="px-4 py-6 text-center text-sm text-slate-500" colspan="7">No payments.</td></tr></template>
-                            <template x-for="payment in tenantLease.selectedLeasePayments" :key="payment.id"><tr><td class="px-4 py-3 font-semibold text-slate-900" x-text="payment.receipt_number || '-'"></td><td class="px-4 py-3" x-text="paymentPeriodLabel(payment)"></td><td class="px-4 py-3" x-text="formatCurrency(payment.amount_paid, payment.currency_code)"></td><td class="px-4 py-3" x-text="formatDate(payment.payment_date)"></td><td class="px-4 py-3" x-text="titleCase(payment.payment_method)"></td><td class="max-w-48 truncate px-4 py-3" x-text="payment.notes || '-'"></td><td class="px-4 py-3"><button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="downloadReceipt(payment, tenantLease.selectedLease)">Download Receipt</button></td></tr></template>
+                            <template x-for="payment in tenantLease.selectedLeasePayments" :key="payment.id"><tr><td class="px-4 py-3 font-semibold text-slate-900" x-text="payment.receipt_number || '-'"></td><td class="px-4 py-3" x-text="paymentPeriodLabel(payment)"></td><td class="px-4 py-3" x-text="formatCurrency(payment.amount_paid, payment.currency_code)"></td><td class="px-4 py-3" x-text="formatDate(payment.payment_date)"></td><td class="px-4 py-3" x-text="titleCase(payment.payment_method)"></td><td class="max-w-48 px-4 py-3" x-text="payment.notes || '-'"></td><td class="px-4 py-3"><button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="downloadReceipt(payment, tenantLease.selectedLease)">Download Receipt</button></td></tr></template>
                           </tbody>
                         </table>
                       </div>
@@ -5383,12 +5622,12 @@
               </template>
 
               <template x-if="currentPage === 'payments'">
-                <div class="space-y-6">
-                  <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
-                    <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                <div data-owner-payments>
+                  <section data-payment-toolbar class="rounded-xl border border-slate-200 bg-white shadow-soft">
+                    <div data-payment-heading>
                       <div>
                         <h1 class="text-xl font-bold text-slate-900" x-text="partnerFinanceMode() ? 'Landlord Payments' : 'Payments'"></h1>
-                        <p class="mt-1 text-sm text-slate-500" x-text="partnerFinanceMode() ? 'Review rent payments submitted under your connected landlords.' : 'Review tenant submissions, verify rent, and download receipts.'"></p>
+                        <p class="mt-1 text-sm text-slate-500" x-show="partnerFinanceMode()">Review rent payments submitted under your connected landlords.</p>
                         <p x-show="permissions.can_log_payments && !canVerifyPayments()" class="mt-1 text-sm text-slate-600">Entering a payment directly credits the lease immediately. You need the Verify payments permission.</p>
                       </div>
                       <div class="flex flex-wrap gap-2">
@@ -5397,10 +5636,10 @@
                       </div>
                     </div>
 
-                    <div class="mt-5 flex flex-wrap gap-2 border-b border-slate-200">
-                      <button class="border-b-2 px-3 py-2 text-sm font-semibold" type="button" :class="payments.activeTab === 'rent_due' ? 'border-emerald-500 text-emerald-700' : 'border-transparent text-slate-500 hover:text-slate-900'" @click="payments.activeTab = 'rent_due'">Pending Rent <span class="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-700" x-text="pendingRentPayments().length"></span></button>
-                      <button class="border-b-2 px-3 py-2 text-sm font-semibold" type="button" :class="payments.activeTab === 'pending' ? 'border-emerald-500 text-emerald-700' : 'border-transparent text-slate-500 hover:text-slate-900'" @click="payments.activeTab = 'pending'">Pending Submissions <span class="ml-1 rounded-full bg-sky-100 px-2 py-0.5 text-xs text-sky-700" x-text="payments.pendingSubmissions.length"></span></button>
-                      <button class="border-b-2 px-3 py-2 text-sm font-semibold" type="button" :class="payments.activeTab === 'verified' ? 'border-emerald-500 text-emerald-700' : 'border-transparent text-slate-500 hover:text-slate-900'" @click="payments.activeTab = 'verified'">Verified Payments</button>
+                    <div data-payment-tabs class="border-b border-slate-200">
+                      <button class="border-b-2 px-3 py-2 text-sm font-semibold" type="button" :aria-pressed="payments.activeTab === 'rent_due'" :class="payments.activeTab === 'rent_due' ? 'border-emerald-500 text-emerald-700' : 'border-transparent text-slate-500 hover:text-slate-900'" @click="payments.activeTab = 'rent_due'">Pending Rent <span class="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-700" x-text="payments.checkingRent ? '…' : pendingRentPayments().length"></span></button>
+                      <button class="border-b-2 px-3 py-2 text-sm font-semibold" type="button" :aria-pressed="payments.activeTab === 'pending'" :class="payments.activeTab === 'pending' ? 'border-emerald-500 text-emerald-700' : 'border-transparent text-slate-500 hover:text-slate-900'" @click="payments.activeTab = 'pending'">Pending Submissions <span class="ml-1 rounded-full bg-sky-100 px-2 py-0.5 text-xs text-sky-700" x-text="payments.pendingSubmissions.length"></span></button>
+                      <button class="border-b-2 px-3 py-2 text-sm font-semibold" type="button" :aria-pressed="payments.activeTab === 'verified'" :class="payments.activeTab === 'verified' ? 'border-emerald-500 text-emerald-700' : 'border-transparent text-slate-500 hover:text-slate-900'" @click="payments.activeTab = 'verified'">Verified Payments</button>
                     </div>
 
                     <template x-if="payments.error">
@@ -5408,27 +5647,29 @@
                     </template>
                   </section>
 
-                  <section x-show="payments.activeTab === 'rent_due'" class="space-y-4">
+                  <section x-show="payments.activeTab === 'rent_due'" data-rent-due>
                     <p x-show="payments.activeReview.length" class="text-sm text-amber-700" x-text="'Active balances excluded from totals: ' + payments.activeReview.join('; ')"></p>
                     <p x-show="payments.endedError" x-text="payments.endedError" class="text-sm text-amber-700"></p>
                     <details x-show="payments.endedReview.length" class="rounded-xl bg-white p-3 text-sm">
                       <summary class="cursor-pointer font-semibold" x-text="'Ended leases needing review (' + payments.endedReview.length + ') — excluded from totals'"></summary>
                       <ul class="mt-2 space-y-1"><template x-for="item in payments.endedReview" :key="item.id"><li x-text="item.label"></li></template></ul>
                     </details>
-                    <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                      <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-soft"><p class="text-xs font-medium text-slate-500 sm:text-sm">Total Pending Rent</p><p class="mt-1 text-xl font-bold text-amber-700 sm:text-2xl" x-text="pendingRentTotals()"></p></div>
-                      <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-soft"><p class="text-xs font-medium text-slate-500 sm:text-sm">Tenants</p><p class="mt-1 text-xl font-bold text-slate-900 sm:text-2xl" x-text="pendingRentStats().tenants"></p></div>
-                      <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-soft"><p class="text-xs font-medium text-slate-500 sm:text-sm">Rent Periods</p><p class="mt-1 text-xl font-bold text-slate-900 sm:text-2xl" x-text="pendingRentStats().periods"></p></div>
-                      <div class="rounded-xl border border-slate-200 bg-white p-4 shadow-soft"><p class="text-xs font-medium text-slate-500 sm:text-sm">Proofs to Review</p><p class="mt-1 text-xl font-bold text-sky-700 sm:text-2xl" x-text="pendingRentStats().awaitingReview"></p></div>
+                    <div x-show="payments.checkingRent || payments.activeRows.length || payments.endedRows.length" class="rounded-xl border border-slate-200 bg-white shadow-soft">
+                      <dl data-pending-summary :aria-busy="payments.checkingRent">
+                        <div><dt>Total Pending Rent</dt><dd class="font-bold text-amber-700" x-text="payments.checkingRent ? 'Loading...' : pendingRentTotals()"></dd></div>
+                        <div><dt>Tenants</dt><dd class="font-bold text-slate-900" x-text="payments.checkingRent ? '—' : pendingRentStats().tenants"></dd></div>
+                        <div><dt>Rent Periods</dt><dd class="font-bold text-slate-900" x-text="payments.checkingRent ? '—' : pendingRentStats().periods"></dd></div>
+                        <div><dt>Proofs to Review</dt><dd class="font-bold text-sky-700" x-text="payments.checkingRent ? '—' : pendingRentStats().awaitingReview"></dd></div>
+                      </dl>
                     </div>
 
-                    <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
-                      <div class="border-b border-slate-200 px-4 py-3">
+                    <section x-show="payments.checkingRent || payments.activeRows.length || payments.endedRows.length || (!payments.error && !payments.endedError && !payments.activeReview.length && !payments.endedReview.length)" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
+                      <div data-rent-caption x-show="payments.checkingRent || payments.activeRows.length || payments.endedRows.length" class="border-b border-slate-200">
                         <h2 class="text-sm font-semibold text-slate-900">Pending Rent Details</h2>
-                        <p class="mt-1 text-xs text-slate-500">Amounts are reduced only by verified rent payments. Submitted proofs awaiting approval are shown separately.</p>
+                        <p class="text-xs text-slate-500">Amounts are reduced only by verified rent payments. Submitted proofs awaiting approval are shown separately.</p>
                       </div>
                       <div class="overflow-x-auto">
-                        <table :aria-busy="payments.loading" class="min-w-[1050px] w-full divide-y divide-slate-200 text-left text-[13px]">
+                        <table :aria-busy="payments.checkingRent" class="min-w-[1050px] w-full divide-y divide-slate-200 text-left text-[13px]">
                           <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                             <tr>
                               <th class="px-4 py-3 font-semibold">Tenant</th>
@@ -5443,12 +5684,12 @@
                             </tr>
                           </thead>
                           <tbody class="divide-y divide-slate-200">
-                            <template x-if="!payments.loading && pendingRentPayments().length === 0">
+                            <template x-if="!payments.checkingRent && pendingRentPayments().length === 0">
                               <tr><td class="px-4 py-8 text-center text-sm text-slate-500" colspan="9">No pending rent payments.</td></tr>
                             </template>
                             <template x-for="row in pendingRentPayments()" :key="row.id">
                               <tr class="odd:bg-white even:bg-slate-50/60 align-top">
-                                <td class="px-4 py-3"><p class="font-semibold text-slate-900" x-text="row.tenantName"></p><p class="text-xs text-slate-500" x-text="row.tenantEmail || '-' "></p></td>
+                                <td class="px-4 py-3"><p class="font-semibold text-slate-900" x-text="row.tenantName"></p><p x-show="row.tenantEmail" class="text-xs text-slate-500" x-text="row.tenantEmail"></p></td>
                                 <td class="px-4 py-3"><p class="font-semibold text-slate-900" x-text="row.propertyName"></p><p class="text-xs text-slate-500" x-text="`Unit ${row.unitNumber}`"></p></td>
                                 <td class="px-4 py-3 text-slate-700"><span x-text="row.periodLabel"></span><small x-show="row.ended" class="block">Ended lease</small></td>
                                 <td class="px-4 py-3 text-slate-700" x-text="formatCurrency(row.monthlyRent, row.currency_code)"></td>
@@ -5498,7 +5739,7 @@
                               <td class="px-4 py-3 text-slate-700" x-text="paymentPeriodLabel(submission)"></td>
                               <td class="px-4 py-3 text-slate-700" x-text="formatDate(submission.payment_date)"></td>
                               <td class="px-4 py-3 text-slate-700" x-text="titleCase(submission.payment_method)"></td>
-                              <td class="max-w-48 truncate px-4 py-3 text-slate-700" x-text="submission.reference_note || '-'"></td>
+                              <td class="max-w-48 px-4 py-3 text-slate-700" x-text="submission.reference_note || '-'"></td>
                               <td class="px-4 py-3"><button x-show="paymentProofPath(submission)" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openPaymentProof(submission)">View</button><span x-show="!paymentProofPath(submission)" class="text-slate-600" x-text="tenantEvidenceMissing('payment', submission) ? 'Awaiting proof upload' : '-'"></span></td>
                               <td class="px-4 py-3 text-slate-700" x-text="formatDate(submission.created_at)"></td>
                               <td class="px-4 py-3">
@@ -5546,7 +5787,7 @@
                               <td class="px-4 py-3 text-slate-700" x-text="paymentPeriodLabel(payment)"></td>
                               <td class="px-4 py-3 text-slate-700" x-text="formatDate(payment.payment_date)"></td>
                               <td class="px-4 py-3 text-slate-700" x-text="titleCase(payment.payment_method)"></td>
-                              <td class="max-w-48 truncate px-4 py-3 text-slate-700" x-text="payment.notes || '-'"></td>
+                              <td class="max-w-48 px-4 py-3 text-slate-700" x-text="payment.notes || '-'"></td>
                               <td class="px-4 py-3 text-slate-700" x-text="payment.recordedByName || '-'"></td>
                               <td class="px-4 py-3"><button x-show="paymentProofPath(payment)" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openPaymentProof(payment)">View</button><span x-show="!paymentProofPath(payment)" class="text-slate-400">-</span></td>
                               <td class="px-4 py-3">
@@ -7447,7 +7688,7 @@
 
         <section class="mx-auto w-full max-w-[1400px] p-3 pb-16 sm:p-4 xl:max-w-[calc(100vw-3rem)] 2xl:max-w-[1800px]">
           <div x-show="tenant.leases.length && (['tenant-payments','tenant-maintenance'].includes(currentPage) || (currentPage === 'tenant-home' && (tenant.leases.length > 1 || tenant.mustSelect || tenant.switchingLease)))"
-               :data-home-switcher="currentPage === 'tenant-home' ? 'true' : null" class="mb-4 min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-soft">
+               :data-lease-context="currentPage !== 'tenant-maintenance' ? 'true' : null" :data-home-switcher="currentPage === 'tenant-home' ? 'true' : null" class="mb-4 min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-soft">
             <label for="tenant-lease" class="block text-sm font-semibold text-slate-900">Landlord, property and unit</label>
             <select id="tenant-lease" x-show="tenant.leases.length > 1 || tenant.mustSelect" class="mt-2 block w-full min-w-0 rounded-lg border border-slate-200 bg-slate-100 px-3 py-3 text-sm disabled:opacity-60"
               :disabled="tenant.loading || tenant.saving || tenant.switchingLease"
@@ -7487,7 +7728,6 @@
                   <p class="font-bold text-emerald-700" x-text="formatCurrency(tenant.activeLease?.monthly_rent, tenant.activeLease?.currency_code)"></p>
                 </div>
                 <p class="text-xs text-slate-600">Based on outstanding rent periods and verified rent payments only.</p>
-                <p class="text-xs text-slate-600" x-text="tenant.activeLease ? `${formatDate(tenant.activeLease.start_date)} - ${formatDate(tenant.activeLease.end_date)}` : 'No active lease'"></p>
               </section>
 
               <section data-tenant-actions class="mt-3 grid gap-2 sm:grid-cols-2">
@@ -7502,7 +7742,7 @@
                     <div class="flex justify-between gap-4"><dt class="text-slate-500">Address</dt><dd class="text-right font-medium text-slate-900" x-text="tenantPropertyAddress()"></dd></div>
                     <div class="flex justify-between gap-4"><dt class="text-slate-500">Landlord</dt><dd class="text-right font-medium text-slate-900" x-text="tenantLandlordName()"></dd></div>
                   </dl>
-                  <div x-show="tenant.contacts.length" class="mt-4 border-t border-slate-200 pt-3">
+                  <div data-tenant-contacts x-show="tenant.contacts.length" class="mt-4 border-t border-slate-200 pt-3">
                     <h3 class="text-sm font-semibold text-slate-900">Assigned Contact</h3>
                     <div class="mt-3 space-y-3">
                       <template x-for="contact in tenant.contacts" :key="`${contact.contact_type}-${contact.email}`">
@@ -7511,8 +7751,8 @@
                             <p class="font-semibold text-slate-900" x-text="contact.full_name || contact.email"></p>
                             <span class="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700" x-text="contact.contact_type"></span>
                           </div>
-                          <p class="mt-1 text-slate-600" x-text="contact.phone || '-'"></p>
-                          <p class="mt-1 text-slate-600" x-text="contact.email || '-'"></p>
+                          <p x-show="contact.phone" class="text-slate-600" x-text="contact.phone"></p>
+                          <p x-show="contact.full_name && contact.email" class="text-slate-600" x-text="contact.email"></p>
                         </div>
                       </template>
                     </div>
@@ -7523,7 +7763,7 @@
                   <dl class="mt-3 space-y-2 text-sm">
                     <div class="flex justify-between gap-4"><dt class="text-slate-500">Status</dt><dd class="font-medium text-slate-900" x-text="titleCase(tenant.activeLease?.status || 'none')"></dd></div>
                     <div class="flex justify-between gap-4"><dt class="text-slate-500">Deposit</dt><dd class="font-medium text-slate-900" x-text="leaseDepositLabel(tenant.activeLease)"></dd></div>
-                    <div class="flex justify-between gap-4"><dt class="text-slate-500">Lease Ends</dt><dd class="font-medium text-slate-900" x-text="formatDate(tenant.activeLease?.end_date)"></dd></div>
+                    <div class="flex justify-between gap-4"><dt class="text-slate-500">Dates</dt><dd class="font-medium text-slate-900" x-text="tenant.activeLease ? `${formatDate(tenant.activeLease.start_date)} - ${formatDate(tenant.activeLease.end_date)}` : 'No active lease'"></dd></div>
                     <div class="flex justify-between gap-4"><dt class="text-slate-500">Agreement</dt><dd><button x-show="canViewLeaseDocuments() && leaseDocumentPath(tenant.activeLease)" class="font-semibold text-emerald-700 underline" type="button" @click="openLeaseDocument(tenant.activeLease)">Download PDF</button><span x-show="!leaseDocumentPath(tenant.activeLease)" class="font-medium text-slate-900">Not uploaded</span></dd></div>
                   </dl>
                 </article>
@@ -7621,12 +7861,12 @@
           </template>
 
           <template x-if="currentPage === 'tenant-payments'">
-            <div class="space-y-5">
-              <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft" @input="tenant.paymentForm.edited = true">
+            <div data-tenant-payments>
+              <section data-payment-entry class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft" @input="tenant.paymentForm.edited = true">
                 <div class="mb-5 flex items-start justify-between gap-4">
                   <div>
                     <h1 class="text-xl font-bold text-slate-900">Payments</h1>
-                    <p class="mt-1 text-sm text-slate-500">Submit rent proof and download verified receipts.</p>
+                    <p x-show="tenant.activeLease && !tenant.mustSelect && !tenant.switchingLease" class="text-sm text-slate-600"><span>Outstanding Rent</span> <strong data-tenant-due x-text="tenantBalanceLabel()"></strong></p>
                   </div>
                   <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="refreshCurrentPage">Refresh</button>
                 </div>
@@ -7687,17 +7927,19 @@
                 <p data-payment-warning x-show="tenant.activeLease?.status === 'active'" role="status" x-text="paymentRentNote('tenantPayment')"></p>
               </section>
 
-              <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
+              <section data-tenant-submissions :aria-busy="!!(tenant.loading || tenant.switchingLease)" class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
                 <h2 class="text-sm font-semibold text-slate-900">Submissions</h2>
                 <div class="mt-4 divide-y divide-slate-200">
-                  <template x-if="tenant.paymentSubmissions.length === 0"><p class="py-6 text-center text-sm text-slate-500">No payment submissions.</p></template>
+                  <template x-if="tenant.paymentSubmissions.length === 0"><p class="text-sm text-slate-500" x-show="!tenant.loading && !tenant.switchingLease">No payment submissions.</p></template>
                   <template x-for="submission in tenant.paymentSubmissions" :key="submission.id">
                     <div class="py-3">
                       <div class="flex items-start justify-between gap-3">
                         <div><p class="text-sm font-semibold text-slate-900" x-text="formatCurrency(submission.amount_claimed, submission.currency_code)"></p><p class="mt-1 text-xs text-slate-500" x-text="`${paymentPeriodLabel(submission)} - ${formatDate(submission.payment_date)} - ${titleCase(submission.payment_method)}`"></p><p x-show="submission.reference_note" class="mt-1 text-xs font-medium text-slate-600" x-text="submission.reference_note"></p></div>
-                        <span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="submissionStatusBadgeClass(submission.status)" x-text="titleCase(submission.status)"></span>
+                        <div data-tenant-proof>
+                          <span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="submissionStatusBadgeClass(submission.status)" x-text="titleCase(submission.status)"></span>
+                          <button x-show="paymentProofPath(submission)" class="text-xs font-semibold text-emerald-700 underline" type="button" @click="openPaymentProof(submission)">View proof</button>
+                        </div>
                       </div>
-                      <button x-show="paymentProofPath(submission)" class="mt-2 text-xs font-semibold text-emerald-700 underline" type="button" @click="openPaymentProof(submission)">View proof</button>
                       <template x-if="tenantEvidenceMissing('payment', submission) && submission.status === 'pending'">
                         <form class="mt-3 space-y-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" @submit.prevent="retryTenantEvidence('payment', submission, $event.currentTarget)">
                           <p class="break-all" role="status">Missing proof file <strong data-i18n-ignore x-text="submission.proof_image_name"></strong></p>
@@ -7713,10 +7955,10 @@
                 </div>
               </section>
 
-              <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
+              <section data-tenant-receipts :aria-busy="!!(tenant.loading || tenant.switchingLease)" class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
                 <h2 class="text-sm font-semibold text-slate-900">Verified Payments</h2>
                 <div class="mt-4 divide-y divide-slate-200">
-                  <template x-if="tenant.payments.length === 0"><p class="py-6 text-center text-sm text-slate-500">No verified payments.</p></template>
+                  <template x-if="tenant.payments.length === 0"><p class="text-sm text-slate-500" x-show="!tenant.loading && !tenant.switchingLease">No verified payments.</p></template>
                   <template x-for="payment in tenant.payments" :key="payment.id">
                     <div class="flex items-center justify-between gap-3 py-3">
                       <div><p class="text-sm font-semibold text-slate-900" x-text="payment.receipt_number || '-'"></p><p class="mt-1 text-xs text-slate-500" x-text="`${paymentPeriodLabel(payment)} - ${formatCurrency(payment.amount_paid, payment.currency_code)} - ${formatDate(payment.payment_date)}`"></p><p x-show="payment.notes" class="mt-1 text-xs font-medium text-slate-600" x-text="payment.notes"></p></div>
@@ -8656,6 +8898,7 @@
           endedReview: [],
           endedError: '',
           endedRequest: 0,
+          checkingRent: false,
           leases: [],
           manualDraftSequence: 0,
           manualForm: newManualPaymentForm(),
@@ -8890,6 +9133,8 @@
           },
           selectedLease: null,
           selectedLeasePayments: [],
+          leaseHistoryReady: false,
+          leaseTasksReady: false,
           selectedLeaseLifecycleItems: [],
           selectedLeaseDocuments: [],
           selectedLeaseDepositSettlement: null,
@@ -9373,7 +9618,8 @@
               if (mutation.type === 'attributes' && target?.tagName !== 'TH') continue;
               const table = target?.closest(selector);
               if (table) {
-                if (!table.dataset.sorting && (target.closest('thead, tbody') || target === table)) queue(table);
+                // Sorting moves body rows. Translated headings still need to update the mobile labels.
+                if (target.closest('thead') || (!table.dataset.sorting && (target.closest('tbody') || target === table))) queue(table);
               } else if (mutation.type === 'childList') {
                 for (const node of mutation.addedNodes) {
                   if (!(node instanceof Element)) continue;
@@ -16615,6 +16861,7 @@
           if (!this.canViewPayments()) return;
 
           const endedRequest = ++this.payments.endedRequest;
+          this.payments.checkingRent = true;
           const scope = this.paymentLeaseScope();
           this.payments.endedRows = [];
           this.payments.endedReview = [];
@@ -16644,6 +16891,9 @@
 
           const firstError = pendingResult.error || verifiedResult.error || leasesResult.error;
           if (firstError) {
+            if (endedRequest !== this.payments.endedRequest) return;
+            this.payments.checkingRent = false;
+            this.payments.endedError = '';
             this.payments.error = firstError.message;
             this.finishDataLoad('payments', this.payments);
             return;
@@ -16684,6 +16934,7 @@
           }
           this.finishDataLoad('payments', this.payments);
           await this.loadEndedRent(endedRequest);
+          if (endedRequest === this.payments.endedRequest) this.payments.checkingRent = false;
         },
 
         async loadEndedRent(request) {
@@ -20844,6 +21095,8 @@
           if (this.$refs?.selectedLeaseDocumentInput) this.$refs.selectedLeaseDocumentInput.value = '';
           if (this.$refs?.tenantDocumentInput) this.$refs.tenantDocumentInput.value = '';
           this.tenantLease.selectedLeasePayments = [];
+          this.tenantLease.leaseHistoryReady = false;
+          this.tenantLease.leaseTasksReady = false;
           this.tenantLease.selectedLeaseLifecycleItems = [];
           this.tenantLease.selectedLeaseDocuments = [];
           this.tenantLease.selectedLeaseDepositSettlement = null;
@@ -20946,6 +21199,7 @@
           this.tenantLease.selectedLeaseDocuments = documentsResult.data || [];
           this.tenantLease.selectedLeaseDepositSettlement = settlementResult.data || null;
           this.tenantLease.selectedLeaseReferenceRequests = referencesResult.data || [];
+          this.tenantLease.leaseTasksReady = true;
           this.syncDepositSettlementForm();
         },
 
@@ -21803,6 +22057,7 @@
           }
 
           this.tenantLease.selectedLeasePayments = data || [];
+          this.tenantLease.leaseHistoryReady = true;
           await this.loadSelectedLeaseLifecycleData();
         },
 

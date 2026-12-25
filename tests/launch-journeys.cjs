@@ -79,6 +79,31 @@ async function measureEditor(t, page, locator, label) {
   }
 }
 
+// Use the same temporary accounts and records across widths. Wait for responsive sorters
+// and text to settle before reading each panel, then restore the journey's original size.
+async function measureLedger(t,page,section,name) {
+  const initial = page.viewportSize();
+  await section.waitFor();
+  const sizes = {};
+  for (const width of [320,360,390,768,1024,1366]) {
+    await page.setViewportSize({width,height:width<768?844:900});
+    await page.evaluate(async ()=>{
+      await document.fonts.ready;
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    });
+    const ready = section.filter({visible:true,hasNot:page.locator('[aria-busy=true]')});
+    sizes[width] = await ready.evaluate(el=>{
+      const box = el.getBoundingClientRect();
+      return [Math.round(box.height), Math.max(0,el.scrollWidth-el.clientWidth,Math.ceil(-box.left),Math.ceil(box.right-innerWidth))];
+    });
+  }
+  await page.setViewportSize(initial);
+  t.diagnostic('UI7 '+name+' '+JSON.stringify(sizes));
+  for (const [width,[height,overflow]] of Object.entries(sizes)) {
+    assert.ok(height>0 && overflow<=1,name+' must fit at '+width+'px, overflow '+overflow);
+  }
+}
+
 async function journey(t, options = {}) {
   const context = await browser.newContext({
     viewport:{width:390,height:844}, timezoneId:'Europe/London', serviceWorkers:'block', hasTouch:!!options.touch,
@@ -959,6 +984,11 @@ test('tenant drafts, files, rent and submissions stay with the selected lease ac
   await subtitle.filter({hasText:/Building 2.*Unit 2/}).waitFor();
   await choose(0);
   await subtitle.filter({hasText:/Building 1.*Unit 1/}).waitFor();
+  const tenantDetails = page.locator('[data-tenant-details]');
+  await measureLedger(t,page,tenantDetails,'Tenant details');
+  assert.match(await tenantDetails.innerText(),/2025.*2028/);
+  const homeBalance = await page.locator('[data-rent-summary] [x-text="tenantBalanceLabel()"]').innerText();
+  assert.match(homeBalance,/400[.,]00/);
   await page.setViewportSize({width:1366,height:900});
   await button('Submit Payment').click();
   await page.locator('[data-tenant-editor=paymentEditor] form').waitFor();
@@ -973,6 +1003,12 @@ test('tenant drafts, files, rent and submissions stay with the selected lease ac
   const repairs = page.locator('[data-tenant-editor=repairEditor]');
   await payment.waitFor();
   assert.equal(await amount.isVisible(),false);
+  const tenantPayments = page.locator('[data-tenant-payments]');
+  await measureLedger(t,page,tenantPayments,'Tenant payments');
+  const due = tenantPayments.locator('[data-tenant-due]');
+  await due.filter({hasText:homeBalance}).waitFor();
+  await tenantPayments.getByText('No payment submissions.',{exact:true}).waitFor();
+  await tenantPayments.getByText('No verified payments.',{exact:true}).waitFor();
   await payment.locator('summary').click();
   await measureEditor(t,page,payment,'Tenant payment');
   await page.waitForFunction(() => document.querySelector('#tenant-shell input[type=number]')?.value === '400');
@@ -991,6 +1027,8 @@ test('tenant drafts, files, rent and submissions stay with the selected lease ac
   });
   await refresh();
   await choose(2);
+  await due.filter({hasText:/200[.,]00/}).waitFor();
+  assert.doesNotMatch(await due.innerText(),/400[.,]00/);
   assert.equal(await amount.inputValue(),'200');
   assert.equal(await ref.inputValue(),'');
   assert.equal(await file.evaluate(el => el.files.length),0);
@@ -2144,7 +2182,7 @@ test('Add Unit keeps numbers and rent with the original building on desktop and 
 });
 
 test('switching IPM landlords clears the old lease, payment and document selection', async t => {
-  const portfolios = ['A','B'].map(name => {
+  const portfolios = ['A','B','C'].map(name => {
     const owner = randomUUID();
     const grant = {id:randomUUID(),landlord_id:owner,landlord:{id:owner,full_name:'Owner '+name},
       staff_profile_id:user.id,status:'approved',all_properties:true,can_view_properties:true,can_view_units:true,
@@ -2152,11 +2190,16 @@ test('switching IPM landlords clears the old lease, payment and document selecti
     const lease = {id:randomUUID(),tenant_id:randomUUID(),landlord_id:owner,unit_id:randomUUID(),status:'active',
       units:{unit_number:name,properties:{name:'House '+name}},tenants:{full_name:'Resident '+name},
       monthly_rent:600,start_date:'2025-01-01',end_date:'2099-12-31'};
+    if (name==='B') {
+      grant.can_edit_leases = true;
+      Object.assign(lease,{currency_code:'MYR',deposit_amount:600,verified_deposit_total:500});
+    }
+    if (name==='C') Object.assign(grant,{can_view_payments:false,can_upload_lease_documents:false});
     const payment = {id:randomUUID(),lease_id:lease.id,receipt_number:'Receipt '+name,amount_paid:100,payment_date:'2025-01-02',payment_method:'cash'};
     return {owner,grant,lease,payment};
   });
   let active = portfolios[0];
-  const {page,visit} = await journey(t,{session:session(),respond(call) {
+  const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
     if (call.path === '/rest/v1/rpc/switch_staff_landlord') {
       active = portfolios.find(p => p.owner === call.body.p_landlord_id);
       return healthy(null,204);
@@ -2167,6 +2210,9 @@ test('switching IPM landlords clears the old lease, payment and document selecti
       if (call.path === '/rest/v1/staff_permissions') return healthy(portfolios.map(p => p.grant));
       if (call.path === '/rest/v1/leases') return healthy([active.lease]);
       if (call.path === '/rest/v1/payments') return healthy([active.payment]);
+      if (call.path === '/rest/v1/deposit_settlements' && active===portfolios[1]) {
+        return healthy([{id:randomUUID(),lease_id:active.lease.id,status:'draft',deductions_amount:0,refund_amount:500}]);
+      }
     }
     return accountReads(call,'staff');
   }});
@@ -2175,12 +2221,65 @@ test('switching IPM landlords clears the old lease, payment and document selecti
   await page.getByRole('button',{name:'Leases',exact:true}).first().click();
   const view = name => page.getByRole('row').filter({hasText:'Resident '+name}).getByRole('button',{name:'View',exact:true});
   const detail = page.locator('section[x-show="tenantLease.selectedLease"]');
-  await view('A').click();
+  const history = detail.locator('[data-lease-history]');
+  const report = history.getByRole('button',{name:'Download Rental History'});
+  const checklist = detail.locator('[data-lease-checklist]');
+  const release = Promise.withResolvers();
+  const paymentsUrl = api.origin+'/rest/v1/payments';
+  await page.route(paymentsUrl+'**',async route=>{
+    if (route.request().url().includes(portfolios[0].lease.id)) await release.promise;
+    return route.fallback();
+  });
+  try {
+    await view('A').click();
+    await history.getByRole('status').waitFor();
+    assert.equal(await report.isDisabled(),true);
+    assert.equal(await history.getByText('No payments.',{exact:true}).isVisible(),false);
+  } finally {
+    release.resolve();
+  }
   await detail.getByText('Receipt A',{exact:true}).waitFor();
-  const pdf = detail.getByLabel('Upload or replace lease agreement');
+  await checklist.locator('summary').waitFor();
+  assert.equal(await report.isEnabled(),true);
+  await detail.getByRole('heading',{name:'Lease Detail',exact:true}).and(page.locator(':focus')).waitFor();
+  await measureLedger(t,page,detail,'Lease detail');
+  await measureLedger(t,page,history,'Lease history');
+  const summary = detail.locator('[data-lease-summary]');
+  assert.match(await summary.innerText(),/600[.,]00/);
+  assert.match(await summary.innerText(),/Balance unavailable/);
+  assert.equal(await detail.getByRole('button',{name:'Terminate Lease'}).count(),0);
+  await page.setViewportSize({width:360,height:800});
+  const receipt = history.getByRole('row').filter({hasText:'Receipt A'});
+  await receipt.getByRole('button',{name:'Download Receipt'}).waitFor();
+  await receipt.getByRole('button',{name:'Show details'}).click();
+  assert.match(await receipt.innerText(),/Cash/);
+  await receipt.getByRole('button',{name:'Hide details'}).click();
+  const settlement = detail.locator('[data-lease-settlement]');
+  const upload = detail.locator('[data-lease-upload]');
+  const toggle = panel => panel.locator(':scope > summary').press('Enter');
+  await toggle(checklist);
+  await checklist.getByText('No checklist items yet.',{exact:true}).waitFor();
+  assert.equal(await checklist.getByRole('button',{name:'Create Checklist'}).count(),0);
+  await toggle(checklist);
+  await toggle(settlement);
+  assert.equal(await settlement.getByRole('spinbutton').isDisabled(),true);
+  assert.equal(await settlement.getByRole('button',{name:'Save Settlement'}).count(),0);
+  await toggle(settlement);
+  const pdf = detail.locator('input[x-ref="selectedLeaseDocumentInput"]');
+  assert.equal(await pdf.isVisible(),false);
+  await toggle(upload);
+  await pdf.waitFor();
   const {jsPDF} = require('jspdf');
   const buffer = Buffer.from(new jsPDF().text('Synthetic lease',10,10).output('arraybuffer'));
   await pdf.setInputFiles({name:'owner-a.pdf',mimeType:'application/pdf',buffer});
+  await toggle(upload);
+  assert.equal(await pdf.isVisible(),false);
+  await toggle(upload);
+  assert.equal(await pdf.evaluate(el=>el.files[0]?.name),'owner-a.pdf');
+  assert.equal(await upload.getByRole('button',{name:'Save PDF'}).isEnabled(),true);
+  await detail.getByRole('button',{name:'Back to leases',exact:true}).click();
+  await view('A').and(page.locator(':focus')).waitFor();
+  await page.setViewportSize({width:1366,height:900});
   const owner = page.locator('select:visible').filter({has:page.locator('option',{hasText:'Owner B'})});
   await owner.selectOption(portfolios[1].owner);
   await view('B').waitFor();
@@ -2198,6 +2297,24 @@ test('switching IPM landlords clears the old lease, payment and document selecti
   await detail.getByText('Receipt B',{exact:true}).waitFor();
   assert.doesNotMatch(await detail.innerText(),/Receipt A|Resident A/);
   assert.equal(await pdf.evaluate(el => el.files.length),0);
+  assert.match(await summary.innerText(),/Partially paid.*MYR 100[.,]00/);
+  await settlement.locator('summary').filter({hasText:'Draft'}).waitFor();
+  await toggle(settlement);
+  await settlement.getByText(/Last recorded refund/).waitFor();
+  const deductions = settlement.getByRole('spinbutton');
+  await deductions.fill('40');
+  await settlement.getByText(/MYR 460[.,]00/).first().waitFor();
+  await toggle(settlement);
+  await toggle(settlement);
+  assert.equal(await deductions.inputValue(),'40');
+  await owner.selectOption(portfolios[2].owner);
+  await view('C').click();
+  await checklist.locator('summary').waitFor();
+  await history.getByText('Hidden by permission',{exact:true}).waitFor();
+  assert.equal(await upload.isVisible(),false);
+  assert.equal(await report.count(),0);
+  assert.doesNotMatch(await detail.innerText(),/Receipt [ABC]|Last recorded refund|No payments\./);
+  assert.equal(calls.some(c=>c.path==='/rest/v1/payments' && c.url.searchParams.get('lease_id')==='eq.'+portfolios[2].lease.id),false);
 });
 
 test('a partner status change keeps the limits and leaving Free requires a confirmed trial date', async t => {
@@ -3108,6 +3225,43 @@ test('pending rent distinguishes exact proof from one cent short and keeps both 
     assert.match(await cells.nth(6).innerText(),/750[.,]06/);
     assert.equal(await cells.nth(7).innerText(),status);
   }
+  const rent = page.getByRole('heading',{name:'Pending Rent Details',exact:true}).locator('xpath=ancestor::section[1]');
+  await measureLedger(t,page,rent,'Pending balances');
+  const summary = page.locator('[data-pending-summary]');
+  await measureLedger(t,page,summary.filter({hasText:'Currency unrecorded (2)'}),'Rent summary');
+  const payments = page.locator('[data-owner-payments]');
+  await measureLedger(t,page,payments,'Payments');
+  const loaded = summary.filter({hasText:'Currency unrecorded (2)'});
+  await loaded.waitFor();
+  assert.deepEqual(await loaded.locator('dd').allTextContents(),['Currency unrecorded (2)','2','2','2']);
+  await page.setViewportSize({width:768,height:900});
+  const resume = Promise.withResolvers();
+  await page.route(api.origin+'/rest/v1/rpc/get_active_rent_periods**',async route=>{
+    await resume.promise;
+    return route.fallback();
+  });
+  try {
+    await payments.getByRole('button',{name:'Refresh',exact:true}).click();
+    await summary.getByText('Loading...',{exact:true}).waitFor();
+    assert.equal(await summary.getAttribute('aria-busy'),'true');
+    assert.deepEqual(await summary.locator('dd').allTextContents(),['Loading...','—','—','—']);
+    assert.equal(await rent.getByText('No pending rent payments.',{exact:true}).isVisible(),false);
+  } finally {
+    resume.resolve();
+  }
+  await loaded.waitFor();
+  assert.deepEqual(await loaded.locator('dd').allTextContents(),['Currency unrecorded (2)','2','2','2']);
+  await page.setViewportSize({width:320,height:800});
+  const row = rent.getByRole('row').filter({hasText:'Partial proof'});
+  await row.getByRole('button',{name:'Show details'}).waitFor();
+  for (const value of [/750[.,]05/,/750[.,]06/,/Partially submitted/]) assert.match(await row.innerText(),value);
+  await row.getByRole('button',{name:'Show details'}).click();
+  assert.match(await row.innerText(),/100[.,]04/);
+  await row.getByRole('button',{name:'Review submission'}).click();
+  await payments.getByText('No pending payment submissions.',{exact:true}).waitFor();
+  await payments.getByRole('button',{name:'Verified Payments',exact:true}).click();
+  await payments.getByText('No verified payments.',{exact:true}).waitFor();
+  assert.equal(await summary.isVisible(),false);
 });
 
 for (const role of ['super_admin','admin_staff']) {
@@ -3287,6 +3441,9 @@ for (const access of ['view only','log only','verify','verify without unit visib
       Object.assign(permission,{can_view_properties:false,can_view_units:false,can_view_leases:false,can_view_tenants:false});
       Object.assign(lease,{units:null,tenants:null});
     }
+    const entry = {id:randomUUID(),lease_id:lease.id,leases:lease,tenants:tenant,currency_code:'MYR',
+      payment_method:'bank_transfer',payment_date:'2025-01-05',rent_period_start:'2025-01-01'};
+    const reference = 'Pending-'+'x'.repeat(70), notes = 'Verified-'+'y'.repeat(70);
     const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
       if (call.path.endsWith('/unit_assigned_staff')) return healthy([]);
       if (/\/(get_payment_form_rent_periods|get_active_rent_periods)$/.test(call.path)) {
@@ -3298,6 +3455,12 @@ for (const access of ['view only','log only','verify','verify without unit visib
           landlord_id:owner,email:user.email,full_name:'Payments Staff',country_id:country.id}]);
         if (call.path === '/rest/v1/staff_permissions') return healthy([permission]);
         if (call.path === '/rest/v1/landlord_subscriptions') return healthy([{status:'active',subscription_plan:'starter',expires_at:'2099-01-01'}]);
+        if (access==='view only' && call.path==='/rest/v1/payment_submissions') {
+          return healthy([{...entry,amount_claimed:80,status:'pending',reference_note:reference}]);
+        }
+        if (access==='view only' && call.path==='/rest/v1/payments') {
+          return healthy([{...entry,amount_paid:120,receipt_number:'MYR-120',notes}]);
+        }
         if (call.path === '/rest/v1/properties') return healthy(hidden ? [] : [property]);
         if (call.path === '/rest/v1/units') return healthy(hidden ? [] : [unit]);
         if (call.path === '/rest/v1/tenants') return healthy(hidden ? [] : [tenant]);
@@ -3342,6 +3505,25 @@ for (const access of ['view only','log only','verify','verify without unit visib
       await button('Log payment').click();
       await button('Save Payment').waitFor();
       assert.equal(await page.getByRole('combobox',{name:'Lease',exact:true}).inputValue(),lease.id);
+    }
+    if (access==='view only') {
+      await page.setViewportSize({width:320,height:800});
+      const payments = page.locator('[data-owner-payments]');
+      for (const [name,label,amount] of [[/^Pending Submissions/,reference,/MYR 80[.,]00/],[/^Verified Payments/,notes,/MYR 120[.,]00/]]) {
+        const tab = payments.getByRole('button',{name});
+        await tab.click();
+        const row = payments.getByRole('row').filter({hasText:label});
+        const extra = row.getByText(label,{exact:true});
+        const show = row.getByRole('button',{name:'Show details'});
+        await show.waitFor();
+        assert.equal(await tab.getAttribute('aria-pressed'),'true');
+        assert.match(await row.innerText(),amount);
+        assert.equal(await extra.isVisible(),false);
+        await show.click();
+        await extra.waitFor();
+        assert.ok(await extra.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && el.getBoundingClientRect().right<=innerWidth+1));
+        assert.equal(await row.getByRole('button',{name:/^(Approve|Reject)$/}).count(),0);
+      }
     }
     assert.equal(calls.filter(c=>c.method==='POST' && /\/(payments|payment_submissions|accept_payment_submission)$/.test(c.path)).length,0);
   });
@@ -4325,7 +4507,16 @@ for (const [kind,role] of [
     }
     for (const [code,heading] of [['ms','Bilik Tidur'],['zh','卧室'],['en','Bedrooms']]) {
       await language.selectOption(code);
-      await row.locator('td[data-label="'+heading+'"]').waitFor();
+      try {
+        await row.locator('td[data-label="'+heading+'"]').waitFor();
+      } catch (error) {
+        t.diagnostic('Unit labels '+JSON.stringify(await table.evaluateAll(tables=>tables.map(el=>({
+          language:document.documentElement.lang,
+          headings:Array.from(el.tHead.rows[0].cells,c=>c.textContent.trim()),
+          rows:Array.from(el.tBodies[0].rows,r=>[r.hasAttribute('data-expanded'),Array.from(r.cells,c=>c.dataset.label)])
+        })))));
+        throw error;
+      }
       assert.ok(await table.evaluate(el=>el.parentElement.scrollWidth<=el.parentElement.clientWidth+1));
     }
     await row.getByRole('button',{name:'Hide details'}).click();
