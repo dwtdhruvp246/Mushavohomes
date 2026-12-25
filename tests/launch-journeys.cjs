@@ -4393,3 +4393,54 @@ for (const [kind,role] of [
     }
   });
 }
+test('UI6 property, units and lease details fit from phone to desktop', async t => {
+  const property = {id:randomUUID(),landlord_id:user.id,name:'Willow Park',address:'14 East Road',
+    city:'Penang',country_id:country.id};
+  const units = ['occupied','vacant'].map((status,i)=>({id:randomUUID(),property_id:property.id,
+    properties:property,unit_number:['A12','B13'][i],status,bedrooms:2,bathrooms:1,monthly_rent:875}));
+  const tenant = {id:randomUUID(),profile_id:randomUUID(),landlord_id:user.id,invite_accepted:true,full_name:'Fixture Resident'};
+  const lease = {id:randomUUID(),landlord_id:user.id,unit_id:units[0].id,tenant_id:tenant.id,
+    tenants:tenant,units:units[0],status:'active',monthly_rent:825,deposit_amount:400,start_date:'2025-01-02',end_date:'2099-12-31'};
+  const {page,visit,calls} = await journey(t,{session:session(),touch:true,respond(call) {
+    if (call.path.endsWith('/unit_assigned_staff')) return healthy([]);
+    if (call.method==='GET') {
+      if (call.path==='/rest/v1/properties') return healthy([property]);
+      if (call.path==='/rest/v1/units') return healthy(units);
+      if (call.path==='/rest/v1/tenants') return healthy([tenant]);
+      if (call.path==='/rest/v1/leases') return healthy([lease]);
+      if (call.path==='/rest/v1/landlord_subscriptions') return healthy([{status:'active',subscription_plan:'growth',expires_at:'2099-01-01'}]);
+    }
+    return accountReads(call,'landlord');
+  }});
+  const widths = [320,360,390,768,1024,1366];
+  const resize = width => page.setViewportSize({width,height:width<768 ? 844 : 900});
+  const button = name => page.getByRole('button',{name,exact:true});
+  const view = number => page.getByRole('row').filter({hasText:number}).getByRole('button',{name:'View',exact:true});
+  await resize(1366);
+  await visit('client.html');
+  await button('Properties').first().click();
+  const card = page.locator('article').filter({has:button('Open Units')});
+  await card.waitFor();
+  await page.evaluate(()=>document.fonts.ready);
+  const sizes = {};
+  for (const width of widths) {
+    await resize(width);
+    sizes[width] = [await card.evaluate(el=>Math.round(el.getBoundingClientRect().height))];
+  }
+  await button('Open Units').click();
+  await view('A12').click();
+  const panel = page.locator('section[x-show="propertyUnit.selectedUnit"]');
+  await panel.getByText(tenant.full_name,{exact:true}).waitFor();
+  await panel.locator('[role="status"]').first().waitFor({state:'hidden'});
+  for (const width of widths) {
+    await resize(width);
+    sizes[width].push(...await panel.evaluate(el=>{
+      const list = el.previousElementSibling;
+      const toolbar = list.previousElementSibling;
+      const height = node => Math.round(node.getBoundingClientRect().height);
+      return [Math.round(list.getBoundingClientRect().bottom-toolbar.getBoundingClientRect().top),
+        height(el.children[0]),height(el.children[1]),height(el)];
+    }));
+  }
+  t.diagnostic('UI6 heights '+JSON.stringify(sizes));
+});
