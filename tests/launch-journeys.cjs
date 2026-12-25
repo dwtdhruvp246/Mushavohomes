@@ -3838,6 +3838,62 @@ test('tenant settings keep profile edits when a notification refreshes the landl
   assert.deepEqual(calls.filter(c=>c.method==='PATCH').map(c=>c.body),[{phone:'300'}]);
 });
 
+test('owner can review repairs and inspections for the chosen unit across screen sizes', async t=>{
+  const property = {id:randomUUID(),landlord_id:user.id,name:'Cedar Court',currency_code:'MYR'};
+  const unit = {id:randomUUID(),unit_number:'C21',property_id:property.id,properties:property,status:'occupied',monthly_rent:700};
+  const lease = {id:randomUUID(),tenant_id:randomUUID(),unit_id:unit.id,landlord_id:user.id,tenants:{full_name:'Test Resident'},
+    status:'active',monthly_rent:700,start_date:'2025-01-01',end_date:'2099-12-31'};
+  const scope = {landlord_id:user.id,unit_id:unit.id,lease_id:lease.id};
+  const repairs = ['Kitchen plumbing','Entry lock'].map((description,i)=>({...scope,id:randomUUID(),description,
+    status:i?'resolved':'quote_sent',priority:i?'medium':'high',created_at:'2026-01-0'+(3-i)+'T09:00:00Z',currency_code:'MYR',
+    resolution_notes:i?'Lock replaced':null,workflow_notes:i?null:'Awaiting approval'}));
+  const quotes = repairs.map((row,i)=>({...scope,id:randomUUID(),maintenance_request_id:row.id,amount:i?220:160.5,
+    currency_code:'MYR',vendor_name:i?'Lock team':'Plumbing team',status:i?'approved':'sent_for_approval',submitted_at:row.created_at}));
+  const activity = repairs.map((row,i)=>({...scope,id:randomUUID(),maintenance_request_id:row.id,activity_type:'workflow_notes_updated',
+    body:i?'Keys handed over':'Isolated water line',created_at:row.created_at}));
+  const reports = ['routine','routine','move_in'].map((inspection_type,i)=>({...scope,id:randomUUID(),property_id:property.id,
+    tenant_id:lease.tenant_id,inspection_type,status:i?'locked':'completed',tenant_signed_at:i?'2025-08-07T12:00:00Z':null,
+    created_at:'2025-0'+(8-i)+'-01T09:00:00Z',summary_notes:['Check sink','Check fittings','Move in reviewed'][i],
+    room_conditions:[{room:'Kitchen',condition:'good',notes:'Dry'},{room:'Hallway',condition:'good'}]}));
+  const files = ['Sink photo','Kitchen video'].map((caption,i)=>({...scope,id:randomUUID(),inspection_id:reports[0].id,
+    property_id:property.id,tenant_id:lease.tenant_id,caption,file_kind:i?'video':'photo',room_name:'Kitchen'}));
+  const tables = {properties:[property],units:[unit],leases:[lease],maintenance_requests:repairs,maintenance_quotes:quotes,
+    maintenance_activity:activity,property_inspections:reports,inspection_files:files,
+    landlord_subscriptions:[{landlord_id:user.id,status:'active',subscription_plan:'growth',expires_at:'2099-12-31'}]};
+  const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
+    const name = call.path.split('/').pop();
+    if (name==='unit_assigned_staff'||name==='maintenance_assignable_staff') return healthy([]);
+    if (name==='maintenance_assignable_units') return healthy([{unit_id:unit.id}]);
+    if (call.method==='GET' && tables[name]) return healthy(tables[name]);
+    return accountReads(call,'landlord');
+  }});
+  const button = name=>page.getByRole('button',{name,exact:true}).first();
+  const measure = (section,name)=>measureLedger(t,page,section,name,'UI9');
+  await page.setViewportSize({width:1366,height:900});
+  await visit('client.html');
+  await button('Maintenance').click();
+  const filters = page.locator('[data-list-filters=maintenance]');
+  const maintenance = filters.locator('xpath=ancestor::section[1]/..');
+  const requests = maintenance.locator('table').filter({hasText:'Kitchen plumbing'}).locator('xpath=ancestor::section[1]');
+  await maintenance.getByText('Plumbing team',{exact:true}).waitFor();
+  await maintenance.getByText('Isolated water line',{exact:true}).waitFor();
+  await measure(maintenance,'Maintenance');
+  await measure(filters,'Filters');
+  await measure(requests,'Requests');
+  await button('Properties').click();
+  await button('Open Units').click();
+  await page.getByRole('row').filter({hasText:'C21'}).getByRole('button',{name:'View',exact:true}).click();
+  const inspections = page.locator('[data-unit-inspections]');
+  const report = page.locator('#manager-inspection-'+reports[0].id);
+  await report.getByRole('button',{name:'Sink photo'}).waitFor();
+  await measure(inspections,'Inspection records');
+  await measure(report,'Latest inspection');
+  await report.getByRole('button',{name:'Edit',exact:true}).click();
+  const form = page.getByLabel('Scheduled for (local time)',{exact:true}).locator('xpath=ancestor::form[1]');
+  await measure(form,'Inspection editor');
+  assert.equal(calls.some(c=>c.method!=='GET' && c.method!=='HEAD' && c.path.startsWith('/rest/v1/maintenance_')),false);
+});
+
 test('inspection appointment keeps the local time when saved, reopened and cleared', async t => {
   const property = {id:randomUUID(),landlord_id:user.id,name:'Test House'};
   const unit = {id:randomUUID(),unit_number:'R33',property_id:property.id,properties:property,status:'occupied',monthly_rent:500};
