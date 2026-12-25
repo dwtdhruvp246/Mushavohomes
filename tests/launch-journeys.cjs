@@ -79,6 +79,25 @@ async function measureEditor(t, page, locator, label) {
   }
 }
 
+// Use the same temporary accounts and records across widths. Wait for responsive sorters
+// and text to settle before reading each panel, then restore the journey's original size.
+async function measureLedger(t,page,section,name) {
+  const initial = page.viewportSize();
+  await section.waitFor();
+  const sizes = {};
+  for (const width of [320,360,390,768,1024,1366]) {
+    await page.setViewportSize({width,height:width<768?844:900});
+    sizes[width] = await section.evaluate(async el=>{
+      await document.fonts.ready;
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+      const box = el.getBoundingClientRect();
+      return [Math.round(box.height), Math.max(0,el.scrollWidth-el.clientWidth,Math.ceil(-box.left),Math.ceil(box.right-innerWidth))];
+    });
+  }
+  await page.setViewportSize(initial);
+  t.diagnostic('UI7 '+name+' '+JSON.stringify(sizes));
+}
+
 async function journey(t, options = {}) {
   const context = await browser.newContext({
     viewport:{width:390,height:844}, timezoneId:'Europe/London', serviceWorkers:'block', hasTouch:!!options.touch,
@@ -959,6 +978,7 @@ test('tenant drafts, files, rent and submissions stay with the selected lease ac
   await subtitle.filter({hasText:/Building 2.*Unit 2/}).waitFor();
   await choose(0);
   await subtitle.filter({hasText:/Building 1.*Unit 1/}).waitFor();
+  await measureLedger(t,page,page.locator('[data-tenant-details]'),'Tenant details');
   await page.setViewportSize({width:1366,height:900});
   await button('Submit Payment').click();
   await page.locator('[data-tenant-editor=paymentEditor] form').waitFor();
@@ -973,6 +993,7 @@ test('tenant drafts, files, rent and submissions stay with the selected lease ac
   const repairs = page.locator('[data-tenant-editor=repairEditor]');
   await payment.waitFor();
   assert.equal(await amount.isVisible(),false);
+  await measureLedger(t,page,payment.locator('xpath=ancestor::section[1]/..'),'Tenant payments');
   await payment.locator('summary').click();
   await measureEditor(t,page,payment,'Tenant payment');
   await page.waitForFunction(() => document.querySelector('#tenant-shell input[type=number]')?.value === '400');
@@ -2177,6 +2198,8 @@ test('switching IPM landlords clears the old lease, payment and document selecti
   const detail = page.locator('section[x-show="tenantLease.selectedLease"]');
   await view('A').click();
   await detail.getByText('Receipt A',{exact:true}).waitFor();
+  await measureLedger(t,page,detail,'Lease detail');
+  await measureLedger(t,page,detail.getByRole('heading',{name:'Payment History',exact:true}).locator('xpath=ancestor::section[1]'),'Lease history');
   const pdf = detail.getByLabel('Upload or replace lease agreement');
   const {jsPDF} = require('jspdf');
   const buffer = Buffer.from(new jsPDF().text('Synthetic lease',10,10).output('arraybuffer'));
@@ -3108,6 +3131,10 @@ test('pending rent distinguishes exact proof from one cent short and keeps both 
     assert.match(await cells.nth(6).innerText(),/750[.,]06/);
     assert.equal(await cells.nth(7).innerText(),status);
   }
+  const rent = page.getByRole('heading',{name:'Pending Rent Details',exact:true}).locator('xpath=ancestor::section[1]');
+  await measureLedger(t,page,rent,'Pending balances');
+  await measureLedger(t,page,page.locator('[x-text="pendingRentTotals()"]').locator('../..'),'Rent summary');
+  await measureLedger(t,page,rent.locator('xpath=ancestor::section[1]/..'),'Payments');
 });
 
 for (const role of ['super_admin','admin_staff']) {
