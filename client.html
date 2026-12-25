@@ -633,6 +633,303 @@
       [data-rent-summary] > div + div { border-left: 0; padding-left: 0; }
       [data-rent-summary] > div { display: flex; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
     }
+    /* Account editors use natural control heights and keep field errors in flow. */
+    main[id] form[data-editor], [data-tenant-editor] fieldset {
+      min-width: 0;
+      gap: .625rem .75rem;
+    }
+    main[id] form[data-editor]:is(.mt-5,.mt-4) { margin-top: .75rem; }
+    main[id] form[data-editor] > *, [data-tenant-editor] fieldset > * { min-width: 0; }
+    main[id] form[data-editor] :is(input,select,textarea,button),
+    [data-tenant-editor] :is(input,select,textarea,button) { max-width: 100%; }
+    main[id] form[data-editor] input[type=date], [data-tenant-editor] input[type=date] {
+      max-width: 11.25rem;
+      padding-inline: .375rem;
+    }
+    form[data-editor] label:has(> input[type=checkbox]) { padding: .5rem .625rem; }
+    form[data-editor] label > input[type=checkbox] { flex: none; }
+    form[data-editor] :is(button, input[type=file]), [data-tenant-editor] input[type=file] {
+      min-height: var(--control-height);
+    }
+    form[data-editor] input[type=file], [data-tenant-editor] input[type=file] {
+      padding: .375rem .5rem;
+      font-size: .875rem;
+    }
+    form[data-editor="property"] > div:last-child,
+    form[data-editor="lease"] > div:last-child { flex-flow: row wrap; align-items: end; }
+    form[data-editor="unit"] { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    form[data-editor="unit"] > button { justify-self: start; }
+    form[data-editor="contact"] { display: flex; flex-wrap: wrap; }
+    form[data-editor="contact"] > label { flex: 1 1 13rem; }
+    form[data-editor="contact"] > label:has(input[type=tel]) { flex: 1 1 11rem; max-width: 17rem; }
+    form[data-editor="contact"] > button { align-self: end; }
+    form[data-editor="assignment"] > label:first-child,
+    form[data-editor="lease"] > :is(label:first-child, label:has(input[type=file]), div),
+    form[data-editor="receipt"] fieldset > label:is(:first-child, :last-child) { grid-column: 1 / -1; }
+    form[data-editor="assignment"] > label:first-child > span:last-child { display: block; }
+    form[data-editor="assignment"] > button { justify-self: start; }
+    @media (min-width: 22rem) {
+      form[data-editor="assignment"], form[data-editor="lease"], form[data-editor="receipt"],
+      form[data-editor="fees"], form[data-editor="statement"] { grid-template-columns: repeat(2,minmax(0,1fr)); }
+      form[data-editor="fees"] > label:last-of-type,
+      form[data-editor="statement"] > label:last-of-type { grid-column: 1 / -1; }
+      form:is([data-editor="fees"], [data-editor="statement"]) > div:last-child { grid-column: -2 / -1; }
+      form[data-editor="receipt"] fieldset > label:nth-child(3) { grid-column: 1 / -1; }
+      form[data-editor="receipt"] > button { justify-self: start; }
+    }
+    @media (min-width: 22rem) and (max-width: 31.999rem) {
+      form[data-editor="lease"] > label:nth-child(-n+3) { grid-column: 1 / -1; }
+      form[data-editor="assignment"] > label:has(> input[type=checkbox]) { grid-column: 1 / -1; }
+    }
+    @media (min-width: 36rem) and (max-width: 47.999rem) {
+      form[data-editor="property"] { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    }
+    @media (min-width: 43rem) {
+      form[data-editor="unit"] { grid-template-columns: minmax(0,1.2fr) repeat(2,minmax(0,.9fr)) minmax(0,1.2fr) auto; }
+      form[data-editor="assignment"], form[data-editor="lease"] { grid-template-columns: repeat(4,minmax(0,1fr)); }
+      form[data-editor="assignment"] > label:first-child { grid-column: span 2; }
+      form[data-editor="lease"] > :is(label:first-child, label:has(input[type=file]), div) { grid-column: span 2; }
+      form[data-editor="receipt"] { grid-template-columns: repeat(4,minmax(0,1fr)); }
+      form[data-editor="receipt"] fieldset > label:is(:first-child,:nth-child(3)) { grid-column: span 2; }
+      form[data-editor="receipt"] fieldset > label:last-child { grid-column: span 3; }
+      form[data-editor="fees"], form[data-editor="statement"] { grid-template-columns: minmax(0,1.5fr) minmax(0,.85fr) repeat(2,minmax(0,1fr)); }
+      form[data-editor="fees"] > label:first-child, form[data-editor="statement"] > label:first-child { grid-column: auto; }
+      form[data-editor="fees"] > label:last-of-type { grid-column: auto; }
+      form[data-editor="statement"] > label:last-of-type { grid-column: span 3; }
+    }
+    @media (min-width: 84rem) {
+      form[data-editor="assignment"] {
+        grid-template-columns: minmax(0,1.8fr) repeat(2,minmax(9.25rem,1fr)) repeat(2,minmax(0,.9fr)) minmax(0,1.25fr) auto;
+      }
+      form[data-editor="assignment"] > label:first-child { grid-column: auto; }
+      form[data-editor="assignment"] > :is(label:has(input[type=checkbox]),button) { align-self: center; }
+    }
+    /* Settings keeps session controls and feedback visible when password fields are closed. */
+    main[id] form:is([data-editor="profile"], [data-editor="password"]) {
+      display: grid;
+      grid-template-columns: minmax(0,1fr);
+      align-items: end;
+    }
+    main[id] form[data-editor].space-y-4 > :not([hidden]) { margin-block: 0; }
+    main[id] form[data-editor="profile"] > div { justify-content: start; }
+    main[id] form[data-editor="profile"] > button { width: fit-content; }
+    main[id] :is(section,article):has(> [data-password-editor]) { padding-block: .5rem; }
+    [data-password-editor] > summary, [data-tenant-editor] > summary {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: .625rem;
+      min-height: var(--control-height);
+      cursor: pointer;
+    }
+    [data-password-editor] > summary::-webkit-details-marker, [data-tenant-editor] > summary::-webkit-details-marker { display: none; }
+    :is([data-password-editor], [data-tenant-editor]) > summary::after { content: "▾" / ""; color: #047857; }
+    :is([data-password-editor], [data-tenant-editor])[open] > summary::after { transform: rotate(180deg); }
+    :is([data-password-editor], [data-tenant-editor]) > summary:focus-visible {
+      outline: 2px solid #047857;
+      outline-offset: 2px;
+    }
+    [data-password-editor][open] { padding-bottom: .375rem; }
+    @media (min-width: 34rem) {
+      main[id] form[data-editor="profile"] { grid-template-columns: minmax(0,1fr) minmax(0,16rem); }
+      main[id] form[data-editor="profile"] > label:nth-child(3) { grid-column: 1 / -1; }
+      main[id] form[data-editor="profile"] > div { grid-column: 1 / -1; }
+    }
+    @media (min-width: 46rem) {
+      main[id] form[data-editor="profile"]:has(input[readonly]) { grid-template-columns: minmax(0,1fr) minmax(0,.8fr) minmax(0,1.2fr); }
+      main[id] form[data-editor="profile"] > label:nth-child(3) { grid-column: auto; }
+      main[id] form[data-editor="password"] { grid-template-columns: repeat(3,minmax(0,1fr)); }
+      form[data-editor="password"] > p { grid-column: span 2; }
+    }
+    /* Tenant drafts stay mounted when collapsed, including native file controls. */
+    [data-tenant-editor] > summary {
+      color: #065f46;
+      font-size: .875rem;
+      font-weight: 600;
+      padding-inline: .75rem;
+      border: 1px solid #a7f3d0;
+      border-radius: .5rem;
+      background: #ecfdf5;
+    }
+    [data-tenant-editor="repairEditor"] { margin-top: .75rem; }
+    [data-tenant-editor] > form { margin-top: .75rem; }
+    [data-tenant-editor][open] + [data-payment-warning], [data-payment-warning]:empty { display: none; }
+    [data-payment-warning] { margin-top: .5rem; font-size: .875rem; color: #475569; }
+    #tenant-shell [data-tenant-editor="repairEditor"] fieldset {
+      display: grid;
+      grid-template-columns: minmax(0,1fr);
+      margin-top: 0;
+    }
+    #tenant-shell [data-tenant-editor] fieldset > * { margin-block: 0; }
+    #tenant-shell [data-tenant-editor] fieldset > button { width: fit-content; }
+    [data-tenant-editor="repairEditor"] textarea { min-height: 5.5rem; }
+    @media (min-width: 24rem) {
+      [data-tenant-editor="paymentEditor"] fieldset { grid-template-columns: repeat(2,minmax(0,1fr)); }
+      [data-tenant-editor="paymentEditor"] label:is(:first-child, :nth-child(2), :last-of-type) { grid-column: 1 / -1; }
+    }
+    @media (min-width: 44rem) {
+      #tenant-shell [data-tenant-editor="repairEditor"] fieldset { grid-template-columns: minmax(0,12rem) minmax(0,1fr); }
+      [data-tenant-editor="repairEditor"] fieldset > label:last-of-type { grid-column: 1 / -1; }
+      [data-tenant-editor="paymentEditor"] fieldset { grid-template-columns: repeat(4,minmax(0,1fr)); }
+      [data-tenant-editor="paymentEditor"] fieldset > label:last-of-type { grid-column: span 3; }
+      [data-tenant-editor] fieldset > button { grid-column: -2 / -1; align-self: end; justify-self: end; }
+    }
+    /* Keep the admin history lists close to their controls. */
+    #super-admin-notes > section.mt-6, [data-note-editor] > :is(div, label) { margin-top: .75rem; }
+    #super-admin-notes [data-note-editor] { max-width: 68rem; }
+    #super-admin-notes [data-note-editor] .grid { gap: .75rem; }
+    [data-note-editor] > label:has(select) { max-width: 30rem; }
+    [data-note-editor] textarea { min-height: 5.5rem; }
+    @media (min-width: 26rem) {
+      [data-note-editor] > div.grid > div { grid-template-columns: minmax(0, 1fr) 11.25rem; }
+    }
+    @media (min-width: 48rem) {
+      [data-note-editor] > div.grid { grid-template-columns: minmax(0, 1fr) 24rem; }
+    }
+    #admin-finance-form, #super-admin-automation [data-template-editor] { padding: .5rem .875rem; }
+    #admin-finance-form { margin-bottom: var(--panel-gap); }
+    :is(#admin-finance-form, [data-template-editor]) > summary {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 0 .5rem;
+      min-height: var(--control-height);
+      cursor: pointer;
+    }
+    :is(#admin-finance-form, [data-template-editor]) > summary::-webkit-details-marker { display: none; }
+    :is(#admin-finance-form, [data-template-editor]) > summary::after {
+      content: "▾" / "";
+      grid-area: 1 / -2;
+      color: #047857;
+    }
+    :is(#admin-finance-form, [data-template-editor])[open] > summary::after { transform: rotate(180deg); }
+    :is(#admin-finance-form, [data-template-editor]) > summary:focus-visible {
+      outline: 2px solid #047857;
+      outline-offset: 2px;
+    }
+    #admin-finance-form > summary > span { grid-column: 1 / -1; margin-top: .125rem; }
+    #admin-finance-form > button { margin-top: .5rem; }
+    #admin-finance-form form {
+      grid-template-columns: minmax(0, 1fr);
+      gap: .5rem .75rem;
+      margin-block: .625rem .375rem;
+    }
+    #admin-finance-form small { display: block; margin-top: .25rem; line-height: 1.25; }
+    #admin-finance-form input[type=date] { max-width: 11.25rem; padding-inline: .375rem; }
+    #admin-finance-form input[maxlength="3"] { max-width: 7rem; }
+    @media (min-width: 24rem) and (max-width: 43.999rem) {
+      #admin-finance-form form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      #admin-finance-form label:nth-child(3), #admin-finance-form label:nth-child(6) { grid-column: 1 / -1; }
+    }
+    @media (min-width: 24rem) and (max-width: 35.999rem) {
+      #admin-finance-form label:nth-child(-n+2) { grid-column: 1 / -1; }
+    }
+    @media (min-width: 44rem) and (max-width: 58.999rem) {
+      #admin-finance-form form { grid-template-columns: repeat(4, minmax(0,1fr)); }
+      #admin-finance-form label:nth-child(-n+3) { grid-column: span 2; }
+      #admin-finance-form button[type=submit] { grid-column: -2 / -1; }
+    }
+    @media (min-width: 59rem) {
+      #admin-finance-form form { grid-template-columns: 11.25rem minmax(0, 1.25fr) minmax(0, 1fr) 10rem 11rem; }
+      #admin-finance-form button[type=submit] { justify-self: start; }
+    }
+    #super-admin-automation [data-rule-timing] {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      align-items: end;
+      max-width: 20rem;
+    }
+    #super-admin-automation [data-rule-timing] input { padding-inline: .375rem; }
+    #super-admin-automation .grid:has(> [data-template-editor]) { align-items: start; gap: .5rem; }
+    #super-admin-automation [data-template-editor] > summary { grid-template-columns: minmax(0, 1fr) auto auto; }
+    [data-template-editor] > summary > span:last-child { color: #475569; font-size: .8125rem; }
+    [data-template-editor] > div.flex { align-items: center; gap: .625rem; margin-block: .625rem; }
+    [data-template-editor] > div.flex > label:first-child { flex: 1; min-width: 0; }
+    [data-template-editor] label > span { display: block; font-size: .875rem; font-weight: 500; }
+    [data-template-editor] label :is(input[type=text], textarea) { margin-top: .25rem; }
+    /* Custom popups only. Keep the navigation drawers and native dialogs independent. */
+    .fixed.inset-0:has(> section) {
+      display: flex;
+      justify-content: center;
+      /* Ignore vertical spacing inherited from lists of panels. */
+      margin: 0 !important;
+    }
+    .fixed.inset-0 > section {
+      margin-block: auto;
+      min-width: 0;
+      overflow-wrap: anywhere;
+      overscroll-behavior: contain;
+      scroll-padding-block: .75rem;
+    }
+    /* A backdrop filter on Unit Detail would anchor its fixed popup to the panel. */
+    section.rounded-xl.border:has(> .fixed.inset-0 > section) {
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+    .fixed.inset-0 > section > div.flex:first-child { gap: .625rem; }
+    .fixed.inset-0 > section > div.flex:first-child > div { min-width: 0; }
+    .fixed.inset-0 > section > div.mb-5:first-child { margin-bottom: .75rem; }
+    .fixed.inset-0 > section > div.flex:first-child > button[aria-label] {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: none;
+      min-width: 2.75rem;
+      min-height: 2.75rem;
+    }
+    .fixed.inset-0 > section :is(button, a, summary):focus-visible {
+      outline: 2px solid #047857;
+      outline-offset: 2px;
+    }
+    .fixed.inset-0 > section > div.flex:last-child,
+    .fixed.inset-0 > section > form > div.flex:last-child {
+      flex-flow: row wrap;
+      justify-content: flex-end;
+      align-items: center;
+      gap: .5rem;
+    }
+    .fixed.inset-0 > section > div.flex.mt-5:last-child { margin-top: .75rem; }
+    .fixed.inset-0 > section > form > div.flex.pt-2:last-child { padding-top: 0; }
+    .fixed.inset-0 > section button { max-width: 100%; overflow-wrap: anywhere; }
+    .fixed.inset-0 > section[aria-labelledby="qr-dialog-title"] img { height: auto; aspect-ratio: 1; }
+    .fixed.inset-0 > section[aria-labelledby="qr-dialog-title"] > div.p-4 { padding: .75rem; }
+
+    /* Pair short payment, lease and maintenance details. Notes use the whole line. */
+    .fixed.inset-0 > section:has(> dl) { max-width: 38rem; }
+    .fixed.inset-0 > section > dl {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: .375rem;
+    }
+    .fixed.inset-0 > section > dl > div { min-width: 0; padding: .5rem .625rem; }
+    .fixed.inset-0 > section > dl > [class~="sm:col-span-2"] { grid-column: 1 / -1; }
+    .fixed.inset-0 > section > dl dt { font-size: .8125rem; line-height: 1.125rem; }
+    .fixed.inset-0 > section > dl dd { margin-top: .125rem; }
+    @media (max-width: 21.999rem) {
+      .fixed.inset-0 > section > dl { grid-template-columns: minmax(0, 1fr); }
+    }
+    .fixed.inset-0 textarea[x-model="aiLease.draft"] {
+      min-height: clamp(12rem, 45vh, 32.5rem);
+      min-height: clamp(12rem, 45dvh, 32.5rem);
+    }
+
+    /* Staff permissions have their own scrolling body and persistent actions. */
+    .fixed.inset-0 > section.overflow-hidden {
+      max-height: 88vh;
+      max-height: 88dvh;
+    }
+    .fixed.inset-0 > section.overflow-hidden > .border-b,
+    .fixed.inset-0 > section.overflow-hidden > form > .border-t {
+      flex: none;
+      padding: .625rem var(--panel-gap);
+    }
+    .fixed.inset-0 > section.overflow-hidden > form > .overflow-y-auto {
+      padding: var(--panel-gap);
+      scroll-padding-block: .75rem;
+    }
+    /* When fixed actions could crowd out the fields, scroll the whole dialog. */
+    @media (max-height: 30rem) {
+      .fixed.inset-0 > section.overflow-hidden { display: block; overflow-y: auto; }
+      .fixed.inset-0 > section.overflow-hidden > form > .overflow-y-auto { overflow: visible; }
+    }
   </style>
 </head>
 <body class="min-h-screen overflow-x-hidden bg-slate-50 text-slate-900 antialiased">
@@ -1096,6 +1393,7 @@
               <h1 class="text-2xl font-bold text-slate-900">Notes</h1>
               <p class="mt-1 text-sm text-slate-600">Keep private notes or assign tasks to admin staff members.</p>
             </div>
+            <button x-show="!admin.showNoteForm && !admin.noteForm.id" class="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-600" type="button" @click="admin.showNoteForm = true">Add Note</button>
             <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="loadSuperAdminData" :disabled="admin.loading">Refresh</button>
           </div>
 
@@ -1106,11 +1404,7 @@
             <div class="mb-5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700" x-text="admin.message"></div>
           </template>
 
-          <div class="mb-5 flex justify-end">
-            <button x-show="!admin.showNoteForm && !admin.noteForm.id" class="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-600" type="button" @click="admin.showNoteForm = true">Add Note</button>
-          </div>
-
-          <section x-show="admin.showNoteForm || admin.noteForm.id" x-cloak class="rounded-2xl border border-white/70 bg-white/75 p-5 shadow-soft backdrop-blur-xl">
+          <section data-note-editor x-show="admin.showNoteForm || admin.noteForm.id" x-cloak class="rounded-2xl border border-white/70 bg-white/75 p-5 shadow-soft backdrop-blur-xl">
             <h2 class="text-lg font-bold text-slate-900" x-text="admin.noteForm.id ? 'Edit Note' : 'New Note'"></h2>
             <div class="mt-4 grid gap-4 lg:grid-cols-2">
               <label class="block text-sm font-medium text-slate-700">Title
@@ -1128,7 +1422,7 @@
                 </label>
               </div>
             </div>
-            <label class="mt-4 block text-sm font-medium text-slate-700">Assign to
+            <label x-show="admin.noteForm.visibility === 'assigned'" class="mt-4 block text-sm font-medium text-slate-700">Assign to
               <select class="mt-2 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none transition focus:border-emerald-300 focus:ring-4 focus:ring-emerald-100" x-model="admin.noteForm.assignedTo" :disabled="admin.noteForm.visibility !== 'assigned'">
                 <option value="">Select admin staff</option>
                 <template x-for="staff in adminNoteFormAssignees()" :key="staff.id">
@@ -1498,12 +1792,12 @@
             <p class="mt-4 text-sm text-slate-600">Active landlords: <strong x-text="adminActiveLandlordCount()"></strong></p>
           </section>
 
-          <section id="admin-finance-form" class="mb-6 rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
-            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div><h2 class="text-lg font-bold text-slate-900" x-text="admin.financeForm.id ? 'Edit payment' : 'Record a legacy platform payment'"></h2>
-                <p class="mt-1 text-sm text-slate-600">For a new sale, open the payer’s Monthly billing panel in Landlords, IPMs or PMCs.</p></div>
-              <button x-show="admin.financeForm.id" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="resetAdminFinanceForm">Cancel Edit</button>
-            </div>
+          <details :open="!!admin.financeForm.id" id="admin-finance-form" class="mb-6 rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
+            <summary>
+              <h2 class="text-lg font-bold text-slate-900" x-text="admin.financeForm.id ? 'Edit payment' : 'Record a legacy platform payment'"></h2>
+              <span class="mt-1 text-sm text-slate-600">For a new sale, open the payer’s Monthly billing panel in Landlords, IPMs or PMCs.</span>
+            </summary>
+            <button x-show="admin.financeForm.id" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="resetAdminFinanceForm">Cancel Edit</button>
             <form class="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-5" @submit.prevent="recordPlatformPayment">
               <label class="block">
                 <span class="mb-2 block text-sm font-medium text-slate-700">Payment for</span>
@@ -1567,7 +1861,7 @@
               </label>
               <button class="self-end rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="admin.saving" x-text="admin.financeForm.id ? 'Save' : 'Add'"></button>
             </form>
-          </section>
+          </details>
 
           <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
             <div data-list-filters="search" class="grid gap-3 border-b border-slate-200 p-4 md:grid-cols-3">
@@ -2285,7 +2579,7 @@
                         </label>
                       </td>
                       <td class="px-4 py-3">
-                        <div class="grid gap-2 sm:grid-cols-3">
+                        <div data-rule-timing class="grid gap-2 sm:grid-cols-3">
                           <label class="text-xs font-semibold text-slate-500">Before
                             <input class="mt-1 w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-sm outline-none focus:border-emerald-300 focus:ring-2 focus:ring-emerald-100 disabled:opacity-60" type="number" min="0" x-model.number="rule.days_before" :disabled="profile?.role !== 'super_admin'">
                           </label>
@@ -2327,25 +2621,32 @@
             </div>
             <div class="grid gap-4 lg:grid-cols-2">
               <template x-for="template in admin.automationTemplates" :key="template.id">
-                <article class="rounded-xl border border-slate-200 bg-white/80 p-4">
+                <details data-template-editor class="rounded-xl border border-slate-200 bg-white/80 p-4">
+                  <summary>
+                    <span class="text-xs font-semibold uppercase tracking-wide text-slate-500" x-text="template.template_key.replaceAll('_', ' ')"></span>
+                    <span x-text="template.is_enabled ? 'On' : 'Off'"></span>
+                  </summary>
                   <div class="mb-3 flex items-start justify-between gap-3">
-                    <div>
-                      <p class="text-xs font-semibold uppercase tracking-wide text-slate-500" x-text="template.template_key.replaceAll('_', ' ')"></p>
+                    <label>
+                      <span>Title</span>
                       <input class="mt-2 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold outline-none focus:border-emerald-300 focus:ring-2 focus:ring-emerald-100 disabled:opacity-60" type="text" x-model="template.title" :disabled="profile?.role !== 'super_admin'">
-                    </div>
+                    </label>
                     <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-600">
                       <input class="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" type="checkbox" x-model="template.is_enabled" :disabled="profile?.role !== 'super_admin'">
                       Enabled
                     </label>
                   </div>
-                  <textarea class="min-h-[7rem] w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-emerald-300 focus:ring-2 focus:ring-emerald-100 disabled:opacity-60" x-model="template.message" :disabled="profile?.role !== 'super_admin'"></textarea>
+                  <label>
+                    <span>Message</span>
+                    <textarea class="min-h-[7rem] w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-emerald-300 focus:ring-2 focus:ring-emerald-100 disabled:opacity-60" x-model="template.message" :disabled="profile?.role !== 'super_admin'"></textarea>
+                  </label>
                   <div class="mt-3 flex justify-end">
                     <button x-show="profile?.role === 'super_admin'" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60" type="button" @click="saveAutomationTemplate(template)" :disabled="admin.automationSavingId === template.id">
                       <span x-show="admin.automationSavingId !== template.id">Save Template</span>
                       <span x-show="admin.automationSavingId === template.id">Saving...</span>
                     </button>
                   </div>
-                </article>
+                </details>
               </template>
             </div>
           </section>
@@ -3632,7 +3933,7 @@
                       <div class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" x-text="propertyUnit.error"></div>
                     </template>
 
-                    <form data-property-form x-show="(canAddProperties() && propertyUnit.showPropertyForm) || (propertyUnit.editPropertyId && canEditProperties())" x-transition class="grid gap-3 md:grid-cols-3" @submit.prevent="submitPropertyForm">
+                    <form data-property-form x-show="(canAddProperties() && propertyUnit.showPropertyForm) || (propertyUnit.editPropertyId && canEditProperties())" x-transition class="grid gap-3 md:grid-cols-3" data-editor="property" @submit.prevent="submitPropertyForm">
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Property name</span>
                         <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" :disabled="propertyUnit.switchingLandlord || propertyUnit.saving" x-model.trim="propertyUnit.propertyForm.name" required>
@@ -3771,7 +4072,7 @@
                       <div class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" x-text="propertyUnit.error"></div>
                     </template>
 
-                    <form x-show="canAddUnits() && propertyUnit.showAddUnitForm && propertyUnit.unitForm.scope === unitDraftScope(property.id)" x-transition class="grid gap-3 lg:grid-cols-[1fr_0.8fr_0.8fr_1fr_auto]" @submit.prevent="addUnit(property.id)">
+                    <form x-show="canAddUnits() && propertyUnit.showAddUnitForm && propertyUnit.unitForm.scope === unitDraftScope(property.id)" x-transition class="grid gap-3 lg:grid-cols-[1fr_0.8fr_0.8fr_1fr_auto]" data-editor="unit" @submit.prevent="addUnit(property.id)">
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Unit number</span>
                         <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" x-model.trim="propertyUnit.unitForm.unitNumber" :disabled="propertyUnit.saving || propertyUnit.switchingLandlord" required>
@@ -3913,7 +4214,7 @@
                     </div>
 
                     <template x-if="propertyUnit.detailMode === 'edit' && canEditUnits()">
-                      <form class="mt-5 grid gap-3 lg:grid-cols-[1fr_1fr_1fr_1fr_auto]" @submit.prevent="saveSelectedUnitEdit">
+                      <form class="mt-5 grid gap-3 lg:grid-cols-[1fr_1fr_1fr_1fr_auto]" data-editor="unit" @submit.prevent="saveSelectedUnitEdit">
                         <label class="block">
                           <span class="mb-2 block text-sm font-medium text-slate-700">Unit number</span>
                           <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" x-model.trim="propertyUnit.editUnitForm.unitNumber" required>
@@ -4147,7 +4448,7 @@
                         <p x-show="propertyUnit.assignForm.submitError && propertyUnit.assignForm.unitId === propertyUnit.selectedUnit?.id && propertyUnit.assignForm.landlordId === currentLandlordId()"
                            class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700"
                            role="alert" x-text="propertyUnit.assignForm.submitError"></p>
-                        <form class="grid gap-3 lg:grid-cols-[1.2fr_1fr_1fr_0.9fr_0.9fr_0.9fr_auto]" @submit.prevent="assignTenantToSelectedUnit">
+                        <form class="grid gap-3 lg:grid-cols-[1.2fr_1fr_1fr_0.9fr_0.9fr_0.9fr_auto]" data-editor="assignment" @submit.prevent="assignTenantToSelectedUnit">
                           <label class="block">
                             <span class="mb-2 block text-sm font-medium text-slate-700">Accepted tenant</span>
                           <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="propertyUnit.assignForm.tenantId" required x-effect='$nextTick(() => { $el.value = propertyUnit.assignForm.tenantId ?? "" })'>
@@ -4185,7 +4486,7 @@
 
                     <p x-show="propertyUnit.paymentForm.notice && unitPaymentIsCurrent(propertyUnit.paymentForm)" x-text="propertyUnit.paymentForm.notice" role="status" class="mt-4 rounded-lg bg-amber-50 p-3 text-sm font-medium text-amber-900"></p>
                     <template x-if="propertyUnit.detailMode === 'payment' && canViewFinancials() && !propertyUnit.paymentForm.saved && unitPaymentIsCurrent(propertyUnit.paymentForm)">
-                      <form class="mt-5 grid gap-3 lg:grid-cols-[1fr_1fr_1fr_1.2fr_auto]" @submit.prevent="logPaymentForSelectedUnit" :aria-busy="propertyUnit.paymentForm.saving">
+                      <form class="mt-5 grid gap-3 lg:grid-cols-[1fr_1fr_1fr_1.2fr_auto]" data-editor="receipt" @submit.prevent="logPaymentForSelectedUnit" :aria-busy="propertyUnit.paymentForm.saving">
                         <fieldset class="contents" :disabled="propertyUnit.paymentForm.saving || !!propertyUnit.paymentForm.attempt">
                         <label class="block lg:col-span-2">
                           <span class="mb-2 block text-sm font-medium text-slate-700">Payment is for</span>
@@ -4321,6 +4622,7 @@
                         </div>
                       </section>
                     </div>
+                  </section>
                           </div>
                         </template>
                       </div>
@@ -4366,7 +4668,7 @@
                       </template>
                     </div>
 
-                    <form x-show="canAddTenants() && tenantLease.showNewTenantForm && tenantSearchMatches(false) && !tenantLease.lookup.result.account_found" class="grid gap-3 lg:grid-cols-[1fr_0.9fr_1fr_auto_auto]" @submit.prevent="addTenantInvite">
+                    <form x-show="canAddTenants() && tenantLease.showNewTenantForm && tenantSearchMatches(false) && !tenantLease.lookup.result.account_found" class="grid gap-3 lg:grid-cols-[1fr_0.9fr_1fr_auto_auto]" data-editor="contact" @submit.prevent="addTenantInvite">
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Full name</span>
                         <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" x-model.trim="tenantLease.tenantForm.fullName" required>
@@ -4489,7 +4791,7 @@
                         <button x-show="canArchiveTenants()" class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-100" type="button" @click="deleteTenant(tenantLease.selectedTenant)">Archive Tenant</button>
                       </div>
                     </div>
-                    <form x-show="tenantLease.editTenantId === tenantLease.selectedTenant?.id && canEditTenants()" class="mb-5 grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 md:grid-cols-[1fr_1fr_1fr_auto_auto]" @submit.prevent="saveTenantEdit">
+                    <form x-show="tenantLease.editTenantId === tenantLease.selectedTenant?.id && canEditTenants()" class="mb-5 grid gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 md:grid-cols-[1fr_1fr_1fr_auto_auto]" data-editor="contact" @submit.prevent="saveTenantEdit">
                       <label class="block">
                         <span class="mb-2 block text-xs font-semibold uppercase tracking-wide text-slate-500">Full name</span>
                         <input class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-emerald-500" type="text" x-model.trim="tenantLease.editTenantForm.fullName" required>
@@ -4559,7 +4861,7 @@
                       <div role="alert" class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" x-text="tenantLease.error || tenantLease.formError"></div>
                     </template>
 
-                    <form x-show="canAssignTenantToUnit() && tenantLease.showLeaseForm" x-transition class="grid gap-3 xl:grid-cols-4" @submit.prevent="addLeaseFromPage">
+                    <form x-show="canAssignTenantToUnit() && tenantLease.showLeaseForm" x-transition class="grid gap-3 xl:grid-cols-4" data-editor="lease" @submit.prevent="addLeaseFromPage">
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Tenant</span>
                         <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="tenantLease.leaseForm.tenantId" required x-effect='$nextTick(() => { $el.value = tenantLease.leaseForm.tenantId ?? "" })'>
@@ -5304,7 +5606,7 @@
                         <p class="mt-1 text-sm text-slate-500">Use this for payments your connected landlords make to your IPM or PMC account.</p>
                       </div>
                     </div>
-                    <form class="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-4" @submit.prevent="savePartnerPayment">
+                    <form class="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-4" data-editor="fees" @submit.prevent="savePartnerPayment">
                       <label class="block md:col-span-2 xl:col-span-1">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Landlord</span>
                         <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="finance.partnerPaymentForm.landlordId" required x-effect='$nextTick(() => { $el.value = finance.partnerPaymentForm.landlordId ?? "" })'>
@@ -5432,7 +5734,7 @@
                       </div>
                     </div>
 
-                    <form x-show="canManageOwnerStatements()" class="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-4" @submit.prevent="saveOwnerStatement">
+                    <form x-show="canManageOwnerStatements()" class="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-4" data-editor="statement" @submit.prevent="saveOwnerStatement">
                       <label class="block md:col-span-2 xl:col-span-1">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Landlord</span>
                         <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="finance.reconciliationForm.landlordId" required x-effect='$nextTick(() => { $el.value = finance.reconciliationForm.landlordId ?? "" })'>
@@ -6798,7 +7100,7 @@
                   <section>
                     <article class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
                       <h2 class="text-lg font-bold text-slate-900">Profile</h2>
-                      <form class="mt-5 space-y-4" @submit.prevent="saveProfileSettings">
+                      <form class="mt-5 space-y-4" data-editor="profile" @submit.prevent="saveProfileSettings">
                         <label class="block">
                           <span class="mb-2 block text-sm font-medium text-slate-700">Full name</span>
                           <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" x-model.trim="settings.profileForm.fullName" required>
@@ -6846,8 +7148,9 @@
                     <button class="mt-3 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50" type="button" @click="showDevices">Manage sessions</button>
                   </section>
                   <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
-                    <h2 class="text-lg font-bold text-slate-900">Change Password</h2>
-                    <form class="mt-5 grid gap-4 md:grid-cols-3" @submit.prevent="changePassword">
+                    <details data-password-editor>
+                      <summary><h2 class="text-lg font-bold text-slate-900">Change Password</h2></summary>
+                    <form class="mt-5 grid gap-4 md:grid-cols-3" data-editor="password" @submit.prevent="changePassword">
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Current password</span>
                         <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="password" autocomplete="current-password" x-model="settings.passwordForm.currentPassword" required>
@@ -6863,6 +7166,7 @@
                       <p id="settings-password-hint-1" class="text-sm text-slate-700 md:col-span-2">Use at least 8 characters. A unique passphrase with spaces is welcome.</p>
                       <button class="self-end rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="settings.savingPassword">Update Password</button>
                     </form>
+                    </details>
                     <p class="mt-3 text-sm font-medium text-red-700" role="alert" x-show="settings.passwordFeedback.error" x-text="settings.passwordFeedback.error"></p>
                     <p class="mt-3 text-sm font-medium text-emerald-700" role="status" x-show="settings.passwordFeedback.message" x-text="settings.passwordFeedback.message"></p>
                   </section>
@@ -7067,8 +7371,8 @@
               </section>
 
               <section data-tenant-actions class="mt-3 grid gap-2 sm:grid-cols-2">
-                <button class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-left text-sm font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click.prevent.stop="navigate('tenant-payments', $event)" x-text="tenant.activeLease?.status === 'active' ? 'Submit Payment' : 'Payment history'">Submit Payment</button>
-                <button class="rounded-xl border border-slate-200 bg-white px-4 py-3 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click.prevent.stop="navigate('tenant-maintenance', $event)" x-text="tenant.activeLease?.status === 'active' ? 'New Maintenance Request' : 'Maintenance history'">New Maintenance Request</button>
+                <button class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-left text-sm font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click.prevent.stop="tenant.editorFromHome = 'paymentEditor'; navigate('tenant-payments', $event)" x-text="tenant.activeLease?.status === 'active' ? 'Submit Payment' : 'Payment history'">Submit Payment</button>
+                <button class="rounded-xl border border-slate-200 bg-white px-4 py-3 text-left text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click.prevent.stop="tenant.editorFromHome = 'repairEditor'; navigate('tenant-maintenance', $event)" x-text="tenant.activeLease?.status === 'active' ? 'New Maintenance Request' : 'Maintenance history'">New Maintenance Request</button>
               </section>
 
               <section data-tenant-details class="mt-3 grid gap-3 sm:mt-5 lg:grid-cols-2">
@@ -7207,6 +7511,9 @@
                   <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="refreshCurrentPage">Refresh</button>
                 </div>
                 <p class="text-sm text-slate-600" x-show="!tenant.loading && tenant.activeLease?.status !== 'active'">An active lease is required to submit a payment. Your payment history is shown below.</p>
+                <details data-tenant-editor="paymentEditor" x-show="tenant.activeLease?.status === 'active'"
+                         x-init="$el.open = !!(tenant.editorFromHome === $el.dataset.tenantEditor || tenant.paymentForm.edited || tenant.paymentForm.proofFile); tenant.editorFromHome = ''">
+                  <summary>Payment submission</summary>
                 <form x-show="tenant.activeLease?.status === 'active'" @submit.prevent="submitTenantPayment">
                   <fieldset class="grid min-w-0 gap-3 sm:grid-cols-2" :disabled="tenant.saving || !!tenant.switchingLease">
                   <label class="block sm:col-span-2">
@@ -7256,6 +7563,8 @@
                   <button class="rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60 sm:col-span-2" type="submit" :disabled="tenant.saving">Submit Payment</button>
                   </fieldset>
                 </form>
+                </details>
+                <p data-payment-warning x-show="tenant.activeLease?.status === 'active'" role="status" x-text="paymentRentNote('tenantPayment')"></p>
               </section>
 
               <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
@@ -7304,6 +7613,9 @@
               <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
                 <h1 class="text-xl font-bold text-slate-900">Maintenance</h1>
                 <p class="mt-3 text-sm text-slate-600" x-show="!tenant.loading && tenant.activeLease?.status !== 'active'">Select an active lease to report a repair. Your previous requests are shown below.</p>
+                <details data-tenant-editor="repairEditor" x-show="tenant.activeLease?.status === 'active'"
+                         x-init="$el.open = !!(tenant.editorFromHome === $el.dataset.tenantEditor || tenant.maintenanceForm.description || tenant.maintenanceForm.photoFile); tenant.editorFromHome = ''">
+                  <summary>New Maintenance Request</summary>
                 <form x-show="tenant.activeLease?.status === 'active'" @submit.prevent="submitTenantMaintenance">
                   <fieldset class="mt-5 min-w-0 space-y-4" :disabled="tenant.saving || !!tenant.switchingLease">
                   <label class="block">
@@ -7330,6 +7642,7 @@
                   <button class="w-full rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="tenant.saving">Submit Request</button>
                   </fieldset>
                 </form>
+                </details>
               </section>
 
               <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
@@ -7455,7 +7768,7 @@
               </section>
               <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
                 <h2 class="text-sm font-semibold text-slate-900">Profile</h2>
-                <form class="mt-4 space-y-4" @submit.prevent="saveProfileSettings">
+                <form class="mt-4 space-y-4" data-editor="profile" @submit.prevent="saveProfileSettings">
                   <label class="block"><span class="mb-2 block text-sm font-medium text-slate-700">Full name</span><input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" x-model.trim="settings.profileForm.fullName" required></label>
                   <label class="block"><span class="mb-2 block text-sm font-medium text-slate-700">Phone</span><input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="tel" x-model.trim="settings.profileForm.phone"></label>
                   <button class="w-full rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="settings.savingProfile || !profileHasChanges()">Save Profile</button>
@@ -7468,14 +7781,16 @@
                 <button class="mt-3 rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50" type="button" @click="showDevices">Manage sessions</button>
               </section>
               <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
-                <h2 class="text-sm font-semibold text-slate-900">Change Password</h2>
-                <form class="mt-4 space-y-4" @submit.prevent="changePassword">
+                <details data-password-editor>
+                  <summary><h2 class="text-sm font-semibold text-slate-900">Change Password</h2></summary>
+                <form class="mt-4 space-y-4" data-editor="password" @submit.prevent="changePassword">
                   <label class="block"><span class="mb-2 block text-sm font-medium text-slate-700">Current password</span><input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="password" autocomplete="current-password" x-model="settings.passwordForm.currentPassword" required></label>
                   <label class="block"><span class="mb-2 block text-sm font-medium text-slate-700">New password</span><input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="password" autocomplete="new-password" minlength="8" aria-describedby="settings-password-hint-2" x-model="settings.passwordForm.password" required></label>
                   <label class="block"><span class="mb-2 block text-sm font-medium text-slate-700">Confirm password</span><input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="password" autocomplete="new-password" minlength="8" aria-describedby="settings-password-hint-2" x-model="settings.passwordForm.confirmPassword" required></label>
                   <p id="settings-password-hint-2" class="text-sm text-slate-700">Use at least 8 characters. A unique passphrase with spaces is welcome.</p>
                   <button class="w-full rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="settings.savingPassword">Update Password</button>
                 </form>
+                </details>
                 <p class="mt-3 text-sm font-medium text-red-700" role="alert" x-show="settings.passwordFeedback.error" x-text="settings.passwordFeedback.error"></p>
                 <p class="mt-3 text-sm font-medium text-emerald-700" role="status" x-show="settings.passwordFeedback.message" x-text="settings.passwordFeedback.message"></p>
               </section>
@@ -7491,7 +7806,7 @@
 
     <template x-if="confirmDialog.open">
       <div class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 px-4 py-8" @keydown.escape.window="resolveConfirm(false)">
-        <section class="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-soft" role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title">
+        <section class="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-soft" role="dialog" aria-modal="true" x-data="popupKeyboard()" @keydown.tab="cycle($event)" aria-labelledby="confirm-dialog-title">
           <div class="mb-5 flex items-start gap-4">
             <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full" :class="confirmDialog.tone === 'danger' ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'">
               <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -7514,7 +7829,7 @@
 
     <template x-if="qrDialog.open">
       <div class="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 px-4 py-8" @keydown.escape.window="closeQrDialog()">
-        <section class="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-6 shadow-soft" role="dialog" aria-modal="true" aria-labelledby="qr-dialog-title">
+        <section class="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-6 shadow-soft" role="dialog" aria-modal="true" x-data="popupKeyboard()" @keydown.tab="cycle($event)" aria-labelledby="qr-dialog-title">
           <div class="mb-5 flex items-start justify-between gap-4">
             <div>
               <h2 id="qr-dialog-title" class="text-lg font-bold text-slate-900" x-text="qrDialog.title"></h2>
@@ -7706,6 +8021,29 @@
           startDate: '',
           endDate: '',
           search: ''
+        }
+      };
+    }
+
+    // These two x-if popups always open with a non-destructive button first.
+    function popupKeyboard() {
+      const opener = document.activeElement;
+      return {
+        init() {
+          const panel = this.$el;
+          this.$nextTick(() => {
+            if (panel.isConnected) panel.querySelector('button:enabled')?.focus();
+          });
+        },
+        cycle(event) {
+          const buttons = Array.from(this.$el.querySelectorAll('button:enabled')).filter(el => el.getClientRects().length);
+          const first = buttons[0], last = buttons.at(-1);
+          if (!first || event.target !== (event.shiftKey ? first : last)) return;
+          event.preventDefault();
+          (event.shiftKey ? last : first).focus();
+        },
+        destroy() {
+          if (opener?.isConnected) opener.focus({preventScroll:true});
         }
       };
     }
