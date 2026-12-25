@@ -49,6 +49,28 @@ function session(ageSeconds = 0) {
   };
 }
 
+// Use only isolated journey fixtures. Read actual rendered dimensions after transitions.
+async function measureEditor(t, page, locator, label) {
+  const original = page.viewportSize();
+  const sizes = {};
+  await locator.waitFor();
+  for (const width of [320,360,390,768,1024,1366]) {
+    const height = width < 768 ? 780 : 900;
+    await page.setViewportSize({width,height});
+    sizes[width] = await locator.evaluate(async node => {
+      const box = node.closest('.fixed.inset-0 > section') || node;
+      await Promise.allSettled(box.getAnimations({subtree:true})
+        .filter(a=>a.effect.getTiming().iterations===1).map(a=>a.finished));
+      const rect = box.getBoundingClientRect();
+      return [Math.round(rect.width),Math.round(rect.height),Math.max(0,box.scrollWidth-box.clientWidth,
+        Math.ceil(rect.right-innerWidth),Math.ceil(-rect.left))];
+    });
+  }
+  await page.setViewportSize(original);
+  t.diagnostic('UI5 '+label+' '+JSON.stringify(sizes));
+  return sizes;
+}
+
 async function journey(t, options = {}) {
   const context = await browser.newContext({
     viewport:{width:390,height:844}, timezoneId:'Europe/London', serviceWorkers:'block', hasTouch:!!options.touch,
@@ -1099,6 +1121,7 @@ test('landlord prepares a lease worksheet for the selected tenancy entirely in t
   await page.getByRole('button',{name:/Prepare lease details/i}).click();
   const draft = page.getByRole('textbox',{name:/editable lease worksheet/i});
   await draft.waitFor();
+  await measureEditor(t,page,draft,'Worksheet');
   const text = await draft.inputValue();
   assert.match(text,/LEASE PREPARATION WORKSHEET/);
   assert.match(text,/Synthetic Tenant/);
@@ -1632,8 +1655,10 @@ test('Change tenant keeps the current lease and draft after cancellation or a re
   await form.getByLabel('Start date').fill('2027-01-01');
   await form.getByLabel('End date').fill('2027-12-31');
   await form.getByLabel('Monthly rent').fill('820.5');
+  await measureEditor(t,page,form,'Assign tenant');
   const dialog = page.getByRole('dialog',{name:'Change tenant',exact:true});
   await button('Assign').click();
+  await measureEditor(t,page,dialog,'Confirm');
   await dialog.waitFor();
   await page.keyboard.press('Escape');
   await dialog.waitFor({state:'hidden'});
@@ -1765,6 +1790,7 @@ test('IPM can keep a lease draft or discard its PDF before switching landlords',
     await form.getByLabel('End date').fill('2027-12-31');
   };
   await fill(a);
+  await measureEditor(t,page,form,'Add lease');
   await form.getByLabel('Deposit',{exact:true}).fill('250');
   await paid.check();
   const {jsPDF} = require('jspdf');
@@ -2861,6 +2887,7 @@ test('admin invitations expire separately from plans and only fresh links can be
   await button('View QR').click();
   const qr = page.getByRole('dialog');
   await qr.getByText('#invite='+fresh.token).waitFor();
+  await measureEditor(t,page,qr,'Invite QR');
   fresh.used = true;
   await qr.getByRole('button',{name:'Copy Link'}).click();
   await qr.waitFor({state:'hidden'});
@@ -3068,6 +3095,7 @@ for (const role of ['super_admin','admin_staff']) {
     await go('Finance');
     await net.getByText('USD 40.00',{exact:true}).waitFor();
     const form = finance.locator('#admin-finance-form');
+    await measureEditor(t,page,form,'Legacy '+role);
     const payer = form.locator('select[x-model="admin.financeForm.accountId"]');
     for (const [type,id] of [['staff',ipm.id],['management',pmc.id]]) {
       await form.getByRole('combobox',{name:'Payment for',exact:true}).selectOption(type);
@@ -3823,6 +3851,7 @@ test('a personal staff invitation on mobile keeps the draft until the landlord c
   const property = form.getByRole('checkbox',{name:building.name});
   await property.waitFor();
   const name = form.getByRole('textbox',{name:'Full name'});
+  await measureEditor(t,page,form,'Staff permissions');
   await name.fill('Example Employee');
   await form.getByRole('textbox',{name:'Email'}).fill('employee@example.invalid');
   assert.equal(await form.getByRole('checkbox',{name:'All properties'}).isChecked(),false);
@@ -3885,6 +3914,8 @@ for (const [kind,role,initial] of [
     await page.setViewportSize({width:1366,height:900});
     await visit('client.html');
     await open();
+    const profileForm = page.locator('form').filter({has:page.getByRole('button',{name:'Save Profile',exact:true})});
+    await measureEditor(t,page,profileForm,'Profile '+kind);
     if (initial===undefined) {
       assert.equal(await picker.isVisible(),false);
       assert.equal(await save.isVisible(),false);
