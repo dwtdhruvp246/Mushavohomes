@@ -930,6 +930,131 @@
       .fixed.inset-0 > section.overflow-hidden { display: block; overflow-y: auto; }
       .fixed.inset-0 > section.overflow-hidden > form > .overflow-y-auto { overflow: visible; }
     }
+    /* Fill the row before an open property without moving the next card out of reading order. */
+    [data-property-grid] { display: flex; flex-wrap: wrap; gap: .75rem; }
+    [data-property-grid] > div:not(.contents), [data-property-expanded] { flex: 1 1 100%; min-width: 0; }
+    [data-property-card] {
+      flex: 1 1 19rem;
+      min-width: 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: .625rem;
+      align-items: center;
+      overflow-wrap: anywhere;
+    }
+    [data-property-info] { flex: 1 1 16rem; min-width: 0; display: flex; align-items: start; gap: .5rem; }
+    [data-property-info] > div { min-width: 0; }
+    [data-property-info] > span { flex: none; }
+    [data-property-actions], [data-unit-toolbar] > div { gap: .375rem; }
+    [data-property-actions] button, [data-unit-toolbar] button { padding-inline: .625rem; }
+    [data-property-actions] [aria-expanded=true] { background: #ecfdf5; border-color: #6ee7b7; color: #047857; }
+    [data-unit-list] { padding-block: .625rem 0; }
+    [data-unit-toolbar] {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: .5rem;
+      justify-content: space-between;
+      padding-inline: .75rem;
+    }
+    [data-unit-toolbar] > h3 { flex: 1 1 9.5rem; min-width: 0; overflow-wrap: anywhere; }
+    [data-unit-list] > :is(.border, form[data-editor]) { margin: .625rem .75rem; }
+    [data-unit-list] > .overflow-x-auto { margin-top: .625rem; border-radius: 0 0 .75rem .75rem; }
+    [data-unit-list] table[data-units] td:not([colspan]) { overflow-wrap: anywhere; }
+    @media (max-width: 47.999rem) {
+      [data-unit-list] table[data-cards] tbody tr { padding: .625rem; gap: .375rem .5rem; }
+      [data-unit-list] table[data-cards] tr:not([data-expanded]) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+    }
+
+    /* Keep the selected unit, its tenancy and actions together on short screens. */
+    [data-unit-detail] { overflow-wrap: anywhere; }
+    [data-unit-header], [data-inspection-toolbar], [data-unit-staff] {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: .25rem .75rem;
+    }
+    [data-unit-header] { margin-bottom: .625rem; }
+    [data-unit-header] > div:first-child { flex: 1 1 7rem; min-width: 0; }
+    [data-unit-header] h2 { scroll-margin-top: 1rem; }
+    [data-unit-detail] :is(button, summary, a, h2):focus-visible {
+      outline: 2px solid #047857;
+      outline-offset: 2px;
+    }
+    [data-unit-header] button, [data-unit-actions] summary, [data-unit-lease] button,
+    [data-inspection-toolbar] button, [data-unit-inspections] summary {
+      min-height: var(--control-height);
+      max-width: 100%;
+    }
+    [data-unit-actions], [data-inspection-toolbar] > div { gap: .375rem; }
+    [data-unit-actions] button, [data-inspection-toolbar] button { padding-inline: .625rem; }
+    [data-property-expanded] [data-row-actions]:not([open]) > div { display: none; }
+    [data-unit-actions]:has(details[open]) { flex-basis: 100%; }
+    [data-unit-actions] summary { width: fit-content; }
+    @media (max-width: 47.999rem) {
+      [data-unit-actions] { flex: 1 1 100%; }
+      [data-unit-actions] button, [data-unit-actions] summary { flex: 1 1 auto; }
+      [data-unit-actions] details { display: flex; flex-wrap: wrap; flex: 1 1 auto; }
+      [data-unit-actions] summary { justify-content: center; width: 100%; }
+    }
+
+    [data-unit-summary] {
+      display: grid;
+      grid-template-columns: minmax(0,1fr);
+      border-block: 1px solid #e2e8f0;
+    }
+    [data-unit-summary] > div { min-width: 0; padding-block: .625rem; }
+    [data-unit-facts] dl, [data-unit-lease] > div {
+      display: grid;
+      gap: .25rem .75rem;
+      margin-top: .25rem;
+    }
+    [data-unit-facts] dl { grid-template-columns: repeat(auto-fit,minmax(min(100%,13rem),1fr)); }
+    [data-unit-facts] dl > div { gap: .375rem; }
+    [data-unit-facts] dd { text-align: right; }
+    [data-unit-lease] { border-top: 1px solid #e2e8f0; }
+    [data-unit-lease] > div { grid-template-columns: repeat(auto-fit,minmax(min(100%,12.75rem),1fr)); }
+    [data-unit-lease] > div > div { grid-column: 1 / -1; }
+    [data-unit-staff] { border-top: 1px solid #e2e8f0; }
+    [data-unit-staff] > div { flex: 1 1 100%; min-width: 0; }
+    [data-unit-staff] article > div { flex-wrap: wrap; gap: .25rem; }
+    [data-unit-staff] article span { max-width: 100%; }
+    @media (min-width: 48rem) {
+      [data-unit-summary]:has([data-unit-lease] > div) {
+        grid-template-columns: minmax(11rem, 27%) minmax(0, 1fr);
+        column-gap: 1rem;
+      }
+      [data-unit-lease]:has(> div) { padding-left: 1rem; border: 0; border-left: 1px solid #e2e8f0; }
+      [data-unit-lease] > div { grid-template-columns: repeat(2,minmax(0,1fr)); }
+      [data-unit-lease]:has(> p) { display: flex; flex-wrap: wrap; gap: .25rem .75rem; }
+    }
+    @media (max-width: 63.999rem) {
+      [data-unit-staff] { grid-column: 1 / -1; }
+    }
+    @media (min-width: 64rem) {
+      [data-unit-summary] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      [data-unit-summary]:has([data-unit-lease] > div) {
+        grid-template-columns: minmax(11rem, 27%) repeat(2,minmax(0,1fr));
+      }
+      [data-unit-summary]:has([data-unit-lease] > p) > :is([data-unit-facts], [data-unit-lease]) { grid-column: 1 / -1; }
+    }
+    [data-unit-inspections] { margin-top: .75rem; }
+    [data-inspection-toolbar] { justify-content: space-between; }
+    [data-unit-inspections] article { min-width: 0; }
+    [data-unit-inspections] article > :is(dl, p, .flex.flex-wrap) { margin-top: .5rem; }
+    [data-unit-inspections] summary { padding-block: .625rem; cursor: pointer; }
+    [data-unit-inspections] dd { min-width: 0; }
+    [data-unit-history] {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 30rem), 1fr));
+      gap: .75rem;
+      margin-top: .75rem;
+    }
+    [data-unit-history] > section > div:first-child { padding: .5rem .75rem; }
+    [data-unit-history] > section > div > p.text-center { padding: .875rem .75rem; }
+    [data-unit-history] > section > div > div > .flex { flex-wrap: wrap; gap: .5rem; }
+    /* A populated payment table needs the whole row for receipt and proof actions. */
+    [data-unit-history]:has(tbody td:not([colspan])) { grid-template-columns: minmax(0,1fr); }
   </style>
 </head>
 <body class="min-h-screen overflow-x-hidden bg-slate-50 text-slate-900 antialiased">
@@ -4030,45 +4155,42 @@
                     </div>
                   </section>
 
-                  <section class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                  <section data-property-grid>
                     <template x-if="!propertyUnit.loading && filteredProperties().length === 0">
-                      <div class="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500 shadow-soft md:col-span-2 xl:col-span-3">No properties yet.</div>
+                      <div class="rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-500 shadow-soft">No properties yet.</div>
                     </template>
 
                     <template x-for="property in filteredProperties()" :key="property.id">
                       <div class="contents">
-                        <article class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft transition hover:border-emerald-300 hover:shadow-md">
-                          <div class="flex items-start justify-between gap-4">
+                        <article data-property-card class="rounded-xl border border-slate-200 bg-white p-3 shadow-soft transition hover:border-emerald-300 hover:shadow-md">
+                          <div data-property-info>
                             <div>
-                              <h2 class="text-base font-bold text-slate-900" x-text="property.name"></h2>
+                              <h2 class="text-base font-bold text-slate-900" data-i18n-ignore x-text="property.name"></h2>
                               <p x-show="profile?.role === 'management_leader'" class="mt-1 text-xs font-semibold uppercase tracking-wide text-emerald-700" x-text="landlordNameForId(property.landlord_id)"></p>
-                              <p class="mt-2 text-sm leading-6 text-slate-600" x-text="property.address"></p>
+                              <p class="text-sm text-slate-600" data-i18n-ignore x-text="property.address"></p>
                               <p class="text-sm text-slate-500" x-text="[property.city, propertyCountryName(property.country_id), propertyCurrency(property.id, property.landlord_id)].filter(Boolean).join(' · ')"></p>
                             </div>
-                            <span x-show="canViewUnits()" class="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700" x-text="`${unitCountForProperty(property.id)} units`"></span>
+                            <span x-show="canViewUnits()" class="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">Units <span x-text="unitCountForProperty(property.id)"></span></span>
                           </div>
-                          <div class="mt-5 flex flex-wrap gap-2">
-                            <button x-show="canViewUnits()" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="togglePropertyUnits(property.id)" :disabled="propertyUnit.saving || propertyUnit.switchingLandlord" x-text="propertyUnit.selectedPropertyId === property.id ? 'Close Units' : 'Open Units'"></button>
+                          <div data-property-actions x-show="canViewUnits() || canEditProperties() || canArchiveProperties()" class="flex flex-wrap gap-2">
+                            <button x-show="canViewUnits()" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="togglePropertyUnits(property.id)" :aria-expanded="propertyUnit.selectedPropertyId === property.id" :disabled="propertyUnit.saving || propertyUnit.switchingLandlord" x-text="propertyUnit.selectedPropertyId === property.id ? 'Close Units' : 'Open Units'"></button>
                             <button x-show="canEditProperties()" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="startEditProperty(property)">Edit</button>
                             <button x-show="canArchiveProperties()" class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-100" type="button" @click="deleteProperty(property)">Archive</button>
                           </div>
                         </article>
 
                         <template x-if="propertyUnit.selectedPropertyId === property.id && canViewUnits()">
-                          <div class="space-y-6 md:col-span-2 xl:col-span-3">
-                  <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
-                    <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                      <div>
-                        <h1 class="text-xl font-bold text-slate-900" x-text="`Units - ${propertyName(propertyUnit.selectedPropertyId)}`"></h1>
-                        <p class="mt-1 text-sm text-slate-500">Manage only the units linked to this property.</p>
-                      </div>
+                          <div data-property-expanded class="space-y-6">
+                  <section data-unit-list class="rounded-xl border border-slate-200 bg-white shadow-soft">
+                    <div data-unit-toolbar>
+                      <h3 class="text-base font-bold text-slate-900" :id="'units-' + property.id"><span>Units</span> - <span data-i18n-ignore x-text="property.name"></span></h3>
                       <div class="flex flex-wrap gap-2">
                         <button x-show="canAddUnits()" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="toggleAddUnitForm(property.id)" :disabled="propertyUnit.saving || propertyUnit.switchingLandlord" x-text="propertyUnit.showAddUnitForm ? 'Cancel' : 'Add Unit'"></button>
                         <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="refreshCurrentPage">Refresh</button>
                       </div>
                     </div>
 
-                    <template x-if="propertyUnit.error">
+                    <template x-if="propertyUnit.error && (!propertyUnit.selectedUnit || propertyUnit.showAddUnitForm)">
                       <div class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" x-text="propertyUnit.error"></div>
                     </template>
 
@@ -4091,15 +4213,11 @@
                       </label>
                       <button class="self-end rounded-lg bg-emerald-500 px-4 py-3 text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60" type="submit" :disabled="propertyUnit.saving || propertyUnit.switchingLandlord">Add Unit</button>
                     </form>
-                  </section>
-
-                  <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
                     <div class="overflow-x-auto">
-                      <table :aria-busy="propertyUnit.loading" class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
+                      <table data-units :aria-labelledby="'units-' + property.id" :aria-busy="propertyUnit.loading" class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
                         <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                           <tr>
                             <th class="px-4 py-3 font-semibold">Unit</th>
-                            <th class="px-4 py-3 font-semibold">Property</th>
                             <th data-secondary class="px-4 py-3 font-semibold">Bedrooms</th>
                             <th data-secondary class="px-4 py-3 font-semibold">Bathrooms</th>
                             <th x-show="canViewFinancials()" class="px-4 py-3 font-semibold">Rent</th>
@@ -4110,13 +4228,12 @@
                         <tbody class="divide-y divide-slate-200">
                           <template x-if="!propertyUnit.loading && filteredUnits().length === 0">
                             <tr>
-                              <td class="px-4 py-8 text-center text-sm text-slate-500" colspan="7">No units found.</td>
+                              <td class="px-4 py-8 text-center text-sm text-slate-500" colspan="6">No units found.</td>
                             </tr>
                           </template>
                           <template x-for="unit in filteredUnits()" :key="unit.id">
                             <tr class="odd:bg-white even:bg-slate-50/60">
                               <td class="px-4 py-3 font-semibold text-slate-900" x-text="unit.unit_number"></td>
-                              <td class="px-4 py-3 text-slate-700" x-text="unit.property?.name || propertyName(unit.property_id)"></td>
                               <td class="px-4 py-3 text-slate-700" x-text="unit.bedrooms"></td>
                               <td class="px-4 py-3 text-slate-700" x-text="unit.bathrooms"></td>
                               <td x-show="canViewFinancials()" class="px-4 py-3 text-slate-700" x-text="formatCurrency(unit.monthly_rent, unit.currency_code)"></td>
@@ -4125,7 +4242,7 @@
                               </td>
                               <td class="px-4 py-3">
                                 <div class="flex flex-wrap gap-2">
-                                  <button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="viewUnit(unit)">View</button>
+                                  <button class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" :id="'unit-view-' + unit.id" :data-unit-id="unit.id" @click="viewUnit(unit); $nextTick(() => $refs.unitHeading?.focus())">View</button>
                                   <button x-show="canAssignTenantToUnit() && unit.status === 'vacant'" class="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100" type="button" @click="prepareAssignTenant(unit)">Assign Tenant</button>
                                   <details data-row-actions x-show="(canMarkUnitsVacant() && unit.status === 'occupied') || canArchiveUnits()">
                                     <summary aria-label="More actions">More</summary>
@@ -4143,30 +4260,34 @@
                     </div>
                   </section>
 
-                  <section x-show="propertyUnit.selectedUnit" class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
-                    <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <section x-show="propertyUnit.selectedUnit" data-unit-detail class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
+                    <div data-unit-header>
                       <div>
-                        <h2 class="text-lg font-bold text-slate-900" x-text="propertyUnit.selectedUnit ? `Unit ${propertyUnit.selectedUnit.unit_number}` : 'Unit Detail'"></h2>
-                        <p class="mt-1 text-sm text-slate-500" x-text="propertyUnit.selectedUnit ? propertyName(propertyUnit.selectedUnit.property_id) : ''"></p>
+                        <h2 x-ref="unitHeading" tabindex="-1" class="text-lg font-bold text-slate-900" x-text="propertyUnit.selectedUnit ? `Unit ${propertyUnit.selectedUnit.unit_number}` : 'Unit Detail'"></h2>
+                        <p class="text-sm text-slate-500" data-i18n-ignore x-text="propertyUnit.selectedUnit ? propertyName(propertyUnit.selectedUnit.property_id) : ''"></p>
                         <p x-show="permissions.can_log_payments && !canVerifyPayments()" class="mt-1 text-sm text-slate-600">Entering a payment directly credits the lease immediately. You need the Verify payments permission.</p>
                         <p x-show="propertyUnit.detailLoading" role="status" class="mt-1 text-sm text-slate-500">Loading...</p>
                       </div>
-                      <div class="flex flex-wrap gap-2">
+                      <button type="button" data-unit-back class="text-sm font-semibold text-emerald-700 underline" @click="document.getElementById('unit-view-' + propertyUnit.selectedUnit?.id)?.focus()">Back to units</button>
+                      <div data-unit-actions class="flex flex-wrap gap-2">
                         <button x-show="canEditUnits()" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="startEditSelectedUnit">Edit Unit</button>
                         <button x-show="canVerifyPayments(propertyUnit.selectedUnit)" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" :disabled="propertyUnit.paymentForm.saving || propertyUnit.saving || propertyUnit.switchingLandlord" @click="prepareUnitPayment">Log Payment</button>
-                        <button x-show="canManageInspections() && canCreateInspectionForSelectedUnit()" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="prepareInspection('move_in')">Move-in Inspection</button>
-                        <button x-show="canManageInspections() && canCreateInspectionForSelectedUnit()" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="prepareInspection('routine')">Routine Inspection</button>
-                        <button x-show="canManageInspections() && canCreateInspectionForSelectedUnit()" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="prepareInspection('move_out')">Move-out Inspection</button>
-                        <button x-show="canAssignTenantToUnit(propertyUnit.selectedUnit)" :disabled="propertyUnit.saving || propertyUnit.switchingLandlord" class="rounded-lg bg-emerald-500 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-600" type="button" @click="prepareAssignTenant(propertyUnit.selectedUnit)">Change Tenant</button>
-                        <button x-show="canMarkUnitsVacant() && propertyUnit.selectedUnit?.status === 'occupied'" class="rounded-lg border border-yellow-200 bg-yellow-50 px-3 py-2 text-sm font-semibold text-amber-700 hover:bg-yellow-100" type="button" @click="markUnitVacant(propertyUnit.selectedUnit)">Mark Vacant</button>
-                        <button x-show="canArchiveUnits()" class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-100" type="button" @click="deleteUnit(propertyUnit.selectedUnit)">Archive Unit</button>
+                        <button x-show="canAssignTenantToUnit(propertyUnit.selectedUnit)" :disabled="propertyUnit.saving || propertyUnit.switchingLandlord" class="rounded-lg bg-emerald-500 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-600" type="button" @click="prepareAssignTenant(propertyUnit.selectedUnit)" x-text="propertyUnit.selectedUnit?.status === 'vacant' ? 'Assign Tenant' : 'Change Tenant'"></button>
+                        <details data-row-actions x-show="(canMarkUnitsVacant() && propertyUnit.selectedUnit?.status === 'occupied') || canArchiveUnits()">
+                          <summary aria-label="More actions">More</summary>
+                          <div>
+                            <button x-show="canMarkUnitsVacant() && propertyUnit.selectedUnit?.status === 'occupied'" class="rounded-lg border border-yellow-200 bg-yellow-50 px-3 py-2 text-sm font-semibold text-amber-700 hover:bg-yellow-100" type="button" @click="markUnitVacant(propertyUnit.selectedUnit)">Mark Vacant</button>
+                            <button x-show="canArchiveUnits()" class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700 hover:bg-red-100" type="button" @click="deleteUnit(propertyUnit.selectedUnit)">Archive Unit</button>
+                          </div>
+                        </details>
                       </div>
                     </div>
 
-                    <div class="grid gap-4 lg:grid-cols-3">
-                      <div class="rounded-lg border border-slate-200 bg-slate-50 p-4">
+                    <p x-show="propertyUnit.error && !propertyUnit.showAddUnitForm" role="alert" class="mb-2 text-sm text-red-700" x-text="propertyUnit.error"></p>
+                    <div data-unit-summary>
+                      <div data-unit-facts>
                         <h3 class="text-sm font-semibold text-slate-900">Unit Info</h3>
-                        <dl class="mt-3 space-y-2 text-sm">
+                        <dl class="text-sm">
                           <div class="flex justify-between gap-4"><dt class="text-slate-500">Bedrooms</dt><dd class="font-medium text-slate-900" x-text="propertyUnit.selectedUnit?.bedrooms"></dd></div>
                           <div class="flex justify-between gap-4"><dt class="text-slate-500">Bathrooms</dt><dd class="font-medium text-slate-900" x-text="propertyUnit.selectedUnit?.bathrooms"></dd></div>
                           <div x-show="canViewFinancials()" class="flex justify-between gap-4"><dt class="text-slate-500">Rent</dt><dd class="font-medium text-slate-900" x-text="formatCurrency(propertyUnit.selectedUnit?.monthly_rent, propertyUnit.selectedUnit?.currency_code)"></dd></div>
@@ -4174,39 +4295,39 @@
                         </dl>
                       </div>
 
-                      <div class="rounded-lg border border-slate-200 bg-slate-50 p-4 lg:col-span-2">
+                      <div data-unit-lease class="lg:col-span-2">
                         <h3 class="text-sm font-semibold text-slate-900">Current Tenant + Lease</h3>
                         <template x-if="propertyUnit.currentLease && canViewTenants()">
-                          <div class="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+                          <div class="grid text-sm">
                             <p><span class="text-slate-500">Tenant:</span> <span class="font-medium text-slate-900" x-text="propertyUnit.currentLease.tenant?.full_name || '-'"></span></p>
                             <p><span class="text-slate-500">Lease:</span> <span class="font-medium text-slate-900" x-text="`${formatDate(propertyUnit.currentLease.start_date)} - ${formatDate(propertyUnit.currentLease.end_date)}`"></span></p>
                             <p x-show="canViewFinancials()"><span class="text-slate-500">Rent:</span> <span class="font-medium text-slate-900" x-text="formatCurrency(propertyUnit.currentLease.monthly_rent, propertyUnit.currentLease.currency_code)"></span></p>
                             <p x-show="canViewFinancials()"><span class="text-slate-500">Deposit:</span> <span class="font-medium text-slate-900" x-text="leaseDepositLabel(propertyUnit.currentLease)"></span></p>
-                            <div class="flex flex-wrap gap-3 sm:col-span-2">
+                            <div class="flex flex-wrap gap-3">
                               <button class="text-sm font-semibold text-emerald-700 underline" type="button" @click="viewCurrentUnitLease">View Lease</button>
                               <button x-show="canViewLeaseDocuments() && leaseDocumentPath(propertyUnit.currentLease)" class="text-sm font-semibold text-emerald-700 underline" type="button" @click="openLeaseDocument(propertyUnit.currentLease)">Download Lease Document</button>
                             </div>
                           </div>
                         </template>
                         <template x-if="!propertyUnit.currentLease || !canViewTenants()">
-                          <p class="mt-3 text-sm text-slate-500" x-text="canViewTenants() ? 'No active lease for this unit.' : 'Tenant details are hidden by permission.'"></p>
+                          <p class="text-sm text-slate-500" x-text="canViewTenants() ? 'No active lease for this unit.' : 'Tenant details are hidden by permission.'"></p>
                         </template>
                       </div>
 
-                      <div x-show="canViewUnitAssignedStaff()" class="rounded-lg border border-slate-200 bg-slate-50 p-4 lg:col-span-3">
+                      <div x-show="canViewUnitAssignedStaff()" data-unit-staff class="lg:col-span-3">
                         <h3 class="text-sm font-semibold text-slate-900">Assigned Staff</h3>
                         <template x-if="!propertyUnit.detailLoading && propertyUnit.assignedStaff.length === 0">
-                          <p class="mt-3 text-sm text-slate-500">No staff assigned to this unit.</p>
+                          <p class="text-sm text-slate-500">No staff assigned to this unit.</p>
                         </template>
-                        <div x-show="propertyUnit.assignedStaff.length > 0" class="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                        <div x-show="propertyUnit.assignedStaff.length > 0" class="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
                           <template x-for="member in propertyUnit.assignedStaff" :key="`${member.assignment_type}-${member.profile_id}`">
                             <article class="min-w-0 rounded-lg border border-slate-200 bg-white p-3">
                               <div class="flex items-start justify-between gap-3">
                                 <p class="min-w-0 break-words text-sm font-semibold text-slate-900" x-text="member.full_name || member.email || 'Staff member'"></p>
                                 <span class="shrink-0 rounded-full bg-emerald-100 px-2 py-1 text-[11px] font-semibold text-emerald-700" x-text="member.assignment_type"></span>
                               </div>
-                              <p class="mt-2 break-all text-xs text-slate-500" x-text="member.email || '-'"></p>
-                              <p class="mt-1 break-words text-xs text-slate-500" x-text="member.phone || '-'"></p>
+                              <p x-show="member.full_name && member.email" class="break-all text-xs text-slate-500" x-text="member.email || '-'"></p>
+                              <p x-show="member.phone" class="break-words text-xs text-slate-500" x-text="member.phone || '-'"></p>
                             </article>
                           </template>
                         </div>
@@ -4214,7 +4335,7 @@
                     </div>
 
                     <template x-if="propertyUnit.detailMode === 'edit' && canEditUnits()">
-                      <form class="mt-5 grid gap-3 lg:grid-cols-[1fr_1fr_1fr_1fr_auto]" data-editor="unit" @submit.prevent="saveSelectedUnitEdit">
+                      <form tabindex="-1" x-init="$nextTick(() => $el.focus())" class="mt-5 grid gap-3 lg:grid-cols-[1fr_1fr_1fr_1fr_auto]" data-editor="unit" @submit.prevent="saveSelectedUnitEdit">
                         <label class="block">
                           <span class="mb-2 block text-sm font-medium text-slate-700">Unit number</span>
                           <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" x-model.trim="propertyUnit.editUnitForm.unitNumber" required>
@@ -4240,7 +4361,7 @@
                       </template>
 
                     <template x-if="propertyUnit.detailMode === 'inspection' && canManageInspections()">
-                      <form class="mt-5 space-y-4 rounded-xl border border-emerald-100 bg-emerald-50/60 p-4" @submit.prevent="saveInspection()">
+                      <form tabindex="-1" x-init="$nextTick(() => $el.focus())" class="mt-5 space-y-4 rounded-xl border border-emerald-100 bg-emerald-50/60 p-4" @submit.prevent="saveInspection()">
                         <p x-show="propertyUnit.inspectionForm.revisionNumber > 1" class="text-sm text-slate-600">This revision needs its own tenant signature. The previous version and its evidence stay unchanged.</p>
                         <div class="grid gap-3 lg:grid-cols-4">
                           <label class="block">
@@ -4360,68 +4481,8 @@
                       </form>
                     </template>
 
-                    <section x-show="canViewUnits()" class="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4">
-                      <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                        <div>
-                          <h3 class="text-sm font-semibold text-slate-900">Inspection Records</h3>
-                          <p class="mt-1 text-xs text-slate-500">Move-in, routine, move-out, evidence, signatures, and deposit deductions.</p>
-                        </div>
-                        <div class="flex flex-wrap gap-2">
-                          <button x-show="canManageInspections() && canCreateInspectionForSelectedUnit()" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="prepareInspection('move_in')">Move-in</button>
-                          <button x-show="canManageInspections() && canCreateInspectionForSelectedUnit()" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="prepareInspection('routine')">Routine</button>
-                          <button x-show="canManageInspections() && canCreateInspectionForSelectedUnit()" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="prepareInspection('move_out')">Move-out</button>
-                        </div>
-                      </div>
-                      <template x-if="!propertyUnit.detailLoading && propertyUnit.inspections.length === 0">
-                        <p class="mt-4 text-sm text-slate-500">No inspections recorded for this unit yet.</p>
-                      </template>
-                      <div x-show="propertyUnit.inspections.length > 0" class="mt-4 grid gap-3 lg:grid-cols-2">
-                        <template x-for="inspection in propertyUnit.inspections" :key="inspection.id">
-                          <article :id="'manager-inspection-' + inspection.id" class="rounded-lg border border-slate-200 bg-white p-4">
-                            <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                              <div>
-                                <p class="text-sm font-semibold text-slate-900" x-text="inspectionTypeLabel(inspection.inspection_type)"></p>
-                                <p class="mt-1 text-xs text-slate-500" x-text="inspectionDateLabel(inspection)"></p>
-                                <p x-show="inspection.scheduled_at || inspection.scheduled_for" class="mt-1 text-xs text-slate-700">
-                                  <span>Scheduled for</span> <span x-text="inspectionAppointmentLabel(inspection)"></span>
-                                </p>
-                              </div>
-                              <span class="self-start rounded-full px-2 py-1 text-[11px] font-semibold" :class="inspectionStatusBadgeClass(inspection)" x-text="inspectionStatusLabel(inspection.status)"></span>
-                            </div>
-                            <dl class="mt-3 space-y-2 text-sm">
-                              <div class="flex justify-between gap-3"><dt class="text-slate-500">Meter readings</dt><dd class="text-right font-medium text-slate-900" x-text="formatInspectionMeterReadings(inspection.meter_readings)"></dd></div>
-                              <div class="flex justify-between gap-3"><dt class="text-slate-500">Compared with</dt><dd class="text-right font-medium text-slate-900" x-text="inspectionCompareLabel(inspection)"></dd></div>
-                              <div x-show="Number(inspection.deposit_deduction_amount || 0) > 0" class="flex justify-between gap-3"><dt class="text-slate-500">Deposit deduction</dt><dd class="text-right font-medium text-red-600" x-text="formatCurrency(inspection.deposit_deduction_amount, inspectionCurrency(inspection))"></dd></div>
-                            </dl>
-                            <p class="mt-3 whitespace-pre-wrap text-sm text-slate-600" x-text="inspection.summary_notes || 'No summary notes.'"></p>
-                            <div class="mt-3 rounded-lg bg-slate-50 p-3">
-                              <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Room conditions</p>
-                              <div class="mt-2 space-y-1">
-                                <template x-for="(room, roomIndex) in inspectionRoomConditions(inspection)" :key="roomIndex">
-                                  <p class="text-xs text-slate-600"><span class="font-semibold text-slate-800" x-text="room.room || 'Room'"></span>: <span x-text="room.condition || '-'"></span><span x-show="room.notes" x-text="` - ${room.notes}`"></span></p>
-                                </template>
-                              </div>
-                            </div>
-                            <div class="mt-3 flex flex-wrap gap-2">
-                              <template x-for="file in inspectionFilesFor(inspection.id)" :key="file.id">
-                                <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openInspectionFile(file)" x-text="file.caption || file.file_kind || 'Evidence'"></button>
-                              </template>
-                            </div>
-                            <div class="mt-3 flex flex-wrap gap-2">
-                              <span x-show="inspection.revises_inspection_id" class="text-xs text-slate-600" x-text="'Revision ' + inspection.revision_number + ' · previous signed version retained'"></span>
-                              <a x-show="inspection.revises_inspection_id" :href="'#manager-inspection-' + inspection.revises_inspection_id" class="text-xs font-semibold text-emerald-700 underline">View previous version and evidence</a>
-                              <button x-show="canManageInspections() && inspection.status !== 'locked' && !inspection.tenant_signed_at && !inspection.locked_at" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="editInspection(inspection)">Edit</button>
-                              <button x-show="canManageInspections() && inspection.tenant_signed_at && !propertyUnit.inspections.some(row => row.revises_inspection_id === inspection.id)" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-700" type="button" :disabled="propertyUnit.saving" @click="createInspectionRevision(inspection)">Create revision</button>
-                              <button x-show="canManageInspections() && inspection.status !== 'locked' && !inspection.locked_at && (!inspection.revises_inspection_id || inspection.tenant_signed_at)" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="lockInspection(inspection)">Lock Record</button>
-                              <span x-show="inspection.tenant_signed_at" class="rounded-full bg-emerald-100 px-2 py-1 text-[11px] font-semibold text-emerald-700" x-text="`Tenant signed ${formatDate(inspection.tenant_signed_at)}`"></span>
-                            </div>
-                          </article>
-                        </template>
-                      </div>
-                    </section>
-
                     <template x-if="propertyUnit.detailMode === 'assign'">
-                      <div class="mt-5 space-y-4">
+                      <div tabindex="-1" x-init="$nextTick(() => $el.focus())" class="mt-5 space-y-4">
                         <section class="rounded-xl border border-emerald-100 bg-emerald-50/70 p-4">
                           <div class="grid gap-3 lg:grid-cols-[1fr_auto] lg:items-end">
                             <label class="block">
@@ -4486,7 +4547,7 @@
 
                     <p x-show="propertyUnit.paymentForm.notice && unitPaymentIsCurrent(propertyUnit.paymentForm)" x-text="propertyUnit.paymentForm.notice" role="status" class="mt-4 rounded-lg bg-amber-50 p-3 text-sm font-medium text-amber-900"></p>
                     <template x-if="propertyUnit.detailMode === 'payment' && canViewFinancials() && !propertyUnit.paymentForm.saved && unitPaymentIsCurrent(propertyUnit.paymentForm)">
-                      <form class="mt-5 grid gap-3 lg:grid-cols-[1fr_1fr_1fr_1.2fr_auto]" data-editor="receipt" @submit.prevent="logPaymentForSelectedUnit" :aria-busy="propertyUnit.paymentForm.saving">
+                      <form tabindex="-1" x-init="$nextTick(() => $el.focus())" class="mt-5 grid gap-3 lg:grid-cols-[1fr_1fr_1fr_1.2fr_auto]" data-editor="receipt" @submit.prevent="logPaymentForSelectedUnit" :aria-busy="propertyUnit.paymentForm.saving">
                         <fieldset class="contents" :disabled="propertyUnit.paymentForm.saving || !!propertyUnit.paymentForm.attempt">
                         <label class="block lg:col-span-2">
                           <span class="mb-2 block text-sm font-medium text-slate-700">Payment is for</span>
@@ -4538,7 +4599,66 @@
                       </form>
                     </template>
 
-                    <div class="mt-6 grid gap-6 xl:grid-cols-2">
+                    <section x-show="canViewUnits()" data-unit-inspections>
+                      <div data-inspection-toolbar>
+                        <h3 class="text-sm font-semibold text-slate-900">Inspection Records</h3>
+                        <template x-if="canManageInspections() && canCreateInspectionForSelectedUnit()">
+                          <div class="flex flex-wrap gap-2">
+                            <button class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="prepareInspection('move_in')">Move-in Inspection</button>
+                            <button class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="prepareInspection('routine')">Routine Inspection</button>
+                            <button class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="prepareInspection('move_out')">Move-out Inspection</button>
+                          </div>
+                        </template>
+                      </div>
+                      <template x-if="!propertyUnit.detailLoading && propertyUnit.inspections.length === 0">
+                        <p class="text-sm text-slate-500">No inspection records yet.</p>
+                      </template>
+                      <div x-show="propertyUnit.inspections.length > 0" class="mt-2 grid gap-2 lg:grid-cols-2">
+                        <template x-for="inspection in propertyUnit.inspections" :key="inspection.id">
+                          <article :id="'manager-inspection-' + inspection.id" class="rounded-lg border border-slate-200 bg-white p-3">
+                            <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                              <div>
+                                <p class="text-sm font-semibold text-slate-900" x-text="inspectionTypeLabel(inspection.inspection_type)"></p>
+                                <p class="mt-1 text-xs text-slate-500" x-text="inspectionDateLabel(inspection)"></p>
+                                <p x-show="inspection.scheduled_at || inspection.scheduled_for" class="mt-1 text-xs text-slate-700">
+                                  <span>Scheduled for</span> <span x-text="inspectionAppointmentLabel(inspection)"></span>
+                                </p>
+                              </div>
+                              <span class="self-start rounded-full px-2 py-1 text-[11px] font-semibold" :class="inspectionStatusBadgeClass(inspection)" x-text="inspectionStatusLabel(inspection.status)"></span>
+                            </div>
+                            <dl class="mt-3 space-y-2 text-sm">
+                              <div class="flex justify-between gap-3"><dt class="text-slate-500">Meter readings</dt><dd class="text-right font-medium text-slate-900" x-text="formatInspectionMeterReadings(inspection.meter_readings)"></dd></div>
+                              <div class="flex justify-between gap-3"><dt class="text-slate-500">Compared with</dt><dd class="text-right font-medium text-slate-900" x-text="inspectionCompareLabel(inspection)"></dd></div>
+                              <div x-show="Number(inspection.deposit_deduction_amount || 0) > 0" class="flex justify-between gap-3"><dt class="text-slate-500">Deposit deduction</dt><dd class="text-right font-medium text-red-600" x-text="formatCurrency(inspection.deposit_deduction_amount, inspectionCurrency(inspection))"></dd></div>
+                            </dl>
+                            <p class="mt-3 whitespace-pre-wrap text-sm text-slate-600" x-text="inspection.summary_notes || 'No summary notes.'"></p>
+                            <details x-show="inspectionRoomConditions(inspection).length">
+                              <summary class="text-sm font-semibold text-emerald-700">Room conditions</summary>
+                              <div class="mt-2 space-y-1">
+                                <template x-for="(room, roomIndex) in inspectionRoomConditions(inspection)" :key="roomIndex">
+                                  <p class="text-xs text-slate-600"><span class="font-semibold text-slate-800" x-text="room.room || 'Room'"></span>: <span x-text="room.condition || '-'"></span><span x-show="room.notes" x-text="` - ${room.notes}`"></span></p>
+                                </template>
+                              </div>
+                            </details>
+                            <div class="mt-3 flex flex-wrap gap-2">
+                              <template x-for="file in inspectionFilesFor(inspection.id)" :key="file.id">
+                                <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openInspectionFile(file)" x-text="file.caption || file.file_kind || 'Evidence'"></button>
+                              </template>
+                            </div>
+                            <div class="mt-3 flex flex-wrap gap-2">
+                              <span x-show="inspection.revises_inspection_id" class="text-xs text-slate-600" x-text="'Revision ' + inspection.revision_number + ' · previous signed version retained'"></span>
+                              <a x-show="inspection.revises_inspection_id" :href="'#manager-inspection-' + inspection.revises_inspection_id" class="text-xs font-semibold text-emerald-700 underline">View previous version and evidence</a>
+                              <button x-show="canManageInspections() && inspection.status !== 'locked' && !inspection.tenant_signed_at && !inspection.locked_at" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="editInspection(inspection)">Edit</button>
+                              <button x-show="canManageInspections() && inspection.tenant_signed_at && !propertyUnit.inspections.some(row => row.revises_inspection_id === inspection.id)" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-700" type="button" :disabled="propertyUnit.saving" @click="createInspectionRevision(inspection)">Create revision</button>
+                              <button x-show="canManageInspections() && inspection.status !== 'locked' && !inspection.locked_at && (!inspection.revises_inspection_id || inspection.tenant_signed_at)" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="lockInspection(inspection)">Lock Record</button>
+                              <span x-show="inspection.tenant_signed_at" class="rounded-full bg-emerald-100 px-2 py-1 text-[11px] font-semibold text-emerald-700" x-text="`Tenant signed ${formatDate(inspection.tenant_signed_at)}`"></span>
+                            </div>
+                          </article>
+                        </template>
+                      </div>
+                    </section>
+
+                    <div data-unit-history>
                       <section x-show="canViewFinancials()" class="overflow-hidden rounded-lg border border-slate-200">
                         <div class="border-b border-slate-200 bg-slate-50 px-4 py-3">
                           <h3 class="text-sm font-semibold text-slate-900">Payment History</h3>
@@ -4571,13 +4691,13 @@
                         </div>
                       </section>
 
-                      <section class="overflow-hidden rounded-lg border border-slate-200" :class="canViewFinancials() ? '' : 'xl:col-span-2'">
+                      <section class="overflow-hidden rounded-lg border border-slate-200">
                         <div class="border-b border-slate-200 bg-slate-50 px-4 py-3">
                           <h3 class="text-sm font-semibold text-slate-900">Maintenance History</h3>
                         </div>
                         <div class="divide-y divide-slate-200">
                           <template x-if="!propertyUnit.detailLoading && propertyUnit.maintenance.length === 0">
-                            <p class="px-4 py-6 text-center text-sm text-slate-500">No maintenance requests.</p>
+                            <p class="text-center text-sm text-slate-500">No maintenance requests.</p>
                           </template>
                           <template x-for="request in propertyUnit.maintenance" :key="request.id">
                             <div class="px-4 py-3">

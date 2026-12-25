@@ -2027,7 +2027,8 @@ test('a slower unit response cannot replace the selected unit’s records or evi
   const leases = units.map(u => ({id:randomUUID(),tenant_id:randomUUID(),unit_id:u.id,landlord_id:user.id,
     tenants:{full_name:'Tenant '+u.unit_number},status:'active',monthly_rent:500,start_date:'2025-01-01',end_date:'2099-12-31'}));
   const inspections = leases.map((l,i) => ({id:randomUUID(),unit_id:l.unit_id,lease_id:l.id,tenant_id:l.tenant_id,
-    property_id:property.id,landlord_id:user.id,status:'locked',inspection_type:'routine',summary_notes:'Inspection '+units[i].unit_number}));
+    property_id:property.id,landlord_id:user.id,status:'locked',inspection_type:'routine',summary_notes:'Inspection '+units[i].unit_number,
+    room_conditions:[{room:'Kitchen '+units[i].unit_number,condition:'Good'}]}));
   const {page,visit} = await journey(t,{session:session(),respond(call) {
     const p = call.url.searchParams, table = call.path.split('/').pop();
     if (table === 'properties') return healthy([property]);
@@ -2077,6 +2078,14 @@ test('a slower unit response cannot replace the selected unit’s records or evi
     assert.ok(details.includes(label+' B2'),label+' for B2 missing');
     assert.ok(!details.includes(label+' A1'),label+' from A1 leaked');
   }
+  const rooms = panel.locator('[data-unit-inspections] summary').filter({hasText:'Room conditions'});
+  const kitchen = panel.getByText('Kitchen B2',{exact:true});
+  assert.equal(await kitchen.isVisible(),false);
+  await rooms.press('Enter');
+  await kitchen.waitFor();
+  assert.doesNotMatch(await panel.innerText(),/Kitchen A1/);
+  await rooms.press('Space');
+  await kitchen.waitFor({state:'hidden'});
 });
 
 test('Add Unit keeps numbers and rent with the original building on desktop and mobile', async t => {
@@ -2098,6 +2107,13 @@ test('Add Unit keeps numbers and rent with the original building on desktop and 
   const save = page.getByRole('button',{name:'Add Unit',exact:true}).and(page.locator('button[type="submit"]'));
   const field = name => page.getByLabel(name,{exact:true}).filter({visible:true});
   await building('North House').click();
+  await page.locator('[data-unit-toolbar]').getByText('North House',{exact:true}).waitFor();
+  assert.ok(await page.locator('[data-property-grid]').evaluate(grid=>{
+    const card = grid.querySelector('[aria-expanded=true]').closest('article');
+    const list = grid.querySelector('[data-unit-list]');
+    return Math.abs(card.getBoundingClientRect().right-grid.getBoundingClientRect().right)<=1 &&
+      Math.abs(list.getBoundingClientRect().width-grid.getBoundingClientRect().width)<=1;
+  }),'An open property fills the row above its unit list');
   await add.click();
   await field('Unit number').fill('N-12');
   await field('Monthly rent').fill('850');
@@ -4277,20 +4293,26 @@ for (const [kind,role] of [
     const sort = shell.locator('[data-list-sort]:visible');
     await sort.selectOption('0-asc');
     assert.deepEqual(await order(),['Suite 3','Suite 12','Suite 21']);
-    assert.equal(await sort.locator('option[value^="6-"]').count(),0);
+    const optionsFor = async column => {
+      const index = await column.evaluate(el=>el.cellIndex);
+      return sort.locator('option[value^="'+index+'-"]').count();
+    };
+    assert.equal(await optionsFor(table.locator('th[data-actions]')),0);
     const extra = row.locator('td[data-secondary]').first();
     assert.equal(await extra.isVisible(),false);
     await row.getByRole('button',{name:'Show details'}).click();
     assert.equal(await extra.isVisible(),true);
-    const rent = row.locator('td').nth(4);
+    const rent = row.locator('td[data-label="Rent"]');
+    assert.equal(await rent.count(),1);
+    const rentOptions = await optionsFor(rent);
     const menu = row.locator('[data-row-actions] summary');
     if (kind === 'personal staff') {
       assert.equal(await rent.isVisible(),false);
-      assert.equal(await sort.locator('option[value^="4-"]').count(),0);
+      assert.equal(rentOptions,0);
       assert.equal(await menu.isVisible(),false);
     } else if (kind === 'paid landlord') {
       assert.equal(await rent.isVisible(),true);
-      assert.equal(await sort.locator('option[value^="4-"]').count(),2);
+      assert.equal(rentOptions,2);
       await menu.click();
       const archive = row.getByRole('button',{name:'Archive',exact:true});
       await archive.waitFor();
@@ -4309,6 +4331,16 @@ for (const [kind,role] of [
     await row.getByRole('button',{name:'Hide details'}).click();
     assert.equal(await extra.isVisible(),false);
     assert.equal(await row.getByRole('button',{name:'View',exact:true}).isVisible(),true);
+    if (kind === 'personal staff') {
+      await row.getByRole('button',{name:'View',exact:true}).click();
+      const panel = shell.locator('[data-unit-detail]');
+      await panel.getByText('Tenant details are hidden by permission.',{exact:true}).waitFor();
+      assert.doesNotMatch(await panel.innerText(),/850|Payment History|Assigned Staff/);
+      assert.equal(await panel.getByRole('button',{name:/Edit Unit|Change Tenant|Log Payment|View Lease|Archive Unit/}).count(),0);
+      assert.equal(await panel.locator('[data-unit-actions] summary:visible').count(),0);
+      await button('Back to units').click();
+      await row.locator('button:focus').waitFor();
+    }
   });
 
   test('UI3 dashboard measurements for '+kind, async t => {
@@ -4393,3 +4425,135 @@ for (const [kind,role] of [
     }
   });
 }
+
+test('UI6 property, units and lease details fit from phone to desktop', async t => {
+  const property = {id:randomUUID(),landlord_id:user.id,name:'Willow Park',address:'14 East Road',
+    city:'Penang',country_id:country.id};
+  const units = ['occupied','vacant'].map((status,i)=>({id:randomUUID(),property_id:property.id,
+    properties:property,unit_number:['A12','B13'][i],status,bedrooms:2,bathrooms:1,monthly_rent:875}));
+  const tenant = {id:randomUUID(),profile_id:randomUUID(),landlord_id:user.id,invite_accepted:true,full_name:'Fixture Resident'};
+  const lease = {id:randomUUID(),landlord_id:user.id,unit_id:units[0].id,tenant_id:tenant.id,
+    tenants:tenant,units:units[0],status:'active',monthly_rent:825,deposit_amount:400,start_date:'2025-01-02',end_date:'2099-12-31'};
+  const {page,visit,calls} = await journey(t,{session:session(),touch:true,respond(call) {
+    if (call.path.endsWith('/unit_assigned_staff')) return healthy([]);
+    if (call.method==='GET') {
+      if (call.path==='/rest/v1/properties') return healthy([property]);
+      if (call.path==='/rest/v1/units') return healthy(units);
+      if (call.path==='/rest/v1/tenants') return healthy([tenant]);
+      if (call.path==='/rest/v1/leases') return healthy([lease]);
+      if (call.path==='/rest/v1/landlord_subscriptions') return healthy([{status:'active',subscription_plan:'growth',expires_at:'2099-01-01'}]);
+    }
+    return accountReads(call,'landlord');
+  }});
+  const widths = [320,360,390,768,1024,1366];
+  const resize = width => page.setViewportSize({width,height:width<768 ? 844 : 900});
+  const button = name => page.getByRole('button',{name,exact:true});
+  const view = number => page.getByRole('row').filter({hasText:number}).getByRole('button',{name:'View',exact:true});
+  await resize(1366);
+  await visit('client.html');
+  await button('Properties').first().click();
+  const card = page.locator('[data-property-card]');
+  await card.waitFor();
+  await page.evaluate(()=>document.fonts.ready);
+  await card.getByText(/Penang.*Malaysia/).waitFor();
+  const sizes = {};
+  for (const width of widths) {
+    await resize(width);
+    sizes[width] = [await card.evaluate(el=>Math.round(el.getBoundingClientRect().height))];
+    assert.ok(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Property card at '+width);
+  }
+  await button('Open Units').click();
+  await view('A12').click();
+  const panel = page.locator('[data-unit-detail]');
+  await panel.getByText(tenant.full_name,{exact:true}).waitFor();
+  await panel.locator('[x-show="propertyUnit.detailLoading"]').waitFor({state:'hidden'});
+  const list = page.locator('[data-unit-list]');
+  assert.equal(await button('Close Units').getAttribute('aria-expanded'),'true');
+  assert.equal(await list.getByRole('table',{name:/Willow Park/}).count(),1);
+  assert.doesNotMatch(await list.locator('tbody').innerText(),/Willow Park/);
+  await panel.getByRole('heading',{name:/Unit A12/}).and(page.locator(':focus')).waitFor();
+  const detail = await panel.innerText();
+  for (const value of ['Occupied','875','825','Balance unavailable','2025','2099']) assert.ok(detail.includes(value),value);
+  for (const name of ['Edit Unit','Log Payment','Change Tenant','View Lease',
+    'Move-in Inspection','Routine Inspection','Move-out Inspection']) {
+    assert.equal(await panel.getByRole('button',{name,exact:true}).count(),1,name);
+  }
+  // Measure the closed card, open list, detail header, summary and full panel independently.
+  const overflows = [];
+  for (const width of widths) {
+    await resize(width);
+    const result = await page.locator('[data-property-expanded]').evaluate(el=>{
+      const height = selector => Math.round(el.querySelector(selector).getBoundingClientRect().height);
+      const bad = [...el.querySelectorAll('[data-unit-list], [data-unit-detail], [data-unit-summary], button, summary')]
+        .filter(node=>node.getClientRects().length).filter(node=>{
+          const r = node.getBoundingClientRect();
+          return r.left < -1 || r.right > innerWidth+1 || node.scrollWidth > node.clientWidth+1;
+        });
+      return {overflow:bad.map(node=>[node.tagName,node.textContent.trim().slice(0,30),
+        node.closest('details')?.open,node.getBoundingClientRect().left,node.getBoundingClientRect().right,
+        node.clientWidth,node.scrollWidth]),
+        heights:['[data-unit-list]','[data-unit-header]','[data-unit-summary]','[data-unit-detail]'].map(height)};
+    });
+    sizes[width].push(...result.heights);
+    if (result.overflow.length) overflows.push([width,...result.overflow]);
+  }
+  t.diagnostic('UI6 heights '+JSON.stringify(sizes));
+  for (const [width,heights] of Object.entries(sizes)) {
+    assert.ok(heights.every(h=>h>0),'Missing property or unit section at '+width);
+    assert.ok(heights[2]<=(width<768 ? 300 : 180),'Unit actions take too much space at '+width);
+  }
+  await resize(320);
+  const language = page.locator('#landlord-staff-shell header .mushavo-language-control select');
+  for (const [code,label] of [['ms','Kembali ke unit'],['zh','返回单位列表'],['en','Back to units']]) {
+    await language.selectOption(code);
+    await panel.getByRole('button',{name:label,exact:true}).waitFor();
+    assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Unit detail in '+code);
+  }
+  // Measure the actual open menus too, including the vacant row with just one option.
+  const menus = page.locator('[data-property-expanded] details[data-row-actions] summary');
+  assert.equal(await menus.count(),3);
+  for (const menu of await menus.all()) {
+    await menu.tap();
+    const visible = menu.locator('..').locator('button:visible');
+    await visible.first().waitFor();
+    for (const action of await visible.all()) {
+      const rect = await action.boundingBox();
+      assert.ok(rect.height>=44 && rect.x>=0 && rect.x+rect.width<=321,JSON.stringify(rect));
+    }
+    await visible.first().press('Escape');
+    assert.ok(await menu.evaluate(el=>!el.parentElement.open && document.activeElement===el));
+  }
+  const more = panel.locator('[data-unit-actions] summary');
+  await more.tap();
+  const archive = panel.getByRole('button',{name:'Archive Unit'});
+  await archive.waitFor();
+  assert.ok(await panel.getByRole('button',{name:'Mark Vacant'}).isVisible());
+  assert.ok(await archive.evaluate(el=>el.getBoundingClientRect().height>=44 && el.getBoundingClientRect().right<=innerWidth+1));
+  await archive.press('Escape');
+  assert.ok(await more.evaluate(el=>el===document.activeElement && !el.parentElement.open));
+  await button('Edit Unit').tap();
+  const draft = panel.getByLabel('Unit number',{exact:true});
+  await draft.fill('A12 unsaved');
+  await button('Back to units').tap();
+  await view('A12').and(page.locator(':focus')).waitFor();
+  assert.equal(await draft.inputValue(),'A12 unsaved');
+  await view('B13').tap();
+  await panel.getByText('No active lease for this unit.',{exact:true}).waitFor();
+  await panel.getByRole('heading',{name:'Unit B13',exact:true}).waitFor();
+  await panel.locator('[x-show="propertyUnit.detailLoading"]').waitFor({state:'hidden'});
+  assert.ok(await panel.getByRole('button',{name:'Assign Tenant'}).isVisible());
+  const occupiedActions = panel.getByRole('button',{name:/^(Change Tenant|View Lease|Move-in Inspection|Routine Inspection|Move-out Inspection)$/});
+  assert.deepEqual(await occupiedActions.allTextContents(),[]);
+  assert.equal(await panel.locator('[data-inspection-toolbar] button').count(),0);
+  assert.doesNotMatch(await panel.innerText(),/Fixture Resident|825|A12 unsaved/);
+  await view('A12').tap();
+  await panel.getByText(tenant.full_name,{exact:true}).waitFor();
+  await panel.getByRole('button',{name:'Change Tenant',exact:true}).waitFor();
+  assert.equal(await occupiedActions.count(),5);
+  assert.equal(await panel.getByRole('button',{name:'Assign Tenant',exact:true}).count(),0);
+  await button('Close Units').tap();
+  await list.waitFor({state:'detached'});
+  assert.equal(await button('Open Units').getAttribute('aria-expanded'),'false');
+  assert.deepEqual(overflows,[],'Unit layout should fit at every width');
+  assert.equal(calls.some(c=>!['GET','HEAD'].includes(c.method) && /\/(units|leases|properties)$/.test(c.path)),false);
+});
