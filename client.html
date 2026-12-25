@@ -988,7 +988,6 @@
     }
     [data-unit-actions], [data-inspection-toolbar] > div { gap: .375rem; }
     [data-unit-actions] button, [data-inspection-toolbar] button { padding-inline: .625rem; }
-    /* Closed native disclosures can retain stale descendant boxes across a resize. */
     [data-property-expanded] [data-row-actions]:not([open]) > div { display: none; }
     [data-unit-actions]:has(details[open]) { flex-basis: 100%; }
     [data-unit-actions] summary { width: fit-content; }
