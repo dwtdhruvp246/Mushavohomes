@@ -4479,6 +4479,7 @@ test('UI6 property, units and lease details fit from phone to desktop', async t 
     assert.equal(await panel.getByRole('button',{name,exact:true}).count(),1,name);
   }
   // Measure the closed card, open list, detail header, summary and full panel independently.
+  const overflows = [];
   for (const width of widths) {
     await resize(width);
     const result = await page.locator('[data-property-expanded]').evaluate(el=>{
@@ -4488,11 +4489,13 @@ test('UI6 property, units and lease details fit from phone to desktop', async t 
           const r = node.getBoundingClientRect();
           return r.left < -1 || r.right > innerWidth+1 || node.scrollWidth > node.clientWidth+1;
         });
-      return {overflow:bad.map(node=>node.tagName+' '+node.innerText.slice(0,30)),
+      return {overflow:bad.map(node=>[node.tagName,node.textContent.trim().slice(0,30),
+        node.closest('details')?.open,node.getBoundingClientRect().left,node.getBoundingClientRect().right,
+        node.clientWidth,node.scrollWidth]),
         heights:['[data-unit-list]','[data-unit-header]','[data-unit-summary]','[data-unit-detail]'].map(height)};
     });
     sizes[width].push(...result.heights);
-    assert.deepEqual(result.overflow,[],'Unit layout at '+width);
+    if (result.overflow.length) overflows.push([width,...result.overflow]);
   }
   t.diagnostic('UI6 heights '+JSON.stringify(sizes));
   for (const [width,heights] of Object.entries(sizes)) {
@@ -4505,6 +4508,20 @@ test('UI6 property, units and lease details fit from phone to desktop', async t 
     await language.selectOption(code);
     await panel.getByRole('button',{name:label,exact:true}).waitFor();
     assert.ok(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Unit detail in '+code);
+  }
+  // Measure the actual open menus too, including the vacant row with just one option.
+  const menus = page.locator('[data-property-expanded] details[data-row-actions] summary');
+  assert.equal(await menus.count(),3);
+  for (const menu of await menus.all()) {
+    await menu.tap();
+    const visible = menu.locator('..').locator('button:visible');
+    await visible.first().waitFor();
+    for (const action of await visible.all()) {
+      const rect = await action.boundingBox();
+      assert.ok(rect.height>=44 && rect.x>=0 && rect.x+rect.width<=321,JSON.stringify(rect));
+    }
+    await visible.first().press('Escape');
+    assert.ok(await menu.evaluate(el=>!el.parentElement.open && document.activeElement===el));
   }
   const more = panel.locator('[data-unit-actions] summary');
   await more.tap();
@@ -4528,5 +4545,6 @@ test('UI6 property, units and lease details fit from phone to desktop', async t 
   await button('Close Units').tap();
   await list.waitFor({state:'detached'});
   assert.equal(await button('Open Units').getAttribute('aria-expanded'),'false');
+  assert.deepEqual(overflows,[],'Unit layout should fit at every width');
   assert.equal(calls.some(c=>!['GET','HEAD'].includes(c.method) && /\/(units|leases|properties)$/.test(c.path)),false);
 });
