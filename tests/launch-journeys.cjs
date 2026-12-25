@@ -68,7 +68,14 @@ async function measureEditor(t, page, locator, label) {
   }
   await page.setViewportSize(original);
   t.diagnostic('UI5 '+label+' '+JSON.stringify(sizes));
-  return sizes;
+  for (const [width,[w,h,overflow]] of Object.entries(sizes)) {
+    assert.ok(w>0 && h>0 && overflow<=1,label+' at '+width+'px, overflow '+overflow);
+    if (label==='Confirm') assert.ok(w<=448);
+    if (label==='Invite QR') assert.ok(w<=384);
+    if (label==='Add lease' && width>=768) assert.ok(h<=350,'Lease form at '+width);
+    if (label.startsWith('Profile ') && width>=768) assert.ok(h<=190,'Profile at '+width);
+    if (label.startsWith('Legacy ') && !label.startsWith('Legacy open')) assert.ok(h<=180,'Closed editor at '+width);
+  }
 }
 
 async function journey(t, options = {}) {
@@ -956,10 +963,21 @@ test('tenant drafts, files, rent and submissions stay with the selected lease ac
   const ref = page.locator('[x-model\\.trim="tenant.paymentForm.reference"]');
   const amount = page.locator('[x-model\\.number="tenant.paymentForm.amount"]');
   const file = page.locator('[x-ref="tenantPaymentProofInput"]');
+  const payment = page.locator('[data-tenant-editor=paymentEditor]');
+  const repairs = page.locator('[data-tenant-editor=repairEditor]');
+  await payment.waitFor();
+  assert.equal(await amount.isVisible(),false);
+  await payment.locator('summary').click();
+  await measureEditor(t,page,payment,'Tenant payment');
   await page.waitForFunction(() => document.querySelector('#tenant-shell input[type=number]')?.value === '400');
   await amount.fill('145');
   await ref.fill('Draft ABC123');
   await file.setInputFiles({name:'draft.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4')});
+  await payment.locator('summary').click();
+  assert.equal(await file.isVisible(),false);
+  await payment.locator('summary').click();
+  assert.equal(await file.evaluate(el=>el.files[0].name),'draft.pdf');
+  assert.equal(await ref.inputValue(),'Draft ABC123');
   await app.evaluate(el => Alpine.$data(el).handleRealtimeChange({table:'payments',eventType:'UPDATE'}));
   await page.waitForFunction(() => {
     const state = Alpine.$data(document.querySelector('[x-data="mushavoApp()"]'));
@@ -976,11 +994,23 @@ test('tenant drafts, files, rent and submissions stay with the selected lease ac
   await button('Maintenance').click();
   const desc = page.locator('#tenant-shell textarea');
   const photo = page.locator('[x-ref="tenantMaintenancePhotoInput"]');
+  await repairs.waitFor();
+  assert.equal(await desc.isVisible(),false);
+  await repairs.locator('summary').click();
+  await measureEditor(t,page,repairs,'Tenant maintenance');
   await desc.fill('Repair in unit 2');
   await photo.setInputFiles({name:'tap.png',mimeType:'image/png',buffer:Buffer.from('fixture')});
   await refresh();
   await choose(0);
   assert.equal(await desc.inputValue(),'');
+  await button('Home').click();
+  await button('Submit Payment').click();
+  await payment.locator('form').waitFor();
+  await waitReady();
+  await button('Home').click();
+  await button('New Maintenance Request').click();
+  await repairs.locator('form').waitFor();
+  await waitReady();
   await button('Payments').click();
   await refresh();
   assert.equal(await amount.inputValue(),'145');
@@ -1002,6 +1032,7 @@ test('tenant drafts, files, rent and submissions stay with the selected lease ac
   await choose(1);
   await button('Maintenance').click();
   await refresh();
+  await repairs.locator('form').waitFor();
   assert.equal(await desc.inputValue(),'Repair in unit 2');
   assert.equal(await photo.evaluate(el => el.files[0].name),'tap.png');
   await photo.setInputFiles([]);
@@ -1122,6 +1153,10 @@ test('landlord prepares a lease worksheet for the selected tenancy entirely in t
   const draft = page.getByRole('textbox',{name:/editable lease worksheet/i});
   await draft.waitFor();
   await measureEditor(t,page,draft,'Worksheet');
+  await page.setViewportSize({width:390,height:640});
+  const worksheet = await draft.evaluate(el=>el.getBoundingClientRect().height);
+  assert.ok(worksheet>=192 && worksheet<=320,'Phone worksheet height '+worksheet);
+  await page.setViewportSize({width:1366,height:900});
   const text = await draft.inputValue();
   assert.match(text,/LEASE PREPARATION WORKSHEET/);
   assert.match(text,/Synthetic Tenant/);
@@ -1631,6 +1666,10 @@ test('Change tenant keeps the current lease and draft after cancellation or a re
   const replace = '/rest/v1/rpc/replace_unit_tenant';
   const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
     if (call.path === replace) return healthy({code:'23514',message:'The active lease changed.'},400);
+    if (call.path === '/rest/v1/maintenance_requests' && call.method==='GET' && call.url.searchParams.has('unit_id')) {
+      return healthy([{id:randomUUID(),unit_id:unit.id,description:'Test kitchen tap',priority:'medium',status:'open',
+        created_at:'2026-01-15T09:00:00Z'}]);
+    }
     if (call.path.endsWith('/rpc/unit_assigned_staff')) return healthy([]);
     if (call.method === 'GET') {
       if (call.path === '/rest/v1/properties') return healthy([property]);
@@ -1648,6 +1687,14 @@ test('Change tenant keeps the current lease and draft after cancellation or a re
   await button('Properties').first().click();
   await button('Open Units').click();
   await page.getByRole('row').filter({hasText:'A2'}).getByRole('button',{name:'View',exact:true}).click();
+  await page.getByText('Test kitchen tap',{exact:true}).locator('..').getByRole('button',{name:'View'}).click();
+  const close = page.getByRole('button',{name:'Close maintenance details'});
+  await measureEditor(t,page,close,'Maintenance details');
+  await page.setViewportSize({width:360,height:640});
+  const box = await close.evaluate(el=>el.closest('section').getBoundingClientRect().toJSON());
+  assert.ok(box.left>=0 && box.right<=360 && box.top>=0 && box.bottom<=640,JSON.stringify(box));
+  await close.click();
+  await page.setViewportSize({width:1366,height:900});
   await button('Change Tenant').click();
   const form = page.locator('form').filter({has:button('Assign')});
   const picker = form.getByRole('combobox');
@@ -1659,6 +1706,13 @@ test('Change tenant keeps the current lease and draft after cancellation or a re
   const dialog = page.getByRole('dialog',{name:'Change tenant',exact:true});
   await button('Assign').click();
   await measureEditor(t,page,dialog,'Confirm');
+  const cancel = dialog.getByRole('button').first();
+  const confirm = dialog.getByRole('button').last();
+  assert.ok(await cancel.evaluate(el=>el===document.activeElement));
+  await page.keyboard.press('Shift+Tab');
+  assert.ok(await confirm.evaluate(el=>el===document.activeElement));
+  await page.keyboard.press('Tab');
+  assert.ok(await cancel.evaluate(el=>el===document.activeElement));
   await dialog.waitFor();
   await page.keyboard.press('Escape');
   await dialog.waitFor({state:'hidden'});
@@ -1791,6 +1845,13 @@ test('IPM can keep a lease draft or discard its PDF before switching landlords',
   };
   await fill(a);
   await measureEditor(t,page,form,'Add lease');
+  for (const width of [390,768,1024,1366]) {
+    await page.setViewportSize({width,height:860});
+    const dates=await form.locator('input[type=date]').evaluateAll(rows=>rows.map(el=>el.getBoundingClientRect().top));
+    assert.equal(dates.length,2);
+    assert.equal(dates[0],dates[1],'Lease dates align at '+width);
+    assert.equal(await form.getByLabel('Start date').inputValue(),'2027-01-01');
+  }
   await form.getByLabel('Deposit',{exact:true}).fill('250');
   await paid.check();
   const {jsPDF} = require('jspdf');
@@ -3096,12 +3157,20 @@ for (const role of ['super_admin','admin_staff']) {
     await net.getByText('USD 40.00',{exact:true}).waitFor();
     const form = finance.locator('#admin-finance-form');
     await measureEditor(t,page,form,'Legacy '+role);
+    const toggle = form.locator(':scope > summary');
+    assert.equal(await form.locator('form').isVisible(),false);
+    await toggle.click();
+    await measureEditor(t,page,form,'Legacy open '+role);
     const payer = form.locator('select[x-model="admin.financeForm.accountId"]');
     for (const [type,id] of [['staff',ipm.id],['management',pmc.id]]) {
       await form.getByRole('combobox',{name:'Payment for',exact:true}).selectOption(type);
       await payer.selectOption(id);
       assert.equal(await payer.inputValue(),id);
       assert.deepEqual(await payer.locator('option').evaluateAll(options => options.map(o => o.value)),['',id]);
+      await toggle.click();
+      assert.equal(await payer.isVisible(),false);
+      await toggle.click();
+      assert.equal(await payer.inputValue(),id);
     }
   });
 }
@@ -3852,6 +3921,12 @@ test('a personal staff invitation on mobile keeps the draft until the landlord c
   await property.waitFor();
   const name = form.getByRole('textbox',{name:'Full name'});
   await measureEditor(t,page,form,'Staff permissions');
+  const create = form.getByRole('button',{name:'Create Invite'});
+  assert.ok(await create.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight));
+  await page.setViewportSize({width:640,height:320});
+  await create.scrollIntoViewIfNeeded();
+  assert.ok(await create.evaluate(el=>el.getBoundingClientRect().top>=0 && el.getBoundingClientRect().bottom<=innerHeight));
+  await page.setViewportSize({width:360,height:760});
   await name.fill('Example Employee');
   await form.getByRole('textbox',{name:'Email'}).fill('employee@example.invalid');
   assert.equal(await form.getByRole('checkbox',{name:'All properties'}).isChecked(),false);
@@ -3916,6 +3991,17 @@ for (const [kind,role,initial] of [
     await open();
     const profileForm = page.locator('form').filter({has:page.getByRole('button',{name:'Save Profile',exact:true})});
     await measureEditor(t,page,profileForm,'Profile '+kind);
+    const passwords = page.locator('[data-password-editor]');
+    const toggle = passwords.locator('summary');
+    assert.equal(await passwords.locator('form').isVisible(),false);
+    await page.getByRole('button',{name:'Manage sessions',exact:true}).waitFor();
+    await page.setViewportSize({width:360,height:760});
+    await toggle.press('Enter');
+    assert.equal(await passwords.locator('input[type=password]:visible').count(),3);
+    assert.ok(await passwords.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await toggle.press('Space');
+    assert.equal(await passwords.locator('form').isVisible(),false);
+    await page.setViewportSize({width:1366,height:900});
     if (initial===undefined) {
       assert.equal(await picker.isVisible(),false);
       assert.equal(await save.isVisible(),false);
@@ -4284,6 +4370,16 @@ for (const [kind,role] of [
       assert.ok(await notes.evaluate(el=>el.getBoundingClientRect().height>=44));
       await notes.click();
       await shell.locator('#super-admin-notes').getByRole('heading',{name:'Notes',exact:true}).waitFor();
+      await shell.locator('#super-admin-notes').getByRole('button',{name:'Add Note',exact:true}).click();
+      const edit = shell.locator('[data-note-editor]');
+      const assignment = edit.locator('select[x-model="admin.noteForm.assignedTo"]');
+      await edit.waitFor();
+      assert.equal(await assignment.isVisible(),false);
+      assert.equal(await assignment.isDisabled(),true);
+      await edit.locator('select[x-model="admin.noteForm.visibility"]').selectOption('assigned');
+      await assignment.waitFor();
+      assert.equal(await assignment.isEnabled(),true);
+      assert.ok(await edit.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     }
   });
 }
