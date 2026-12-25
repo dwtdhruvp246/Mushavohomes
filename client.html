@@ -4602,11 +4602,13 @@
                     <section x-show="canViewUnits()" data-unit-inspections>
                       <div data-inspection-toolbar>
                         <h3 class="text-sm font-semibold text-slate-900">Inspection Records</h3>
-                        <div class="flex flex-wrap gap-2">
-                          <button x-show="canManageInspections() && canCreateInspectionForSelectedUnit()" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="prepareInspection('move_in')">Move-in Inspection</button>
-                          <button x-show="canManageInspections() && canCreateInspectionForSelectedUnit()" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="prepareInspection('routine')">Routine Inspection</button>
-                          <button x-show="canManageInspections() && canCreateInspectionForSelectedUnit()" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="prepareInspection('move_out')">Move-out Inspection</button>
-                        </div>
+                        <template x-if="canManageInspections() && canCreateInspectionForSelectedUnit()">
+                          <div class="flex flex-wrap gap-2">
+                            <button class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="prepareInspection('move_in')">Move-in Inspection</button>
+                            <button class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="prepareInspection('routine')">Routine Inspection</button>
+                            <button class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="prepareInspection('move_out')">Move-out Inspection</button>
+                          </div>
+                        </template>
                       </div>
                       <template x-if="!propertyUnit.detailLoading && propertyUnit.inspections.length === 0">
                         <p class="text-sm text-slate-500">No inspection records yet.</p>
