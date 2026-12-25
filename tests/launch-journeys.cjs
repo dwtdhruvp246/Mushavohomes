@@ -81,7 +81,11 @@ async function measureEditor(t, page, locator, label) {
 
 // Use the same temporary accounts and records across widths. Wait for responsive sorters
 // and text to settle before reading each panel, then restore the journey's original size.
-async function measureLedger(t,page,section,name) {
+async function measureTenantPage(t,page,name,selector='#tenant-shell > section') {
+  await measureLedger(t,page,page.locator(selector),name,'UI8');
+}
+
+async function measureLedger(t,page,section,name,phase='UI7') {
   const initial = page.viewportSize();
   await section.waitFor();
   const sizes = {};
@@ -98,7 +102,7 @@ async function measureLedger(t,page,section,name) {
     });
   }
   await page.setViewportSize(initial);
-  t.diagnostic('UI7 '+name+' '+JSON.stringify(sizes));
+  t.diagnostic(phase+' '+name+' '+JSON.stringify(sizes));
   for (const [width,[height,overflow]] of Object.entries(sizes)) {
     assert.ok(height>0 && overflow<=1,name+' must fit at '+width+'px, overflow '+overflow);
   }
@@ -989,6 +993,9 @@ test('tenant drafts, files, rent and submissions stay with the selected lease ac
   assert.match(await tenantDetails.innerText(),/2025.*2028/);
   const homeBalance = await page.locator('[data-rent-summary] [x-text="tenantBalanceLabel()"]').innerText();
   assert.match(homeBalance,/400[.,]00/);
+  await measureTenantPage(t,page,'Header','#tenant-shell > header');
+  await measureTenantPage(t,page,'Lease switcher','[data-home-switcher]');
+  await measureTenantPage(t,page,'Home');
   await page.setViewportSize({width:1366,height:900});
   await button('Submit Payment').click();
   await page.locator('[data-tenant-editor=paymentEditor] form').waitFor();
@@ -1009,6 +1016,7 @@ test('tenant drafts, files, rent and submissions stay with the selected lease ac
   await due.filter({hasText:homeBalance}).waitFor();
   await tenantPayments.getByText('No payment submissions.',{exact:true}).waitFor();
   await tenantPayments.getByText('No verified payments.',{exact:true}).waitFor();
+  await measureTenantPage(t,page,'Payments');
   await payment.locator('summary').click();
   await measureEditor(t,page,payment,'Tenant payment');
   await page.waitForFunction(() => document.querySelector('#tenant-shell input[type=number]')?.value === '400');
@@ -1094,6 +1102,7 @@ test('tenant drafts, files, rent and submissions stay with the selected lease ac
   assert.equal(await picker.inputValue(),leases[1].id);
   assert.equal(await desc.inputValue(),'');
   await page.getByText('Repair in unit 2',{exact:true}).waitFor();
+  await measureTenantPage(t,page,'Maintenance');
 });
 
 test('editing a pending staff invitation keeps the other permissions and selected properties', async t => {
@@ -2526,6 +2535,7 @@ test('the mobile tenant inbox keeps old link and reference decisions above recen
   }
   const text = await page.locator('body').innerText();
   assert.ok(text.indexOf('Fixture Agent') > 0 && text.indexOf('Newer notice 0') > text.indexOf('Fixture Agent'));
+  await measureTenantPage(t,page,'Notifications');
 });
 
 test('accepted admin staff countries survive an interrupted save and retry together', async t => {
@@ -3678,6 +3688,7 @@ test('tenant settings keep profile edits when a notification refreshes the landl
   refresh = true;
   await page.locator('[x-data="mushavoApp()"]').evaluate(el => Alpine.$data(el).handleRealtimeChange({table:'notifications'}));
   await page.getByText('Updated landlord',{exact:true}).waitFor();
+  await measureTenantPage(t,page,'Settings');
   assert.equal(await name.inputValue(),'Draft name');
   assert.equal(await phone.inputValue(),'200');
   await button('Cancel').click();
