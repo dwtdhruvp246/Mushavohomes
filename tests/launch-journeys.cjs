@@ -1670,10 +1670,11 @@ test('Change tenant keeps the current lease and draft after cancellation or a re
     status:'active',start_date:'2026-01-01',end_date:'2026-12-31',monthly_rent:750,
     deposit_amount:0,tenants:tenants[0],units:unit};
   const replace = '/rest/v1/rpc/replace_unit_tenant';
+  const repairId = randomUUID();
   const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
     if (call.path === replace) return healthy({code:'23514',message:'The active lease changed.'},400);
     if (call.path === '/rest/v1/maintenance_requests' && call.method==='GET' && call.url.searchParams.has('unit_id')) {
-      return healthy([{id:randomUUID(),unit_id:unit.id,description:'Test kitchen tap',priority:'medium',status:'open',
+      return healthy([{id:repairId,unit_id:unit.id,description:'Test kitchen tap',priority:'medium',status:'open',
         created_at:'2026-01-15T09:00:00Z'}]);
     }
     if (call.path.endsWith('/rpc/unit_assigned_staff')) return healthy([]);
@@ -1698,7 +1699,7 @@ test('Change tenant keeps the current lease and draft after cancellation or a re
   await measureEditor(t,page,close,'Maintenance details');
   await page.setViewportSize({width:360,height:640});
   const box = await close.evaluate(el=>el.closest('section').getBoundingClientRect().toJSON());
-  assert.ok(box.left>=0 && box.right<=360 && box.top>=0 && box.bottom<=640,JSON.stringify(box));
+  assert.ok(box.width>0 && box.height>0 && box.left>=0 && box.right<=360 && box.top>=0 && box.bottom<=640,JSON.stringify(box));
   await close.click();
   await page.setViewportSize({width:1366,height:900});
   await button('Change Tenant').click();
@@ -3314,7 +3315,10 @@ for (const access of ['view only','log only','verify','verify without unit visib
       await page.locator('input[x-ref="unitPaymentProofInput"]').waitFor();
     }
     await button('Payments').first().click();
-    await page.getByRole('row').filter({hasText:'P29'}).first().waitFor();
+    // Wait for the row action, since the unit text can appear before the permission controls.
+    const pending = page.getByRole('row').filter({hasText:'P29'}).first();
+    if (access==='verify') await pending.getByRole('button',{name:'Log payment',exact:true}).waitFor();
+    else await pending.getByText('View only',{exact:true}).waitFor();
     assert.equal(await button('Log Payment Manually').count(),Number(access==='verify'));
     assert.equal(await button('Log payment').count(),Number(access==='verify'));
     assert.equal(await explanation.isVisible(),access==='log only');
