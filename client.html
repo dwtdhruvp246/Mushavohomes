@@ -647,7 +647,7 @@
       padding-inline: .375rem;
     }
     form[data-editor] label:has(> input[type=checkbox]) { padding: .5rem .625rem; }
-    form[data-editor] label > input[type=checkbox] { flex-shrink: 0; }
+    form[data-editor] label > input[type=checkbox] { flex: none; }
     form[data-editor] :is(button, input[type=file]), [data-tenant-editor] input[type=file] {
       min-height: var(--control-height);
     }
@@ -762,7 +762,7 @@
     }
     #tenant-shell [data-tenant-editor] fieldset > * { margin-block: 0; }
     #tenant-shell [data-tenant-editor] fieldset > button { width: fit-content; }
-    [data-tenant-editor="repairEditor"] textarea { min-height: 5.5rem; resize: vertical; }
+    [data-tenant-editor="repairEditor"] textarea { min-height: 5.5rem; }
     @media (min-width: 24rem) {
       [data-tenant-editor="paymentEditor"] fieldset { grid-template-columns: repeat(2,minmax(0,1fr)); }
       [data-tenant-editor="paymentEditor"] label:is(:first-child, :nth-child(2), :last-of-type) { grid-column: 1 / -1; }
@@ -864,8 +864,9 @@
     .fixed.inset-0 > section > div.flex:first-child > div { min-width: 0; }
     .fixed.inset-0 > section > div.mb-5:first-child { margin-bottom: .75rem; }
     .fixed.inset-0 > section > div.flex:first-child > button[aria-label] {
-      display: inline-grid;
-      place-items: center;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       flex: none;
       min-width: 2.75rem;
       min-height: 2.75rem;
@@ -903,7 +904,6 @@
     .fixed.inset-0 textarea[x-model="aiLease.draft"] {
       min-height: clamp(12rem, 45vh, 32.5rem);
       min-height: clamp(12rem, 45dvh, 32.5rem);
-      resize: vertical;
     }
 
     /* Staff permissions have their own scrolling body and persistent actions. */
