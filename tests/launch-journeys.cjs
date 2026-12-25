@@ -979,7 +979,21 @@ test('tenant drafts, files, rent and submissions stay with the selected lease ac
   assert.equal(await picker.inputValue(),leases[0].id);
   assert.match(await picker.innerText(), /South Rentals.*Building 2.*Unit 2/);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
-  await choose(1);
+  const releaseLease = Promise.withResolvers();
+  await page.route(api.origin+'/rest/v1/rpc/get_active_rent_periods**',async route=>{
+    await releaseLease.promise;
+    return route.fallback();
+  });
+  try {
+    await picker.selectOption(leases[1].id);
+    await page.locator('[data-home-switcher] [role=status]').filter({hasText:'Loading lease'}).waitFor();
+    assert.equal(await picker.isDisabled(),true);
+    assert.equal(await picker.inputValue(),leases[0].id);
+  } finally {
+    releaseLease.resolve();
+  }
+  await waitReady();
+  assert.equal(await picker.inputValue(),leases[1].id);
   assert.equal(await app.evaluate(el => Alpine.$data(el).tenant.rentBalance),300);
   await page.getByText('South Rentals',{exact:true}).waitFor();
   await page.locator('[data-home-switcher] [role="status"]').filter({hasText:/Building 2.*Unit 2/}).waitFor();
@@ -996,7 +1010,12 @@ test('tenant drafts, files, rent and submissions stay with the selected lease ac
   await measureTenantPage(t,page,'Header','#tenant-shell > header');
   await measureTenantPage(t,page,'Lease switcher','[data-home-switcher]');
   await measureTenantPage(t,page,'Home');
+  await page.getByRole('heading',{name:'No inspection records yet.',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'No maintenance requests.',exact:true}).waitFor();
+  assert.equal(await page.locator('[data-review-link]').count(),0);
   await page.setViewportSize({width:1366,height:900});
+  const header = page.locator('#tenant-shell > header');
+  assert.ok(await header.evaluate(el=>el.getBoundingClientRect().height<90));
   await button('Submit Payment').click();
   await page.locator('[data-tenant-editor=paymentEditor] form').waitFor();
   await waitReady();
@@ -1017,6 +1036,8 @@ test('tenant drafts, files, rent and submissions stay with the selected lease ac
   await tenantPayments.getByText('No payment submissions.',{exact:true}).waitFor();
   await tenantPayments.getByText('No verified payments.',{exact:true}).waitFor();
   await measureTenantPage(t,page,'Payments');
+  const period = tenantPayments.locator('[data-rent-period]');
+  await period.filter({hasText:/January 2025/}).waitFor();
   await payment.locator('summary').click();
   await measureEditor(t,page,payment,'Tenant payment');
   await page.waitForFunction(() => document.querySelector('#tenant-shell input[type=number]')?.value === '400');
@@ -1025,6 +1046,7 @@ test('tenant drafts, files, rent and submissions stay with the selected lease ac
   await file.setInputFiles({name:'draft.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4')});
   await payment.locator('summary').click();
   assert.equal(await file.isVisible(),false);
+  await period.filter({hasText:/January 2025/}).waitFor();
   await payment.locator('summary').click();
   assert.equal(await file.evaluate(el=>el.files[0].name),'draft.pdf');
   assert.equal(await ref.inputValue(),'Draft ABC123');
@@ -1103,6 +1125,76 @@ test('tenant drafts, files, rent and submissions stay with the selected lease ac
   assert.equal(await desc.inputValue(),'');
   await page.getByText('Repair in unit 2',{exact:true}).waitFor();
   await measureTenantPage(t,page,'Maintenance');
+  const repairRows = page.locator('[data-tenant-requests] [data-repair-row]');
+  assert.equal(await repairRows.count(),1);
+  assert.match(await repairRows.innerText(),/Repair in unit 2/);
+});
+
+test('tenant sees one lease, prioritised repairs and missing files only for their own account',async t=>{
+  const tenant = {id:randomUUID(),landlord_id:randomUUID(),profile_id:user.id,invite_accepted:true,full_name:'Test Resident'};
+  const lease = {id:randomUUID(),landlord_id:tenant.landlord_id,tenant_id:tenant.id,unit_id:randomUUID(),status:'active',
+    units:{unit_number:'A-12',properties:{name:'Green Court'}},monthly_rent:500,start_date:'2025-01-01',end_date:'2099-01-01'};
+  const repair = (description,status,day,submitted_by_profile_id)=>({id:randomUUID(),landlord_id:lease.landlord_id,
+    lease_id:lease.id,unit_id:lease.unit_id,submitted_by_profile_id,description,priority:'medium',status,created_at:'2026-01-0'+day});
+  const mine = {...repair('Door latch','open',1,user.id),photo_name:'door.png'};
+  const rows = [repair('Window','resolved',3,user.id),
+    {...repair('Tap','in_progress',2,randomUUID()),photo_name:'other.png'},mine];
+  const proof = {id:randomUUID(),tenant_id:tenant.id,lease_id:lease.id,payment_date:'2026-01-02',payment_method:'cash',
+    amount_claimed:200,currency_code:'USD',proof_image_name:'sample.pdf',status:'pending'};
+  let linked = false;
+  const {page,visit,calls} = await journey(t,{session:session(),respond(call){
+    const name = call.path.split('/').pop();
+    if (name==='tenants') return healthy([tenant]);
+    if (name==='leases') return healthy(linked ? [lease] : []);
+    if (name==='tenant_landlord_relationships') return healthy([{landlord_id:lease.landlord_id,landlord_name:'Green Rentals'}]);
+    if (name==='tenant_unit_contacts') return healthy([]);
+    if (name==='maintenance_requests' && call.method==='GET') return healthy(rows);
+    if (name==='payment_submissions' && call.method==='GET') return healthy([proof]);
+    if (name==='attach_maintenance_photo') {
+      mine.photo_path = call.body.p_path;
+      return healthy(null);
+    }
+    return accountReads(call,'tenant');
+  }});
+  const headers = {'access-control-allow-origin':site,'access-control-allow-headers':'*','access-control-allow-methods':'POST,OPTIONS'};
+  await page.route(api.origin+'/storage/v1/**',route=>route.request().method()==='OPTIONS' ? route.fulfill({status:204,headers})
+    : route.fulfill({status:200,headers,json:{Key:'fixture',Id:'fixture'}}));
+  const button = name=>page.getByRole('button',{name,exact:true}).first();
+  await visit('client.html');
+  const home = page.locator('[data-tenant-home]');
+  await home.getByText('No active lease is linked yet.',{exact:true}).waitFor();
+  assert.equal(await home.locator('[data-rent-summary]:visible,[data-tenant-details]:visible,[data-tenant-actions]:visible').count(),0);
+  linked = true;
+  await home.getByRole('button',{name:'Refresh',exact:true}).first().click();
+  await home.getByText('Green Rentals',{exact:true}).waitFor();
+  await page.setViewportSize({width:1366,height:900});
+  await button('Maintenance').click();
+  const repairs = page.locator('[data-tenant-repairs]');
+  const list = repairs.locator('[data-repair-row]');
+  const context = page.locator('[data-tenant-switcher] [role=status]');
+  await context.filter({hasText:/Green Rentals.*Green Court.*A-12/}).waitFor();
+  assert.equal(await page.locator('#tenant-lease').isVisible(),false);
+  await list.filter({hasText:'Door latch'}).waitFor();
+  assert.match(await repairs.locator('[data-repair-count]').innerText(),/\b2\b/);
+  assert.deepEqual((await list.allInnerTexts()).map(text=>text.match(/Door latch|Tap|Window/)?.[0]),['Door latch','Tap','Window']);
+  assert.equal(await list.getByRole('button',{name:'Retry photo upload'}).count(),1);
+  assert.equal(await repairs.locator('textarea').isVisible(),false);
+  await page.setViewportSize({width:320,height:844});
+  assert.ok(await repairs.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  const door = list.filter({hasText:'Door latch'});
+  await door.locator('input[type=file]').setInputFiles({name:'door.png',mimeType:'image/png',buffer:Buffer.from('89504e470d0a1a0a','hex')});
+  await door.getByRole('button',{name:'Retry photo upload'}).click();
+  await door.getByRole('button',{name:'View photo'}).waitFor();
+  assert.deepEqual(calls.filter(c=>c.path.endsWith('/attach_maintenance_photo')).map(c=>c.body.p_request_id),[mine.id]);
+  assert.equal(await list.count(),3);
+  await page.setViewportSize({width:1366,height:900});
+  await button('Payments').click();
+  await button('Retry proof upload').waitFor();
+  await page.setViewportSize({width:320,height:844});
+  await context.filter({hasText:/Green Rentals.*Green Court.*A-12/}).waitFor();
+  assert.equal(await page.locator('[data-tenant-editor=paymentEditor] form').isVisible(),false);
+  await page.getByText('sample.pdf',{exact:true}).waitFor();
+  assert.ok(await page.locator('[data-tenant-payments]').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
 });
 
 test('editing a pending staff invitation keeps the other permissions and selected properties', async t => {
@@ -2518,6 +2610,11 @@ test('the mobile tenant inbox keeps old link and reference decisions above recen
     message:'Newer notice '+i,type:'reminder',is_read:true,created_at:'2026-02-01'}));
   const {page,visit} = await journey(t,{session:session(),respond(call) {
     const name = call.path.split('/').at(-1);
+    if (name === 'notifications' && call.method === 'HEAD') return {...healthy(null),count:notices.filter(n=>!n.is_read).length};
+    if (name === 'notifications' && call.method === 'PATCH' && call.url.searchParams.get('id')==='eq.'+notices[0].id) {
+      notices[0].is_read = call.body.is_read;
+      return healthy(null,204);
+    }
     if (name === 'notifications' && call.method === 'GET') {
       return healthy(call.url.searchParams.get('response_status') === 'eq.pending' ? pending : notices);
     }
@@ -2536,6 +2633,28 @@ test('the mobile tenant inbox keeps old link and reference decisions above recen
   const text = await page.locator('body').innerText();
   assert.ok(text.indexOf('Fixture Agent') > 0 && text.indexOf('Newer notice 0') > text.indexOf('Fixture Agent'));
   await measureTenantPage(t,page,'Notifications');
+  const inbox = page.locator('[data-tenant-alerts]');
+  assert.equal(await inbox.locator('[data-tenant-alert]').count(),82);
+  assert.equal(await inbox.locator('[data-decision=pending]').count(),2);
+  assert.equal(await inbox.locator('[role=button] button').count(),0);
+  assert.equal(await inbox.locator('[data-tenant-notice]').first().getAttribute('tabindex'),'0');
+  assert.match(await inbox.locator('[data-tenant-alert-count]').innerText(),/\b0\b/);
+  assert.equal(await inbox.getByRole('button',{name:'Mark All Read',exact:true}).isDisabled(),true);
+  assert.equal(await inbox.getByRole('button',{name:'Reject',exact:true}).count(),2);
+  await inbox.getByText('agent@example.invalid',{exact:true}).waitFor();
+  await inbox.getByText('Lease renewal',{exact:true}).waitFor();
+  notices[0].is_read = false;
+  await page.locator('[x-data="mushavoApp()"]').evaluate(async el=>{
+    const app = Alpine.$data(el);
+    await app.loadNotifications();
+    await app.loadUnreadCount(app.profile.id);
+  });
+  const unread = inbox.locator('[data-tenant-alert-count] strong');
+  await unread.filter({hasText:'1'}).waitFor();
+  await inbox.locator('[data-tenant-notice]').filter({hasText:'Newer notice 0'}).press('Space');
+  await unread.filter({hasText:'0'}).waitFor();
+  assert.equal(notices[0].is_read,true);
+  assert.equal(await inbox.locator('[data-decision=pending]').count(),2);
 });
 
 test('accepted admin staff countries survive an interrupted save and retry together', async t => {
@@ -2996,11 +3115,15 @@ test('tenant review requires new typing after switching reports on mobile',async
   }});
   await visit('client.html');
   const report = index => page.locator('#tenant-inspection-'+reports[index].id);
+  const reviewLink = page.locator('[data-review-link]');
+  await reviewLink.filter({hasText:'2'}).waitFor();
+  assert.equal(await reviewLink.getAttribute('href'),'#tenant-review-'+reports[0].id);
   const open = index => report(index).getByRole('button',{name:'Review & Sign'}).click();
   const input = page.getByPlaceholder('Type your full name to sign');
   const sign = page.getByRole('button',{name:'Sign Inspection',exact:true});
   await open(0);
   assert.equal(await sign.isEnabled(),false);
+  assert.equal(await report(0).getByRole('button',{name:'Hide Details'}).getAttribute('aria-expanded'),'true');
   await input.fill('First');
   await open(1);
   assert.equal(await input.inputValue(),'');
@@ -3014,6 +3137,7 @@ test('tenant review requires new typing after switching reports on mobile',async
   await input.fill('New input');
   await sign.click();
   await report(1).getByRole('button',{name:'View Details'}).waitFor();
+  await reviewLink.filter({hasText:'1'}).waitFor();
   assert.deepEqual(submitted,[{p_inspection_id:reports[1].id,p_expected_updated_at:reports[1].updated_at,p_signature_name:'New input'}]);
 });
 
@@ -3689,6 +3813,18 @@ test('tenant settings keep profile edits when a notification refreshes the landl
   await page.locator('[x-data="mushavoApp()"]').evaluate(el => Alpine.$data(el).handleRealtimeChange({table:'notifications'}));
   await page.getByText('Updated landlord',{exact:true}).waitFor();
   await measureTenantPage(t,page,'Settings');
+  const settings = page.locator('[data-tenant-settings]');
+  await settings.getByRole('button',{name:'Manage sessions',exact:true}).waitFor();
+  const landlord = settings.locator('[data-tenant-relationships] article');
+  assert.match(await landlord.innerText(),/Updated landlord/);
+  assert.equal(await landlord.getByRole('button',{name:'Drop Landlord'}).count(),0);
+  const password = settings.locator('[data-password-editor]');
+  assert.equal(await password.locator('form').isVisible(),false);
+  await password.locator('summary').press('Enter');
+  await password.locator('form').waitFor();
+  assert.equal(await password.locator('input:visible').count(),3);
+  await password.locator('summary').press('Enter');
+  assert.equal(await password.locator('form').isVisible(),false);
   assert.equal(await name.inputValue(),'Draft name');
   assert.equal(await phone.inputValue(),'200');
   await button('Cancel').click();
