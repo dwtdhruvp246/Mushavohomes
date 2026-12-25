@@ -3873,13 +3873,50 @@ test('owner can review repairs and inspections for the chosen unit across screen
   await visit('client.html');
   await button('Maintenance').click();
   const filters = page.locator('[data-list-filters=maintenance]');
-  const maintenance = filters.locator('xpath=ancestor::section[1]/..');
-  const requests = maintenance.locator('table').filter({hasText:'Kitchen plumbing'}).locator('xpath=ancestor::section[1]');
-  await maintenance.getByText('Plumbing team',{exact:true}).waitFor();
-  await maintenance.getByText('Isolated water line',{exact:true}).waitFor();
+  const maintenance = page.locator('[data-maintenance-page]');
+  const requests = maintenance.locator('[data-repair-table]');
+  const rows = requests.locator('[data-request-row]');
+  const openHistory = i=>rows.filter({hasText:repairs[i].description}).getByRole('button',{name:'History',exact:true});
+  const history = maintenance.locator('[data-request-history]');
+  const back = history.getByRole('button',{name:'Back to requests',exact:true});
+  const fits = async area=>assert.ok(await area.evaluate(el=>{
+    const box=el.getBoundingClientRect();
+    return box.height>0 && box.left>=-1 && box.right<=innerWidth+1 && el.scrollWidth<=el.clientWidth+1;
+  }));
+  await openHistory(0).waitFor();
+  assert.equal(await rows.count(),2);
+  assert.equal(await history.isVisible(),false);
   await measure(maintenance,'Maintenance');
   await measure(filters,'Filters');
   await measure(requests,'Requests');
+  await page.setViewportSize({width:320,height:844});
+  await openHistory(0).click();
+  await history.locator('[data-request-quotes]').getByText('Plumbing team',{exact:true}).waitFor();
+  await history.locator('[data-request-activity]').getByText('Isolated water line',{exact:true}).waitFor();
+  assert.match(await history.innerText(),/160[.,]50/);
+  assert.doesNotMatch(await history.innerText(),/Keys handed over|Lock team/);
+  await history.getByRole('button',{name:'Approve',exact:true}).waitFor();
+  await fits(history);
+  await back.click();
+  await openHistory(0).and(page.locator(':focus')).waitFor();
+  await page.setViewportSize({width:1366,height:900});
+  await openHistory(1).click();
+  await history.getByText('Lock team',{exact:true}).waitFor();
+  assert.match(await history.innerText(),/Keys handed over/);
+  assert.doesNotMatch(await history.innerText(),/Isolated water line|Plumbing team/);
+  assert.equal(await history.getByRole('button',{name:'Approve',exact:true}).count(),0);
+  const status = filters.locator('[x-model="maintenance.filters.status"]');
+  await status.selectOption('quote_sent');
+  await history.waitFor({state:'hidden'});
+  assert.equal(await rows.count(),1);
+  await openHistory(0).waitFor();
+  await status.selectOption('');
+  await openHistory(1).waitFor();
+  await maintenance.getByRole('button',{name:'All history',exact:true}).click();
+  await history.getByText('Plumbing team',{exact:true}).waitFor();
+  await history.getByText('Lock team',{exact:true}).waitFor();
+  for (const item of activity) assert.ok((await history.innerText()).includes(item.body));
+  await back.click();
   await button('Properties').click();
   await button('Open Units').click();
   await page.getByRole('row').filter({hasText:'C21'}).getByRole('button',{name:'View',exact:true}).click();
@@ -3888,10 +3925,43 @@ test('owner can review repairs and inspections for the chosen unit across screen
   await report.getByRole('button',{name:'Sink photo'}).waitFor();
   await measure(inspections,'Inspection records');
   await measure(report,'Latest inspection');
+  const old = page.locator('#manager-inspection-'+reports[1].id);
+  const earlier = old.locator('[data-inspection-report]');
+  assert.equal(await inspections.locator('[data-inspection-report][open]').count(),1);
+  await report.getByText('Awaiting tenant signature',{exact:true}).waitFor();
+  await report.getByRole('button',{name:'Kitchen video'}).waitFor();
+  assert.equal(await report.locator('[data-inspection-gallery] button').count(),2);
+  assert.equal(await earlier.evaluate(el=>el.open),false);
+  assert.equal(await old.getByRole('button',{name:/^(Edit|Lock Record)$/}).count(),0);
+  await page.setViewportSize({width:320,height:844});
+  const toggle = earlier.locator(':scope > summary');
+  await toggle.press('Enter');
+  assert.equal(await earlier.evaluate(el=>el.open),true);
+  assert.equal(await inspections.locator('[data-inspection-report][open]').count(),2);
+  await fits(inspections);
+  await toggle.press('Space');
   await report.getByRole('button',{name:'Edit',exact:true}).click();
-  const form = page.getByLabel('Scheduled for (local time)',{exact:true}).locator('xpath=ancestor::form[1]');
+  const form = page.locator('[data-inspection-editor]');
   await measure(form,'Inspection editor');
-  assert.equal(calls.some(c=>c.method!=='GET' && c.method!=='HEAD' && c.path.startsWith('/rest/v1/maintenance_')),false);
+  const notes = form.getByLabel('Summary notes',{exact:true});
+  assert.equal(await notes.inputValue(),'Check sink');
+  await notes.fill('Inspect trap again');
+  const upload = form.locator('[data-inspection-upload]');
+  const picker = upload.locator('input[type=file]');
+  assert.equal(await picker.isVisible(),false);
+  await upload.locator('summary').press('Enter');
+  await picker.setInputFiles({name:'sink.png',mimeType:'image/png',buffer:Buffer.from('89504e470d0a1a0a','hex')});
+  await fits(form);
+  await upload.locator('summary').click();
+  assert.equal(await picker.isVisible(),false);
+  await upload.locator('summary').getByText('sink.png',{exact:true}).waitFor();
+  await upload.locator('summary').click();
+  assert.equal(await picker.evaluate(el=>el.files[0].name),'sink.png');
+  assert.equal(await notes.inputValue(),'Inspect trap again');
+  await form.getByRole('button',{name:'Cancel',exact:true}).click();
+  await form.waitFor({state:'detached'});
+  assert.equal(calls.some(c=>c.method!=='GET' && c.method!=='HEAD' &&
+    (c.path.startsWith('/rest/v1/maintenance_') || c.path.endsWith('/save_inspection_version'))),false);
 });
 
 test('inspection appointment keeps the local time when saved, reopened and cleared', async t => {
@@ -4449,7 +4519,7 @@ for (const [kind,role] of [
   ['PMC leader','management_leader'], ['PMC staff','management_staff'], ['tenant','tenant'],
   ['super admin','super_admin'], ['admin staff','admin_staff']
 ]) {
-  async function openAccount(t, dashboard = false) {
+  async function openAccount(t, dashboard = false, repairs = false) {
     const admin = ['super_admin','admin_staff'].includes(role);
     const owner = {id:role === 'landlord' ? user.id : randomUUID(),full_name:'Fixture Owner'};
     const profile = {id:user.id,role,email:user.email,full_name:'Fixture Member',country_id:country.id};
@@ -4466,6 +4536,11 @@ for (const [kind,role] of [
       country_id:country.id,subscription_status:'active',company_name:'Fixture Company'};
     const grant = {id:randomUUID(),landlord_id:owner.id,landlord:owner,staff_profile_id:user.id,status:'approved',
       all_properties:true,can_view_properties:true,can_view_units:true};
+    if (repairs) Object.assign(grant,{
+      can_view_leases:true,can_manage_maintenance:kind!=='personal staff',
+      can_create_maintenance:kind==='IPM' || kind==='PMC leader',
+      can_assign_maintenance:kind==='PMC leader'
+    });
     const tables = {
       properties:[property],admin_staff_country_assignments:[{country_id:country.id,staff_profile_id:user.id}],
       landlord_subscriptions:[{landlord_id:owner.id,status:'active',expires_at:'2099-01-01',
@@ -4474,7 +4549,19 @@ for (const [kind,role] of [
       management_landlord_permissions:[{...grant,management_company_id:company.id}],
       management_staff_permissions:[{...grant,company,management_company_id:company.id}]
     };
-    if (kind === 'IPM') {
+    if (repairs) {
+      const unit = {id:randomUUID(),property_id:property.id,properties:property,unit_number:'Suite 21',
+        bedrooms:2,bathrooms:1,status:'occupied'};
+      const lease = {id:randomUUID(),unit_id:unit.id,tenant_id:randomUUID(),landlord_id:owner.id,
+        start_date:'2025-01-01',end_date:'2099-12-31',status:'active'};
+      tables.units = [unit];
+      tables.leases = [lease];
+      tables.property_inspections = [{id:randomUUID(),unit_id:unit.id,tenant_id:lease.tenant_id,lease_id:lease.id,
+        landlord_id:owner.id,property_id:property.id,status:'draft',inspection_type:'routine',
+        created_at:'2026-02-10',summary_notes:'Test kitchen seals'}];
+      tables.maintenance_requests = grant.can_manage_maintenance ? [{id:randomUUID(),unit_id:unit.id,lease_id:lease.id,
+        landlord_id:owner.id,description:'Replace kitchen seals',priority:'high',status:'open',created_at:'2026-02-11'}] : [];
+    } else if (kind === 'IPM') {
       tables.staff_permissions.push({...grant,id:randomUUID(),landlord_id:otherOwner.id,landlord:otherOwner});
       tables.properties.push({...property,id:randomUUID(),name:'Second Court',landlord_id:otherOwner.id});
     }
@@ -4495,6 +4582,12 @@ for (const [kind,role] of [
     }
     const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
       const name = call.path.split('/').pop();
+      if (repairs && name === 'unit_assigned_staff') return healthy([]);
+      if (repairs && name === 'maintenance_assignable_units') return healthy([{unit_id:tables.units[0].id}]);
+      if (repairs && name === 'maintenance_assignable_staff') return healthy([
+        {profile_id:randomUUID(),unit_id:tables.units[0].id,full_name:'Assigned technician'},
+        {profile_id:randomUUID(),unit_id:randomUUID(),full_name:'Other unit technician'}
+      ]);
       if (kind === 'IPM' && name === 'switch_staff_landlord') {
         assert.equal(call.body.p_landlord_id,otherOwner.id);
         profile.landlord_id = otherOwner.id;
@@ -4517,6 +4610,56 @@ for (const [kind,role] of [
     await language.waitFor();
     await page.evaluate(() => document.fonts.ready);
     return {page,shell,header,language,owner,otherOwner,admin,calls};
+  }
+
+  if (['IPM','PMC leader','PMC staff','personal staff'].includes(kind)) {
+    test('UI9 inspection and repair actions respect the grants for '+kind, async t => {
+      const {page,shell,calls} = await openAccount(t,false,true);
+      const canManage = kind !== 'personal staff';
+      const canAssign = kind === 'PMC leader';
+      const button = (root,name) => root.getByRole('button',{name,exact:true});
+      const menu = name => button(shell.locator('#landlord-staff-sidebar'),name).click();
+      const fits = async area => {
+        await page.setViewportSize({width:320,height:844});
+        assert.ok(await area.evaluate(el=>{
+          const r=el.getBoundingClientRect();
+          return r.height>0 && r.left>=-1 && r.right<=innerWidth+1 && el.scrollWidth<=el.clientWidth+1;
+        }), kind+' on mobile');
+        await page.setViewportSize({width:1366,height:900});
+      };
+      await page.setViewportSize({width:1366,height:900});
+      await menu('Properties');
+      await button(shell,'Open Units').click();
+      await button(shell.getByRole('row').filter({hasText:'Suite 21'}),'View').click();
+      const inspections = shell.locator('[data-unit-inspections]');
+      const report = inspections.locator('[data-inspection-card]');
+      await report.getByText('Test kitchen seals',{exact:true}).waitFor();
+      assert.equal(await button(inspections,'Routine Inspection').isVisible(),canManage);
+      assert.equal(await button(report,'Edit').isVisible(),canManage);
+      assert.equal(await button(report,'Lock Record').isVisible(),canManage);
+      assert.equal(await button(report,'Create revision').isVisible(),false);
+      assert.equal(await button(report,'Sign Inspection').isVisible(),false);
+      await fits(inspections);
+
+      await menu('Maintenance');
+      const repairs = shell.locator('[data-maintenance-page]');
+      const row = repairs.locator('[data-request-row]').filter({hasText:'Replace kitchen seals'});
+      await repairs.waitFor();
+      if (canManage) await row.waitFor();
+      else assert.equal(await row.count(),0);
+      assert.equal(await button(repairs,'Add Maintenance').isVisible(),kind==='IPM' || canAssign);
+      assert.equal(await repairs.locator('[x-model="maintenance.filters.assignedTo"]').isVisible(),canAssign);
+      assert.equal(await button(row,'Update').isVisible(),canAssign);
+      assert.equal(await button(row,'Delete').isVisible(),false);
+      assert.equal(calls.some(c=>c.path.endsWith('/maintenance_assignable_staff')),canAssign);
+      await fits(repairs);
+      if (canAssign) {
+        await button(row,'Update').click();
+        const staff = repairs.locator('[x-model="maintenance.editForm.assignedTo"]');
+        await staff.waitFor();
+        assert.deepEqual(await staff.locator('option').allTextContents(),['Unassigned','Assigned technician']);
+      }
+    });
   }
 
   test('UI1/UI2 compact controls and navigation for '+kind, async t => {
