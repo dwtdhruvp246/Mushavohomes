@@ -5637,7 +5637,7 @@
                     </div>
 
                     <div data-payment-tabs class="border-b border-slate-200">
-                      <button class="border-b-2 px-3 py-2 text-sm font-semibold" type="button" :aria-pressed="payments.activeTab === 'rent_due'" :class="payments.activeTab === 'rent_due' ? 'border-emerald-500 text-emerald-700' : 'border-transparent text-slate-500 hover:text-slate-900'" @click="payments.activeTab = 'rent_due'">Pending Rent <span class="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-700" x-text="pendingRentPayments().length"></span></button>
+                      <button class="border-b-2 px-3 py-2 text-sm font-semibold" type="button" :aria-pressed="payments.activeTab === 'rent_due'" :class="payments.activeTab === 'rent_due' ? 'border-emerald-500 text-emerald-700' : 'border-transparent text-slate-500 hover:text-slate-900'" @click="payments.activeTab = 'rent_due'">Pending Rent <span class="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-700" x-text="payments.checkingRent ? '…' : pendingRentPayments().length"></span></button>
                       <button class="border-b-2 px-3 py-2 text-sm font-semibold" type="button" :aria-pressed="payments.activeTab === 'pending'" :class="payments.activeTab === 'pending' ? 'border-emerald-500 text-emerald-700' : 'border-transparent text-slate-500 hover:text-slate-900'" @click="payments.activeTab = 'pending'">Pending Submissions <span class="ml-1 rounded-full bg-sky-100 px-2 py-0.5 text-xs text-sky-700" x-text="payments.pendingSubmissions.length"></span></button>
                       <button class="border-b-2 px-3 py-2 text-sm font-semibold" type="button" :aria-pressed="payments.activeTab === 'verified'" :class="payments.activeTab === 'verified' ? 'border-emerald-500 text-emerald-700' : 'border-transparent text-slate-500 hover:text-slate-900'" @click="payments.activeTab = 'verified'">Verified Payments</button>
                     </div>
@@ -5654,22 +5654,22 @@
                       <summary class="cursor-pointer font-semibold" x-text="'Ended leases needing review (' + payments.endedReview.length + ') — excluded from totals'"></summary>
                       <ul class="mt-2 space-y-1"><template x-for="item in payments.endedReview" :key="item.id"><li x-text="item.label"></li></template></ul>
                     </details>
-                    <div x-show="payments.loading || payments.activeRows.length || payments.endedRows.length" class="rounded-xl border border-slate-200 bg-white shadow-soft">
-                      <dl data-pending-summary>
-                        <div><dt>Total Pending Rent</dt><dd class="font-bold text-amber-700" x-text="pendingRentTotals()"></dd></div>
-                        <div><dt>Tenants</dt><dd class="font-bold text-slate-900" x-text="pendingRentStats().tenants"></dd></div>
-                        <div><dt>Rent Periods</dt><dd class="font-bold text-slate-900" x-text="pendingRentStats().periods"></dd></div>
-                        <div><dt>Proofs to Review</dt><dd class="font-bold text-sky-700" x-text="pendingRentStats().awaitingReview"></dd></div>
+                    <div x-show="payments.checkingRent || payments.activeRows.length || payments.endedRows.length" class="rounded-xl border border-slate-200 bg-white shadow-soft">
+                      <dl data-pending-summary :aria-busy="payments.checkingRent">
+                        <div><dt>Total Pending Rent</dt><dd class="font-bold text-amber-700" x-text="payments.checkingRent ? 'Loading...' : pendingRentTotals()"></dd></div>
+                        <div><dt>Tenants</dt><dd class="font-bold text-slate-900" x-text="payments.checkingRent ? '—' : pendingRentStats().tenants"></dd></div>
+                        <div><dt>Rent Periods</dt><dd class="font-bold text-slate-900" x-text="payments.checkingRent ? '—' : pendingRentStats().periods"></dd></div>
+                        <div><dt>Proofs to Review</dt><dd class="font-bold text-sky-700" x-text="payments.checkingRent ? '—' : pendingRentStats().awaitingReview"></dd></div>
                       </dl>
                     </div>
 
-                    <section x-show="payments.loading || payments.activeRows.length || payments.endedRows.length || (!payments.error && !payments.endedError && !payments.activeReview.length && !payments.endedReview.length)" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
-                      <div data-rent-caption x-show="payments.loading || payments.activeRows.length || payments.endedRows.length" class="border-b border-slate-200">
+                    <section x-show="payments.checkingRent || payments.activeRows.length || payments.endedRows.length || (!payments.error && !payments.endedError && !payments.activeReview.length && !payments.endedReview.length)" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
+                      <div data-rent-caption x-show="payments.checkingRent || payments.activeRows.length || payments.endedRows.length" class="border-b border-slate-200">
                         <h2 class="text-sm font-semibold text-slate-900">Pending Rent Details</h2>
                         <p class="text-xs text-slate-500">Amounts are reduced only by verified rent payments. Submitted proofs awaiting approval are shown separately.</p>
                       </div>
                       <div class="overflow-x-auto">
-                        <table :aria-busy="payments.loading" class="min-w-[1050px] w-full divide-y divide-slate-200 text-left text-[13px]">
+                        <table :aria-busy="payments.checkingRent" class="min-w-[1050px] w-full divide-y divide-slate-200 text-left text-[13px]">
                           <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                             <tr>
                               <th class="px-4 py-3 font-semibold">Tenant</th>
@@ -5684,7 +5684,7 @@
                             </tr>
                           </thead>
                           <tbody class="divide-y divide-slate-200">
-                            <template x-if="!payments.loading && pendingRentPayments().length === 0">
+                            <template x-if="!payments.checkingRent && pendingRentPayments().length === 0">
                               <tr><td class="px-4 py-8 text-center text-sm text-slate-500" colspan="9">No pending rent payments.</td></tr>
                             </template>
                             <template x-for="row in pendingRentPayments()" :key="row.id">
@@ -8898,6 +8898,7 @@
           endedReview: [],
           endedError: '',
           endedRequest: 0,
+          checkingRent: false,
           leases: [],
           manualDraftSequence: 0,
           manualForm: newManualPaymentForm(),
@@ -9617,7 +9618,8 @@
               if (mutation.type === 'attributes' && target?.tagName !== 'TH') continue;
               const table = target?.closest(selector);
               if (table) {
-                if (!table.dataset.sorting && (target.closest('thead, tbody') || target === table)) queue(table);
+                // Sorting moves body rows. Translated headings still need to update the mobile labels.
+                if (target.closest('thead') || (!table.dataset.sorting && (target.closest('tbody') || target === table))) queue(table);
               } else if (mutation.type === 'childList') {
                 for (const node of mutation.addedNodes) {
                   if (!(node instanceof Element)) continue;
@@ -16859,6 +16861,7 @@
           if (!this.canViewPayments()) return;
 
           const endedRequest = ++this.payments.endedRequest;
+          this.payments.checkingRent = true;
           const scope = this.paymentLeaseScope();
           this.payments.endedRows = [];
           this.payments.endedReview = [];
@@ -16888,6 +16891,9 @@
 
           const firstError = pendingResult.error || verifiedResult.error || leasesResult.error;
           if (firstError) {
+            if (endedRequest !== this.payments.endedRequest) return;
+            this.payments.checkingRent = false;
+            this.payments.endedError = '';
             this.payments.error = firstError.message;
             this.finishDataLoad('payments', this.payments);
             return;
@@ -16928,6 +16934,7 @@
           }
           this.finishDataLoad('payments', this.payments);
           await this.loadEndedRent(endedRequest);
+          if (endedRequest === this.payments.endedRequest) this.payments.checkingRent = false;
         },
 
         async loadEndedRent(request) {

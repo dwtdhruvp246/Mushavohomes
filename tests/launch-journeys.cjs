@@ -87,9 +87,12 @@ async function measureLedger(t,page,section,name) {
   const sizes = {};
   for (const width of [320,360,390,768,1024,1366]) {
     await page.setViewportSize({width,height:width<768?844:900});
-    sizes[width] = await section.evaluate(async el=>{
+    await page.evaluate(async ()=>{
       await document.fonts.ready;
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    });
+    const ready = section.filter({visible:true,hasNot:page.locator('[aria-busy=true]')});
+    sizes[width] = await ready.evaluate(el=>{
       const box = el.getBoundingClientRect();
       return [Math.round(box.height), Math.max(0,el.scrollWidth-el.clientWidth,Math.ceil(-box.left),Math.ceil(box.right-innerWidth))];
     });
@@ -3225,10 +3228,29 @@ test('pending rent distinguishes exact proof from one cent short and keeps both 
   const rent = page.getByRole('heading',{name:'Pending Rent Details',exact:true}).locator('xpath=ancestor::section[1]');
   await measureLedger(t,page,rent,'Pending balances');
   const summary = page.locator('[data-pending-summary]');
-  await measureLedger(t,page,summary,'Rent summary');
+  await measureLedger(t,page,summary.filter({hasText:'Currency unrecorded (2)'}),'Rent summary');
   const payments = page.locator('[data-owner-payments]');
   await measureLedger(t,page,payments,'Payments');
-  assert.deepEqual(await summary.locator('dd').allTextContents(),['Currency unrecorded (2)','2','2','2']);
+  const loaded = summary.filter({hasText:'Currency unrecorded (2)'});
+  await loaded.waitFor();
+  assert.deepEqual(await loaded.locator('dd').allTextContents(),['Currency unrecorded (2)','2','2','2']);
+  await page.setViewportSize({width:768,height:900});
+  const resume = Promise.withResolvers();
+  await page.route(api.origin+'/rest/v1/rpc/get_active_rent_periods**',async route=>{
+    await resume.promise;
+    return route.fallback();
+  });
+  try {
+    await payments.getByRole('button',{name:'Refresh',exact:true}).click();
+    await summary.getByText('Loading...',{exact:true}).waitFor();
+    assert.equal(await summary.getAttribute('aria-busy'),'true');
+    assert.deepEqual(await summary.locator('dd').allTextContents(),['Loading...','—','—','—']);
+    assert.equal(await rent.getByText('No pending rent payments.',{exact:true}).isVisible(),false);
+  } finally {
+    resume.resolve();
+  }
+  await loaded.waitFor();
+  assert.deepEqual(await loaded.locator('dd').allTextContents(),['Currency unrecorded (2)','2','2','2']);
   await page.setViewportSize({width:320,height:800});
   const row = rent.getByRole('row').filter({hasText:'Partial proof'});
   await row.getByRole('button',{name:'Show details'}).waitFor();
@@ -4485,7 +4507,16 @@ for (const [kind,role] of [
     }
     for (const [code,heading] of [['ms','Bilik Tidur'],['zh','卧室'],['en','Bedrooms']]) {
       await language.selectOption(code);
-      await row.locator('td[data-label="'+heading+'"]').waitFor();
+      try {
+        await row.locator('td[data-label="'+heading+'"]').waitFor();
+      } catch (error) {
+        t.diagnostic('Unit labels '+JSON.stringify(await table.evaluateAll(tables=>tables.map(el=>({
+          language:document.documentElement.lang,
+          headings:Array.from(el.tHead.rows[0].cells,c=>c.textContent.trim()),
+          rows:Array.from(el.tBodies[0].rows,r=>[r.hasAttribute('data-expanded'),Array.from(r.cells,c=>c.dataset.label)])
+        })))));
+        throw error;
+      }
       assert.ok(await table.evaluate(el=>el.parentElement.scrollWidth<=el.parentElement.clientWidth+1));
     }
     await row.getByRole('button',{name:'Hide details'}).click();
