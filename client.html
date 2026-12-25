@@ -1545,6 +1545,184 @@
       [data-tenant-relationships] dt { max-width: none; }
       [data-tenant-relationships] dd { text-align: left; }
     }
+
+    /* Maintenance keeps the active request list in place while its history is open. */
+    [data-maintenance-page], [data-request-history] {
+      display: grid;
+      grid-template-columns: minmax(0,1fr);
+      gap: .75rem;
+      overflow-wrap: anywhere;
+    }
+    [data-maintenance-page] > section, [data-request-history] > section { min-width: 0; }
+    #landlord-staff-shell [data-maintenance-heading], [data-history-intro] { padding: .625rem .75rem; }
+    [data-repair-tools], [data-history-top] {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: .5rem 1rem;
+    }
+    [data-repair-tools] > div, [data-history-top] > div { min-width: 0; }
+    [data-repair-tools] > div + div { gap: .375rem; }
+    [data-repair-tools] button { padding-inline: .625rem; }
+    [data-maintenance-page] [aria-controls="repair-history"][aria-expanded=true] {
+      background: #ecfdf5;
+      border-color: #059669;
+      color: #065f46;
+    }
+    [data-maintenance-page] [data-list-filters] {
+      display: grid;
+      margin-top: .5rem;
+      grid-template-columns: repeat(2,minmax(0,1fr));
+      gap: .5rem;
+    }
+    [data-maintenance-page] [data-list-filters] > label { min-width: 0; max-width: none; }
+    [data-maintenance-page] [data-list-filters] label > span { margin-bottom: .125rem; font-size: .8125rem; }
+    [data-maintenance-page] [data-list-filters] select { min-width: 0; max-width: 100%; padding-inline: .5rem; }
+    [data-maintenance-page] table :is(th, td) { overflow-wrap: anywhere; }
+    [data-maintenance-page] table td > span.rounded-full { display: inline-flex; max-width: 100%; padding-inline: .5rem; }
+    [data-maintenance-page] table :is(button, summary) { min-height: var(--control-height); }
+    [data-request-row] form { max-width: 100%; padding: .5rem; margin-block: .375rem; }
+    [data-request-row] form input { max-width: 100%; }
+    [data-quote-summary] { margin-top: .25rem; color: #475569; }
+    [data-request-history] { scroll-margin-top: 1rem; }
+    [data-request-history]:focus-visible { outline: 2px solid #047857; outline-offset: 2px; }
+    [data-history-top] > div { flex: 1 1 14rem; }
+    [data-repair-notes] > div { margin-top: .375rem; }
+    [data-repair-notes] dt { color: #475569; font-weight: 600; }
+    [data-repair-notes] dd { white-space: pre-wrap; }
+    :is([data-request-activity],[data-request-quotes]) > div:first-child { padding: .5rem .75rem; background: #f8fafc; }
+    #landlord-staff-shell [data-maintenance-page] .fixed form { gap: .625rem .875rem; }
+    [data-maintenance-page] .fixed form > label { min-width: 0; }
+    [data-maintenance-page] .fixed form :is(input,select,textarea) { min-width: 0; max-width: 100%; }
+    #landlord-staff-shell [data-maintenance-page] .fixed textarea { min-height: 4.5rem; }
+    #landlord-staff-shell [data-unit-repairs] .divide-y > div { padding: .5rem .75rem; }
+    [data-unit-repairs] .divide-y .flex > p { flex: 1 1 8rem; }
+    [data-unit-repairs] .divide-y .flex > .flex { flex-wrap: wrap; max-width: 100%; }
+    [data-unit-repairs] button { min-height: var(--control-height); }
+    .fixed.inset-0 > [data-unit-repair-dialog] > dl { gap: .5rem; }
+    .fixed.inset-0 > [data-unit-repair-dialog] > dl > div { padding: .375rem .625rem; }
+    [data-unit-repair-dialog] > dl + div { margin-top: .625rem; }
+    @media (max-width: 47.999rem) {
+      [data-maintenance-page] [data-list-filters]:not([data-assignment]) > label:nth-child(3) { grid-column: 1 / -1; }
+      [data-maintenance-page] table[data-cards] tbody tr { gap: .375rem .625rem; padding: .625rem; }
+      [data-maintenance-page] table[data-cards] td[data-actions] { gap: .375rem; }
+      [data-maintenance-page] table[data-cards] td[data-actions] :is(button,summary) { padding-inline: .5rem; }
+      [data-repair-table] td:first-child:has(form) { grid-column: 1 / -1; }
+    }
+    @media (min-width: 48rem) {
+      [data-maintenance-page] [data-list-filters] { grid-template-columns: 1fr .85fr 1.35fr; }
+      [data-maintenance-page] [data-list-filters][data-assignment] { grid-template-columns: 1fr .85fr 1.25fr 1fr; }
+      [data-maintenance-page] table :is(th,td) { padding: .5rem; }
+      [data-maintenance-page] table th { text-transform: none; letter-spacing: normal; }
+      [data-maintenance-page] table td:not([colspan]) { min-width: 3rem; }
+      [data-repair-table] td:first-child { width: 24%; }
+      [data-repair-notes] > div { display: grid; grid-template-columns: minmax(0,10rem) minmax(0,1fr); gap: .625rem; }
+      #landlord-staff-shell [data-maintenance-page] table td[data-actions] > div.flex { min-width: 9rem; max-width: 13rem; gap: .375rem; }
+      [data-maintenance-page] table td[data-actions] :is(button,summary) { padding-inline: .5rem; }
+    }
+    @media (min-width: 48rem) and (max-width: 74.999rem) {
+      [data-maintenance-page] table :is(th,td) { padding-inline: .375rem; }
+      [data-maintenance-page] table td > span.rounded-full { padding-inline: .375rem; }
+    }
+    @media (min-width: 80rem) {
+      [data-maintenance-page] [data-list-filters] { max-width: 58rem; }
+      #landlord-staff-shell [data-maintenance-page] table td[data-actions] > div.flex { min-width: 13.5rem; max-width: 18rem; }
+    }
+
+    /* Keep report status and signature visible when earlier inspections are closed. */
+    [data-inspection-toolbar] > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    [data-inspection-toolbar] button { padding: .375rem .5rem; }
+    [data-inspection-records] { grid-template-columns: minmax(0, 1fr); }
+    [data-inspection-card] { scroll-margin-top: 7rem; padding: .25rem .625rem; }
+    [data-inspection-card]:has([data-inspection-report][open]) { border-color: #99d9ca; }
+    [data-unit-inspections] summary, [data-inspection-upload] summary {
+      min-height: var(--control-height);
+      padding-block: .375rem;
+      cursor: pointer;
+    }
+    [data-inspection-report] > summary {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: .125rem .5rem;
+      align-items: center;
+    }
+    [data-inspection-report] > summary::-webkit-details-marker { display: none; }
+    [data-inspection-report] > summary::after {
+      content: "▾" / "";
+      grid-area: 1 / 2;
+      color: #047857;
+      font-size: 1.125rem;
+    }
+    [data-inspection-report][open] > summary::after { transform: rotate(180deg); }
+    [data-inspection-heading] { display: flex; flex-wrap: wrap; align-items: center; gap: .125rem .625rem; }
+    [data-inspection-heading] > span { min-width: 0; }
+    [data-inspection-note] { grid-column: 1 / -1; }
+    [data-inspection-report]:not([open]) [data-inspection-note] {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    [data-inspection-report] dl { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin-top: 0; }
+    [data-inspection-report] dl > div { margin-block: 0; align-items: baseline; gap: .5rem; }
+    [data-inspection-report] dt { flex: none; max-width: 48%; }
+    [data-inspection-room-list] > div { margin: 0 0 .5rem; }
+    [data-inspection-gallery] { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .375rem; }
+    [data-inspection-gallery] > div { min-width: 0; padding-block: .25rem; max-width: 100%; }
+    [data-inspection-gallery] button {
+      display: block;
+      width: 100%;
+      padding: .375rem .625rem;
+      min-height: var(--control-height);
+      overflow-wrap: anywhere;
+      text-align: left;
+      color: #047857;
+    }
+    [data-inspection-gallery] > div > span { display: block; margin-top: .125rem; }
+    [data-unit-inspections] article > div[data-inspection-actions] { margin-top: 0; align-items: center; gap: .25rem .5rem; }
+    [data-inspection-actions] :is(a, button) { min-height: var(--control-height); padding-block: .375rem; display: inline-flex; align-items: center; }
+    [data-inspection-actions] button { padding-inline: .625rem; }
+
+    /* Preserve the native file input while the optional attachment fields are closed. */
+    #landlord-staff-shell [data-inspection-editor] {
+      display: grid;
+      grid-template-columns: minmax(0,1fr);
+      gap: .625rem;
+      margin-top: .625rem;
+      padding: .75rem;
+    }
+    #landlord-staff-shell [data-inspection-editor] > * { min-width: 0; margin-block: 0; }
+    [data-inspection-editor] .grid { gap: .5rem .625rem; }
+    [data-inspection-editor] :is(button, select, input) { min-width: 0; max-width: 100%; }
+    [data-inspection-editor] input[type=datetime-local] { width: 100%; padding-inline: .375rem; }
+    [data-inspection-editor] textarea { min-height: 4.25rem; padding: .5rem .625rem; }
+    [data-inspection-rooms] { padding: .375rem .625rem .625rem; }
+    [data-inspection-rooms] > div:first-child { margin-bottom: .375rem; gap: .25rem .5rem; }
+    [data-inspection-room] { grid-template-columns: minmax(0,1fr) minmax(0,1.2fr); }
+    [data-inspection-room] button { justify-self: end; }
+    [data-inspection-room] + [data-inspection-room] { margin-top: .5rem; padding-top: .5rem; border-top: 1px solid #e2e8f0; }
+    [data-inspection-upload] { border-block: 1px solid #cbd5e1; }
+    [data-inspection-upload] summary > span + span { margin-left: .5rem; font-weight: 500; color: #475569; }
+    [data-inspection-upload] > label { margin-block: .5rem; }
+    @media (max-width: 30rem) {
+      [data-inspection-toolbar] button { padding-inline: .25rem; }
+      [data-inspection-editor] > div:last-child { flex-direction: row; flex-wrap: wrap; justify-content: end; }
+      [data-inspection-editor] > div:last-child button { padding-inline: .625rem; }
+    }
+    @media (min-width: 36rem) {
+      [data-inspection-gallery] { grid-template-columns: repeat(auto-fill,minmax(min(100%,11rem),1fr)); }
+      [data-inspection-editor] > .grid { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: end; }
+      [data-inspection-room] { grid-template-columns: minmax(0,1fr) minmax(0,1fr) minmax(0,1.5fr) auto; }
+      [data-inspection-upload] > .grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+      [data-inspection-upload] > .grid > label:last-child { grid-column: 1 / -1; }
+    }
+    @media (min-width: 80rem) {
+      [data-inspection-editor] > [data-inspection-schedule] { grid-template-columns: minmax(0,1fr) minmax(0,.9fr) repeat(2,minmax(0,1.3fr)); }
+      [data-inspection-upload] > .grid { grid-template-columns: minmax(0,.8fr) minmax(0,1fr) minmax(0,1.3fr); }
+      [data-inspection-upload] > .grid > label:last-child { grid-column: auto; }
+      [data-inspection-card] { display: grid; grid-template-columns: minmax(0,1fr) auto; column-gap: .875rem; align-items: start; }
+      [data-unit-inspections] article > div[data-inspection-actions] { justify-content: end; max-width: 18rem; }
+    }
   </style>
 </head>
 <body class="min-h-screen overflow-x-hidden bg-slate-50 text-slate-900 antialiased">
@@ -4851,9 +5029,9 @@
                       </template>
 
                     <template x-if="propertyUnit.detailMode === 'inspection' && canManageInspections()">
-                      <form tabindex="-1" x-init="$nextTick(() => $el.focus())" class="mt-5 space-y-4 rounded-xl border border-emerald-100 bg-emerald-50/60 p-4" @submit.prevent="saveInspection()">
+                      <form data-inspection-editor tabindex="-1" x-init="$nextTick(() => $el.focus())" class="mt-5 space-y-4 rounded-xl border border-emerald-100 bg-emerald-50/60 p-4" @submit.prevent="saveInspection()">
                         <p x-show="propertyUnit.inspectionForm.revisionNumber > 1" class="text-sm text-slate-600">This revision needs its own tenant signature. The previous version and its evidence stay unchanged.</p>
-                        <div class="grid gap-3 lg:grid-cols-4">
+                        <div data-inspection-schedule class="grid gap-3 lg:grid-cols-4">
                           <label class="block">
                             <span class="mb-2 block text-sm font-medium text-slate-700">Inspection type</span>
                             <select class="w-full rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="propertyUnit.inspectionForm.type" required>
@@ -4906,23 +5084,23 @@
                           </label>
                         </div>
 
-                        <section class="rounded-lg border border-slate-200 bg-white p-3">
+                        <section data-inspection-rooms class="rounded-lg border border-slate-200 bg-white p-3">
                           <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
                             <h4 class="text-sm font-semibold text-slate-900">Room-by-room condition</h4>
                             <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="addInspectionRoomCondition()">Add Room</button>
                           </div>
                           <div class="space-y-3">
                             <template x-for="(room, index) in propertyUnit.inspectionForm.roomConditions" :key="index">
-                              <div class="grid gap-2 lg:grid-cols-[1fr_0.8fr_2fr_auto]">
-                                <input class="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" x-model.trim="room.room" placeholder="Room">
-                                <select class="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="room.condition">
+                              <div data-inspection-room class="grid gap-2 lg:grid-cols-[1fr_0.8fr_2fr_auto]">
+                                <input class="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" x-model.trim="room.room" aria-label="Room" placeholder="Room">
+                                <select class="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="room.condition" aria-label="Condition">
                                   <option value="excellent">Excellent</option>
                                   <option value="good">Good</option>
                                   <option value="fair">Fair</option>
                                   <option value="poor">Poor</option>
                                   <option value="damaged">Damaged</option>
                                 </select>
-                                <input class="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" x-model.trim="room.notes" placeholder="Condition notes">
+                                <input class="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" x-model.trim="room.notes" aria-label="Condition notes" placeholder="Condition notes">
                                 <button class="rounded-lg border border-red-200 bg-white px-3 py-2 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-40" type="button" @click="removeInspectionRoomCondition(index)" :disabled="propertyUnit.inspectionForm.roomConditions.length === 1">Remove</button>
                               </div>
                             </template>
@@ -4940,29 +5118,35 @@
                           </label>
                         </div>
 
-                        <div class="grid gap-3 lg:grid-cols-[0.8fr_1fr_1.2fr]">
+                        <details data-inspection-upload>
+                          <summary class="text-sm font-semibold text-emerald-700">
+                            <span>Add evidence</span>
+                            <span data-i18n-ignore x-show="propertyUnit.inspectionForm.evidenceFile" x-text="propertyUnit.inspectionForm.evidenceFile?.name"></span>
+                          </summary>
+                          <div class="grid gap-3 lg:grid-cols-[0.8fr_1fr_1.2fr]">
+                            <label class="block">
+                              <span class="mb-2 block text-sm font-medium text-slate-700">Evidence type</span>
+                              <select class="w-full rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="propertyUnit.inspectionForm.evidenceKind">
+                                <option value="photo">Photo</option>
+                                <option value="video">Video</option>
+                                <option value="document">Document</option>
+                                <option value="deduction_evidence">Deduction evidence</option>
+                              </select>
+                            </label>
+                            <label class="block">
+                              <span class="mb-2 block text-sm font-medium text-slate-700">Room name</span>
+                              <input class="w-full rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" x-model.trim="propertyUnit.inspectionForm.evidenceRoomName">
+                            </label>
+                            <label class="block">
+                              <span class="mb-2 block text-sm font-medium text-slate-700">Photo, video, or file</span>
+                              <input class="w-full rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,application/pdf" @change="handleInspectionEvidenceChange($event)">
+                            </label>
+                          </div>
                           <label class="block">
-                            <span class="mb-2 block text-sm font-medium text-slate-700">Evidence type</span>
-                            <select class="w-full rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="propertyUnit.inspectionForm.evidenceKind">
-                              <option value="photo">Photo</option>
-                              <option value="video">Video</option>
-                              <option value="document">Document</option>
-                              <option value="deduction_evidence">Deduction evidence</option>
-                            </select>
+                            <span class="mb-2 block text-sm font-medium text-slate-700">Evidence caption</span>
+                            <input class="w-full rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" x-model.trim="propertyUnit.inspectionForm.evidenceCaption">
                           </label>
-                          <label class="block">
-                            <span class="mb-2 block text-sm font-medium text-slate-700">Room name</span>
-                            <input class="w-full rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" x-model.trim="propertyUnit.inspectionForm.evidenceRoomName">
-                          </label>
-                          <label class="block">
-                            <span class="mb-2 block text-sm font-medium text-slate-700">Photo, video, or file</span>
-                            <input class="w-full rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,application/pdf" @change="handleInspectionEvidenceChange($event)">
-                          </label>
-                        </div>
-                        <label class="block">
-                          <span class="mb-2 block text-sm font-medium text-slate-700">Evidence caption</span>
-                          <input class="w-full rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" x-model.trim="propertyUnit.inspectionForm.evidenceCaption">
-                        </label>
+                        </details>
 
                         <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                           <button class="rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="propertyUnit.detailMode = ''">Cancel</button>
@@ -5100,48 +5284,59 @@
                           </div>
                         </template>
                       </div>
-                      <template x-if="!propertyUnit.detailLoading && propertyUnit.inspections.length === 0">
+                      <p x-show="propertyUnit.detailLoading && !propertyUnit.inspections.length" class="text-sm text-slate-500" role="status">Loading...</p>
+                      <template x-if="!propertyUnit.detailLoading && !propertyUnit.error && propertyUnit.inspections.length === 0">
                         <p class="text-sm text-slate-500">No inspection records yet.</p>
                       </template>
-                      <div x-show="propertyUnit.inspections.length > 0" class="mt-2 grid gap-2 lg:grid-cols-2">
+                      <div data-inspection-records x-show="propertyUnit.inspections.length > 0" class="mt-2 grid gap-2 lg:grid-cols-2">
                         <template x-for="inspection in propertyUnit.inspections" :key="inspection.id">
-                          <article :id="'manager-inspection-' + inspection.id" class="rounded-lg border border-slate-200 bg-white p-3">
-                            <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                              <div>
-                                <p class="text-sm font-semibold text-slate-900" x-text="inspectionTypeLabel(inspection.inspection_type)"></p>
-                                <p class="mt-1 text-xs text-slate-500" x-text="inspectionDateLabel(inspection)"></p>
-                                <p x-show="inspection.scheduled_at || inspection.scheduled_for" class="mt-1 text-xs text-slate-700">
-                                  <span>Scheduled for</span> <span x-text="inspectionAppointmentLabel(inspection)"></span>
-                                </p>
-                              </div>
-                              <span class="self-start rounded-full px-2 py-1 text-[11px] font-semibold" :class="inspectionStatusBadgeClass(inspection)" x-text="inspectionStatusLabel(inspection.status)"></span>
-                            </div>
-                            <dl class="mt-3 space-y-2 text-sm">
-                              <div class="flex justify-between gap-3"><dt class="text-slate-500">Meter readings</dt><dd class="text-right font-medium text-slate-900" x-text="formatInspectionMeterReadings(inspection.meter_readings)"></dd></div>
-                              <div class="flex justify-between gap-3"><dt class="text-slate-500">Compared with</dt><dd class="text-right font-medium text-slate-900" x-text="inspectionCompareLabel(inspection)"></dd></div>
-                              <div x-show="Number(inspection.deposit_deduction_amount || 0) > 0" class="flex justify-between gap-3"><dt class="text-slate-500">Deposit deduction</dt><dd class="text-right font-medium text-red-600" x-text="formatCurrency(inspection.deposit_deduction_amount, inspectionCurrency(inspection))"></dd></div>
-                            </dl>
-                            <p class="mt-3 whitespace-pre-wrap text-sm text-slate-600" x-text="inspection.summary_notes || 'No summary notes.'"></p>
-                            <details x-show="inspectionRoomConditions(inspection).length">
-                              <summary class="text-sm font-semibold text-emerald-700">Room conditions</summary>
-                              <div class="mt-2 space-y-1">
-                                <template x-for="(room, roomIndex) in inspectionRoomConditions(inspection)" :key="roomIndex">
-                                  <p class="text-xs text-slate-600"><span class="font-semibold text-slate-800" x-text="room.room || 'Room'"></span>: <span x-text="room.condition || '-'"></span><span x-show="room.notes" x-text="` - ${room.notes}`"></span></p>
+                          <article tabindex="-1" data-inspection-card :id="'manager-inspection-' + inspection.id" class="rounded-lg border border-slate-200 bg-white p-3">
+                            <details data-inspection-report x-init="$el.open = inspection.id === propertyUnit.inspections[0]?.id">
+                              <summary>
+                                <span data-inspection-heading>
+                                  <span class="text-sm font-semibold text-slate-900" x-text="inspectionTypeLabel(inspection.inspection_type)"></span>
+                                  <span class="text-xs text-slate-500" x-show="inspection.inspected_at || !(inspection.scheduled_at || inspection.scheduled_for)" x-text="inspectionDateLabel(inspection)"></span>
+                                  <span x-show="inspection.scheduled_at || inspection.scheduled_for" class="text-xs text-slate-700">
+                                    <span>Scheduled for</span> <span x-text="inspectionAppointmentLabel(inspection)"></span>
+                                  </span>
+                                  <span x-show="inspection.id === propertyUnit.inspections[0]?.id" class="text-xs font-semibold text-emerald-700">Latest</span>
+                                  <span class="self-start rounded-full px-2 py-1 text-[11px] font-semibold" :class="inspectionStatusBadgeClass(inspection)" x-text="inspectionStatusLabel(inspection.status)"></span>
+                                  <span x-show="inspection.tenant_signed_at" class="rounded-full bg-emerald-100 px-2 py-1 text-[11px] font-semibold text-emerald-700" x-text="`Tenant signed ${formatDate(inspection.tenant_signed_at)}`"></span>
+                                  <span data-inspection-signature x-show="inspection.status === 'completed' && !inspection.tenant_signed_at && !inspection.locked_at" class="rounded-full bg-amber-100 px-2 py-1 text-[11px] font-semibold text-amber-700">Awaiting tenant signature</span>
+                                  <span class="text-xs text-slate-500" x-show="!inspection.tenant_signed_at && (inspection.status === 'locked' || inspection.locked_at)">Locked without signature</span>
+                                  <span x-show="inspectionFilesFor(inspection.id).length" class="text-xs text-slate-600"><span>Evidence</span> <strong x-text="inspectionFilesFor(inspection.id).length"></strong></span>
+                                </span>
+                                <span data-inspection-note data-i18n-ignore x-show="inspection.summary_notes" class="whitespace-pre-wrap text-sm text-slate-600" x-text="inspection.summary_notes"></span>
+                              </summary>
+                              <p x-show="!inspection.summary_notes" class="text-sm text-slate-500">No summary notes.</p>
+                              <dl class="mt-3 space-y-2 text-sm">
+                                <div x-show="inspection.meter_readings && Object.keys(inspection.meter_readings).length" class="flex justify-between gap-3"><dt class="text-slate-500">Meter readings</dt><dd class="text-right font-medium text-slate-900" x-text="formatInspectionMeterReadings(inspection.meter_readings)"></dd></div>
+                                <div x-show="inspection.compared_to_inspection_id" class="flex justify-between gap-3"><dt class="text-slate-500">Compared with</dt><dd class="text-right font-medium text-slate-900" x-text="inspectionCompareLabel(inspection)"></dd></div>
+                                <div x-show="Number(inspection.deposit_deduction_amount || 0) > 0" class="flex justify-between gap-3"><dt class="text-slate-500">Deposit deduction</dt><dd class="text-right font-medium text-red-600" x-text="formatCurrency(inspection.deposit_deduction_amount, inspectionCurrency(inspection))"></dd></div>
+                              </dl>
+                              <details data-inspection-room-list x-show="inspectionRoomConditions(inspection).length">
+                                <summary class="text-sm font-semibold text-emerald-700"><span>Room conditions</span> <span x-text="inspectionRoomConditions(inspection).length"></span></summary>
+                                <div class="mt-2 space-y-1">
+                                  <template x-for="(room, roomIndex) in inspectionRoomConditions(inspection)" :key="roomIndex">
+                                    <p class="text-xs text-slate-600"><span class="font-semibold text-slate-800" x-text="room.room || 'Room'"></span>: <span x-text="room.condition || '-'"></span><span x-show="room.notes" x-text="` - ${room.notes}`"></span></p>
+                                  </template>
+                                </div>
+                              </details>
+                              <div data-inspection-gallery x-show="inspectionFilesFor(inspection.id).length">
+                                <template x-for="file in inspectionFilesFor(inspection.id)" :key="file.id">
+                                  <div>
+                                    <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openInspectionFile(file)" data-i18n-ignore x-text="file.caption || file.file_kind || 'Evidence'"></button>
+                                    <span data-i18n-ignore class="text-xs text-slate-500" x-show="file.room_name || (file.caption && file.file_kind)" x-text="[file.room_name, file.caption && titleCase(file.file_kind)].filter(Boolean).join(' · ')"></span>
+                                  </div>
                                 </template>
                               </div>
                             </details>
-                            <div class="mt-3 flex flex-wrap gap-2">
-                              <template x-for="file in inspectionFilesFor(inspection.id)" :key="file.id">
-                                <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openInspectionFile(file)" x-text="file.caption || file.file_kind || 'Evidence'"></button>
-                              </template>
-                            </div>
-                            <div class="mt-3 flex flex-wrap gap-2">
+                            <div data-inspection-actions class="mt-3 flex flex-wrap gap-2">
                               <span x-show="inspection.revises_inspection_id" class="text-xs text-slate-600" x-text="'Revision ' + inspection.revision_number + ' · previous signed version retained'"></span>
-                              <a x-show="inspection.revises_inspection_id" :href="'#manager-inspection-' + inspection.revises_inspection_id" class="text-xs font-semibold text-emerald-700 underline">View previous version and evidence</a>
+                              <a x-show="inspection.revises_inspection_id" @click="document.getElementById('manager-inspection-' + inspection.revises_inspection_id)?.querySelector('[data-inspection-report]')?.setAttribute('open', '')" :href="'#manager-inspection-' + inspection.revises_inspection_id" class="text-xs font-semibold text-emerald-700 underline">View previous version and evidence</a>
                               <button x-show="canManageInspections() && inspection.status !== 'locked' && !inspection.tenant_signed_at && !inspection.locked_at" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="editInspection(inspection)">Edit</button>
                               <button x-show="canManageInspections() && inspection.tenant_signed_at && !propertyUnit.inspections.some(row => row.revises_inspection_id === inspection.id)" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-700" type="button" :disabled="propertyUnit.saving" @click="createInspectionRevision(inspection)">Create revision</button>
                               <button x-show="canManageInspections() && inspection.status !== 'locked' && !inspection.locked_at && (!inspection.revises_inspection_id || inspection.tenant_signed_at)" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50" type="button" @click="lockInspection(inspection)">Lock Record</button>
-                              <span x-show="inspection.tenant_signed_at" class="rounded-full bg-emerald-100 px-2 py-1 text-[11px] font-semibold text-emerald-700" x-text="`Tenant signed ${formatDate(inspection.tenant_signed_at)}`"></span>
                             </div>
                           </article>
                         </template>
@@ -5181,7 +5376,7 @@
                         </div>
                       </section>
 
-                      <section class="overflow-hidden rounded-lg border border-slate-200">
+                      <section data-unit-repairs class="overflow-hidden rounded-lg border border-slate-200">
                         <div class="border-b border-slate-200 bg-slate-50 px-4 py-3">
                           <h3 class="text-sm font-semibold text-slate-900">Maintenance History</h3>
                         </div>
@@ -5208,10 +5403,10 @@
                     </div>
 
                     <div x-show="propertyUnit.selectedMaintenanceRequest" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4 py-6">
-                      <section class="w-full max-w-2xl rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
+                      <section data-unit-repair-dialog role="dialog" aria-labelledby="unit-repair-title" class="w-full max-w-2xl rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
                         <div class="mb-5 flex items-start justify-between gap-4">
                           <div>
-                            <h2 class="text-lg font-bold text-slate-900">Maintenance Details</h2>
+                            <h2 id="unit-repair-title" class="text-lg font-bold text-slate-900">Maintenance Details</h2>
                             <p class="mt-1 text-sm text-slate-500" x-text="propertyUnit.selectedUnit ? `${propertyName(propertyUnit.selectedUnit.property_id)} / Unit ${propertyUnit.selectedUnit.unit_number}` : ''"></p>
                           </div>
                           <button class="rounded-lg p-2 text-slate-500 hover:bg-slate-100" type="button" @click="propertyUnit.selectedMaintenanceRequest = null" aria-label="Close maintenance details">
@@ -5223,10 +5418,10 @@
                           <div class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Status</dt><dd class="mt-1"><span class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold" :class="maintenanceBadgeClass(propertyUnit.selectedMaintenanceRequest?.status)" x-text="titleCase(propertyUnit.selectedMaintenanceRequest?.status)"></span></dd></div>
                           <div class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Priority</dt><dd class="mt-1 font-semibold text-slate-900" x-text="titleCase(propertyUnit.selectedMaintenanceRequest?.priority)"></dd></div>
                           <div class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Reported</dt><dd class="mt-1 font-semibold text-slate-900" x-text="formatDate(propertyUnit.selectedMaintenanceRequest?.created_at)"></dd></div>
-                          <div class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Resolved</dt><dd class="mt-1 font-semibold text-slate-900" x-text="propertyUnit.selectedMaintenanceRequest?.resolved_at ? formatDate(propertyUnit.selectedMaintenanceRequest.resolved_at) : '-'"></dd></div>
+                          <div x-show="propertyUnit.selectedMaintenanceRequest?.resolved_at" class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Resolved</dt><dd class="mt-1 font-semibold text-slate-900" x-text="propertyUnit.selectedMaintenanceRequest?.resolved_at ? formatDate(propertyUnit.selectedMaintenanceRequest.resolved_at) : '-'"></dd></div>
                           <div class="rounded-lg bg-slate-50 p-3 sm:col-span-2"><dt class="text-slate-500">Work Done / Resolution Notes</dt><dd class="mt-1 whitespace-pre-wrap font-semibold text-slate-900" x-text="propertyUnit.selectedMaintenanceRequest?.resolution_notes || 'No work notes recorded yet.'"></dd></div>
                         </dl>
-                        <div class="mt-5 flex justify-end">
+                        <div x-show="tenantEvidenceMissing('maintenance', propertyUnit.selectedMaintenanceRequest) || maintenancePhotoPath(propertyUnit.selectedMaintenanceRequest)" class="mt-5 flex justify-end">
                           <span x-show="tenantEvidenceMissing('maintenance', propertyUnit.selectedMaintenanceRequest)" class="text-sm font-medium text-amber-800">Awaiting photo upload</span>
                           <button x-show="maintenancePhotoPath(propertyUnit.selectedMaintenanceRequest)" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openMaintenancePhoto(propertyUnit.selectedMaintenanceRequest)">View Photo</button>
                         </div>
@@ -6817,20 +7012,24 @@
               </template>
 
               <template x-if="currentPage === 'maintenance'">
-                <div class="space-y-6">
-                  <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
-                    <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                <div data-maintenance-page x-data="{ repairHistoryId: '' }"
+                     x-effect="if (repairHistoryId && !maintenanceHistory(repairHistoryId).length) repairHistoryId = ''">
+                  <section data-maintenance-heading class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
+                    <div data-repair-tools>
                       <div>
                         <h1 class="text-xl font-bold text-slate-900">Maintenance</h1>
-                        <p class="mt-1 text-sm text-slate-500">Track requests, assign staff, and close out repairs.</p>
                       </div>
                       <div class="flex flex-wrap gap-2">
                         <button x-show="canCreateMaintenance()" class="rounded-lg bg-emerald-500 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-600" type="button" @click="openMaintenanceLogModal" :disabled="maintenance.saving">Add Maintenance</button>
+                        <button id="request-history-all" type="button" x-show="maintenance.activity.length || maintenance.quotes.length"
+                          :aria-expanded="repairHistoryId === 'all'" aria-controls="repair-history"
+                          @click="repairHistoryId = repairHistoryId === 'all' ? '' : 'all'"
+                          class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">All history</button>
                         <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="refreshCurrentPage">Refresh</button>
                       </div>
                     </div>
 
-                    <div data-list-filters="maintenance" class="mt-5 grid gap-3 md:grid-cols-4">
+                    <div data-list-filters="maintenance" :data-assignment="canAssignMaintenance() ? 'yes' : null" @change="repairHistoryId = ''" class="mt-5 grid gap-3 md:grid-cols-4">
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Status</span>
                         <select class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" x-model="maintenance.filters.status" x-effect='$nextTick(() => { $el.value = maintenance.filters.status ?? "" })'>
@@ -6876,12 +7075,13 @@
                       </label>
                     </div>
 
+                    <p class="text-sm text-slate-500" role="status" x-show="maintenance.loading">Loading...</p>
                     <template x-if="maintenance.error">
                       <div class="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" x-text="maintenance.error"></div>
                     </template>
                   </section>
 
-                  <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
+                  <section data-repair-table class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
                     <div class="overflow-x-auto">
                       <table :aria-busy="maintenance.loading" class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
                         <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
@@ -6898,13 +7098,13 @@
                           </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-200">
-                          <template x-if="!maintenance.loading && filteredMaintenanceRequests().length === 0">
+                          <template x-if="!maintenance.loading && !maintenance.error && filteredMaintenanceRequests().length === 0">
                             <tr><td class="px-4 py-8 text-center text-sm text-slate-500" colspan="9">No maintenance requests found.</td></tr>
                           </template>
                           <template x-for="request in filteredMaintenanceRequests()" :key="request.id">
-                            <tr class="odd:bg-white even:bg-slate-50/60">
+                            <tr data-request-row class="odd:bg-white even:bg-slate-50/60">
                               <td class="max-w-sm px-4 py-3">
-                                <p class="font-semibold text-slate-900" x-text="request.description"></p>
+                                <p class="font-semibold text-slate-900" data-i18n-ignore x-text="request.description"></p>
                                 <template x-if="canRetryMaintenancePhoto(request)">
                                   <form class="mt-2 space-y-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900" @submit.prevent="retryMaintenancePhoto(request, $event.currentTarget)">
                                     <p role="status">Request saved. Retry the photo upload on the saved request.</p>
@@ -6914,10 +7114,7 @@
                                     <button type="submit" class="rounded-lg bg-emerald-700 px-4 py-2 font-semibold text-white disabled:opacity-60" :disabled="maintenance.saving">Retry photo upload</button>
                                   </form>
                                 </template>
-                                <p class="mt-1 text-xs text-slate-500" x-text="request.resolution_notes ? `Resolution: ${request.resolution_notes}` : 'No resolution notes yet.'"></p>
-                                <p x-show="request.workflow_notes" class="mt-1 text-xs text-slate-500" x-text="`Work notes: ${request.workflow_notes}`"></p>
-                                <p x-show="request.cancellation_reason" class="mt-1 text-xs text-red-600" x-text="`Cancelled: ${request.cancellation_reason}`"></p>
-                                <p x-show="latestMaintenanceQuote(request)" class="mt-1 text-xs text-slate-500" x-text="`Latest quote: ${formatCurrency(latestMaintenanceQuote(request)?.amount, latestMaintenanceQuote(request)?.currency_code)} - ${titleCase(latestMaintenanceQuote(request)?.status || '')}`"></p>
+                                <p data-quote-summary x-show="latestMaintenanceQuote(request)" class="mt-1 text-xs text-slate-500" x-text="`Latest quote: ${formatCurrency(latestMaintenanceQuote(request)?.amount, latestMaintenanceQuote(request)?.currency_code)} - ${titleCase(latestMaintenanceQuote(request)?.status || '')}`"></p>
                               </td>
                               <td class="px-4 py-3 text-slate-700" x-text="maintenanceUnitLabel(request)"></td>
                               <td class="px-4 py-3"><span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="priorityBadgeClass(request.priority)" x-text="titleCase(request.priority)"></span></td>
@@ -6928,7 +7125,10 @@
                               <td class="px-4 py-3 text-slate-700" x-text="formatDate(request.created_at)"></td>
                               <td class="px-4 py-3">
                                 <div class="flex flex-wrap gap-2">
-                                  <span x-show="tenantEvidenceMissing('maintenance', request)" class="text-sm font-medium text-amber-800">Awaiting photo upload</span>
+                                  <span x-show="tenantEvidenceMissing('maintenance', request) && !canRetryMaintenancePhoto(request)" class="text-sm font-medium text-amber-800">Awaiting photo upload</span>
+                                  <button type="button" :id="'request-history-' + request.id" aria-controls="repair-history"
+                                    :aria-expanded="repairHistoryId === request.id" @click="repairHistoryId = repairHistoryId === request.id ? '' : request.id"
+                                    class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-50">History</button>
                                   <button x-show="maintenancePhotoPath(request)" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openMaintenancePhoto(request)">Photo</button>
                                   <button x-show="canUpdateMaintenanceRequest(request)" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openMaintenanceEditModal(request)">Update</button>
                                   <details data-row-actions x-show="canCreateMaintenanceQuote(request) || canDeleteMaintenance()">
@@ -6947,75 +7147,98 @@
                     </div>
                   </section>
 
-                  <section x-show="maintenance.activity.length > 0" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
-                    <div class="border-b border-slate-200 px-4 py-3">
-                      <h2 class="text-sm font-semibold text-slate-900">Maintenance Timeline</h2>
-                    </div>
-                    <div class="overflow-x-auto">
-                      <table class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
-                        <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                          <tr>
-                            <th class="px-4 py-3 font-semibold">Request</th>
-                            <th class="px-4 py-3 font-semibold">Activity</th>
-                            <th data-no-sort class="px-4 py-3 font-semibold">Details</th>
-                            <th class="px-4 py-3 font-semibold">Date</th>
-                          </tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-200">
-                          <template x-for="item in maintenance.activity.slice(0, 20)" :key="item.id">
-                            <tr class="odd:bg-white even:bg-slate-50/60">
-                              <td class="px-4 py-3 text-slate-700" x-text="maintenanceActivityRequestLabel(item)"></td>
-                              <td class="px-4 py-3"><span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700" x-text="titleCase(item.activity_type)"></span></td>
-                              <td class="px-4 py-3 text-slate-700" x-text="maintenanceActivityDescription(item)"></td>
-                              <td class="px-4 py-3 text-slate-700" x-text="formatDateTime(item.created_at)"></td>
-                            </tr>
-                          </template>
-                        </tbody>
-                      </table>
-                    </div>
-                  </section>
+                  <template x-for="panel in maintenanceHistory(repairHistoryId)" :key="panel.id">
+                    <section id="repair-history" data-request-history tabindex="-1" aria-labelledby="repair-history-title"
+                             x-init="$nextTick(() => $el.focus())">
+                      <div data-history-intro class="rounded-xl border border-slate-200 bg-white shadow-soft">
+                        <div data-history-top>
+                          <div>
+                            <h2 id="repair-history-title" class="text-sm font-semibold text-slate-900" x-text="panel.request ? maintenanceUnitLabel(panel.request) : 'All history'"></h2>
+                            <p x-show="panel.request" data-i18n-ignore class="text-sm text-slate-700" x-text="panel.request?.description"></p>
+                          </div>
+                          <button type="button" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50"
+                            @click="repairHistoryId = ''; document.getElementById('request-history-' + panel.id)?.focus()">Back to requests</button>
+                        </div>
+                        <template x-if="panel.request">
+                          <dl data-repair-notes class="text-sm">
+                            <div x-show="panel.request.workflow_notes"><dt>Workflow notes</dt><dd data-i18n-ignore x-text="panel.request.workflow_notes"></dd></div>
+                            <div x-show="panel.request.resolution_notes"><dt>Resolution notes</dt><dd data-i18n-ignore x-text="panel.request.resolution_notes"></dd></div>
+                            <div x-show="panel.request.cancellation_reason"><dt>Cancellation reason</dt><dd data-i18n-ignore x-text="panel.request.cancellation_reason"></dd></div>
+                          </dl>
+                        </template>
+                        <p class="text-sm text-slate-500" x-show="!panel.quotes.length && !panel.activity.length">No quotes or activity yet.</p>
+                      </div>
+                        <section data-request-quotes x-show="panel.quotes.length" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
+                          <div class="border-b border-slate-200 px-4 py-3">
+                            <h2 class="text-sm font-semibold text-slate-900">Vendor Quotes</h2>
+                          </div>
+                          <div class="overflow-x-auto">
+                            <table class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
+                              <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                                <tr>
+                                  <th x-show="!panel.request" class="px-4 py-3 font-semibold">Request</th>
+                                  <th class="px-4 py-3 font-semibold">Vendor</th>
+                                  <th class="px-4 py-3 font-semibold">Amount</th>
+                                  <th class="px-4 py-3 font-semibold">Status</th>
+                                  <th data-secondary class="px-4 py-3 font-semibold">Submitted</th>
+                                  <th data-actions data-no-sort class="px-4 py-3 font-semibold">Actions</th>
+                                </tr>
+                              </thead>
+                              <tbody class="divide-y divide-slate-200">
+                                <template x-for="quote in panel.quotes" :key="quote.id">
+                                  <tr class="odd:bg-white even:bg-slate-50/60">
+                                    <td class="px-4 py-3 text-slate-700" x-show="!panel.request" x-text="maintenanceQuoteRequestLabel(quote)"></td>
+                                    <td class="px-4 py-3">
+                                      <p class="font-semibold text-slate-900" x-text="quote.vendor_name"></p>
+                                      <p class="mt-1 text-xs text-slate-500" x-show="quote.vendor_phone || quote.vendor_email" x-text="[quote.vendor_phone, quote.vendor_email].filter(Boolean).join(' / ') || '-'"></p>
+                                      <p x-show="quote.notes" class="mt-1 max-w-sm text-xs text-slate-500" x-text="quote.notes"></p>
+                                    </td>
+                                    <td class="px-4 py-3 font-semibold text-slate-900" x-text="formatCurrency(quote.amount, quote.currency_code)"></td>
+                                    <td class="px-4 py-3"><span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="maintenanceQuoteBadgeClass(quote.status)" x-text="titleCase(quote.status)"></span></td>
+                                    <td class="px-4 py-3 text-slate-700" x-text="formatDate(quote.submitted_at || quote.created_at)"></td>
+                                    <td class="px-4 py-3">
+                                      <div class="flex flex-wrap gap-2">
+                                        <button x-show="canReviewMaintenanceQuote(quote)" class="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600" type="button" @click="updateMaintenanceQuoteStatus(quote, 'approved')">Approve</button>
+                                        <button x-show="canReviewMaintenanceQuote(quote)" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="updateMaintenanceQuoteStatus(quote, 'rejected')">Reject</button>
+                                        <span x-show="!canReviewMaintenanceQuote(quote)" class="text-xs text-slate-500">-</span>
+                                      </div>
+                                    </td>
+                                  </tr>
+                                </template>
+                              </tbody>
+                            </table>
+                          </div>
+                        </section>
 
-                  <section x-show="maintenance.quotes.length > 0" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
-                    <div class="border-b border-slate-200 px-4 py-3">
-                      <h2 class="text-sm font-semibold text-slate-900">Vendor Quotes</h2>
-                    </div>
-                    <div class="overflow-x-auto">
-                      <table class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
-                        <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                          <tr>
-                            <th class="px-4 py-3 font-semibold">Request</th>
-                            <th class="px-4 py-3 font-semibold">Vendor</th>
-                            <th class="px-4 py-3 font-semibold">Amount</th>
-                            <th class="px-4 py-3 font-semibold">Status</th>
-                            <th data-secondary class="px-4 py-3 font-semibold">Submitted</th>
-                            <th data-actions data-no-sort class="px-4 py-3 font-semibold">Actions</th>
-                          </tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-200">
-                          <template x-for="quote in maintenance.quotes" :key="quote.id">
-                            <tr class="odd:bg-white even:bg-slate-50/60">
-                              <td class="px-4 py-3 text-slate-700" x-text="maintenanceQuoteRequestLabel(quote)"></td>
-                              <td class="px-4 py-3">
-                                <p class="font-semibold text-slate-900" x-text="quote.vendor_name"></p>
-                                <p class="mt-1 text-xs text-slate-500" x-text="[quote.vendor_phone, quote.vendor_email].filter(Boolean).join(' / ') || '-'"></p>
-                                <p x-show="quote.notes" class="mt-1 max-w-sm text-xs text-slate-500" x-text="quote.notes"></p>
-                              </td>
-                              <td class="px-4 py-3 font-semibold text-slate-900" x-text="formatCurrency(quote.amount, quote.currency_code)"></td>
-                              <td class="px-4 py-3"><span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="maintenanceQuoteBadgeClass(quote.status)" x-text="titleCase(quote.status)"></span></td>
-                              <td class="px-4 py-3 text-slate-700" x-text="formatDate(quote.submitted_at || quote.created_at)"></td>
-                              <td class="px-4 py-3">
-                                <div class="flex flex-wrap gap-2">
-                                  <button x-show="canReviewMaintenanceQuote(quote)" class="rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600" type="button" @click="updateMaintenanceQuoteStatus(quote, 'approved')">Approve</button>
-                                  <button x-show="canReviewMaintenanceQuote(quote)" class="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100" type="button" @click="updateMaintenanceQuoteStatus(quote, 'rejected')">Reject</button>
-                                  <span x-show="!canReviewMaintenanceQuote(quote)" class="text-xs text-slate-500">-</span>
-                                </div>
-                              </td>
-                            </tr>
-                          </template>
-                        </tbody>
-                      </table>
-                    </div>
-                  </section>
+                        <section data-request-activity x-show="panel.activity.length" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
+                          <div class="border-b border-slate-200 px-4 py-3">
+                            <h2 class="text-sm font-semibold text-slate-900">Maintenance Timeline</h2>
+                          </div>
+                          <div class="overflow-x-auto">
+                            <table class="min-w-full divide-y divide-slate-200 text-left text-[13px]">
+                              <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                                <tr>
+                                  <th x-show="!panel.request" class="px-4 py-3 font-semibold">Request</th>
+                                  <th class="px-4 py-3 font-semibold">Activity</th>
+                                  <th data-no-sort class="px-4 py-3 font-semibold">Details</th>
+                                  <th class="px-4 py-3 font-semibold">Date</th>
+                                </tr>
+                              </thead>
+                              <tbody class="divide-y divide-slate-200">
+                                <template x-for="item in panel.activity" :key="item.id">
+                                  <tr class="odd:bg-white even:bg-slate-50/60">
+                                    <td class="px-4 py-3 text-slate-700" x-show="!panel.request" x-text="maintenanceActivityRequestLabel(item)"></td>
+                                    <td class="px-4 py-3"><span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700" x-text="titleCase(item.activity_type)"></span></td>
+                                    <td class="px-4 py-3 text-slate-700" x-text="maintenanceActivityDescription(item)"></td>
+                                    <td class="px-4 py-3 text-slate-700" x-text="formatDateTime(item.created_at)"></td>
+                                  </tr>
+                                </template>
+                              </tbody>
+                            </table>
+                          </div>
+                        </section>
+                    </section>
+                  </template>
 
                   <div x-show="maintenance.modal === 'log' && canCreateMaintenance()" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 px-4 py-6">
                     <section class="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
@@ -19030,6 +19253,22 @@
 
         activeLeaseForUnit(unitId) {
           return this.maintenance.leases.find(lease => lease.unit_id === unitId && lease.status === 'active') || null;
+        },
+
+        maintenanceHistory(id) {
+          if (!id) return [];
+          const { quotes, activity } = this.maintenance;
+          if (id === 'all') {
+            return quotes.length || activity.length
+              ? [{ id, request: null, quotes, activity: activity.slice(0, 20) }] : [];
+          }
+          const request = this.filteredMaintenanceRequests().find(row => row.id === id);
+          if (!request) return [];
+          return [{
+            id, request,
+            quotes: this.maintenanceQuotesForRequest(id),
+            activity: activity.filter(item => item.maintenance_request_id === id)
+          }];
         },
 
         maintenanceQuotesForRequest(requestId) {
