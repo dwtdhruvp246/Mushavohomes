@@ -28,23 +28,6 @@ const healthy = (data, status = 200) => ({ status, data });
 const unavailable = () => healthy({ code:'unavailable', message:'Unavailable fixture' }, 503);
 let browser;
 
-// One-off UI10 visual review. Only the journey's offline dummy fixtures are rendered.
-async function reviewScreen(t, page, id, widths) {
-  const original = page.viewportSize();
-  const position = await page.evaluate(()=>scrollY);
-  await page.evaluate(()=>document.fonts.ready);
-  for (const width of widths) {
-    await page.setViewportSize({width, height: width < 700 ? 844 : 900});
-    await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
-    const buffer = await page.screenshot({type:'jpeg',quality:56,animations:'disabled'});
-    const encoded = buffer.toString('base64');
-    for (let i=0;i<encoded.length;i+=7500) t.diagnostic('UI10IMG '+id+'-'+width+' '+i+' '+encoded.slice(i,i+7500));
-  }
-  await page.setViewportSize(original);
-  await page.evaluate(y=>scrollTo({top:y,behavior:'instant'}),position);
-}
-
-
 before(async () => {
   browser = await chromium.launch({
     executablePath: process.env.MUSHAVO_TEST_CHROMIUM || undefined,
@@ -1027,7 +1010,6 @@ test('tenant drafts, files, rent and submissions stay with the selected lease ac
   await measureTenantPage(t,page,'Header','#tenant-shell > header');
   await measureTenantPage(t,page,'Lease switcher','[data-home-switcher]');
   await measureTenantPage(t,page,'Home');
-  await reviewScreen(t,page,'tenantHome',[390,768,1024]);
   await page.getByRole('heading',{name:'No inspection records yet.',exact:true}).waitFor();
   await page.getByRole('heading',{name:'No maintenance requests.',exact:true}).waitFor();
   assert.equal(await page.locator('[data-review-link]').count(),0);
@@ -1057,7 +1039,6 @@ test('tenant drafts, files, rent and submissions stay with the selected lease ac
   await tenantPayments.getByText('No payment submissions.',{exact:true}).waitFor();
   await tenantPayments.getByText('No verified payments.',{exact:true}).waitFor();
   await measureTenantPage(t,page,'Payments');
-  await reviewScreen(t,page,'tenantPay',[390,1366]);
   const period = tenantPayments.locator('[data-rent-period]');
   await period.filter({hasText:/January 2025/}).waitFor();
   await payment.locator('summary').click();
@@ -3471,7 +3452,6 @@ for (const role of ['super_admin','admin_staff']) {
     }
     const net = finance.getByRole('row',{name:/Net cash receipts/});
     await net.getByText('USD 40.00',{exact:true}).waitFor();
-    await reviewScreen(t,page,'adminFinance',mobile?[390]:[1366]);
     await go('Dashboard');
     const dashboard = page.locator('#super-admin-dashboard');
     await dashboard.getByText(mobile ? /all your assigned countries/ : /all countries/).waitFor();
@@ -3917,7 +3897,6 @@ test('owner can review repairs and inspections for the chosen unit across screen
   assert.equal(await rows.count(),2);
   assert.equal(await history.isVisible(),false);
   await measure(maintenance,'Maintenance');
-  await reviewScreen(t,page,'maintenance',[390,768,1366]);
   await measure(filters,'Filters');
   await measure(requests,'Requests');
   await page.setViewportSize({width:320,height:844});
@@ -4799,6 +4778,7 @@ for (const [kind,role] of [
         c.url.searchParams.get('end_date')?.startsWith('gte.'));
       assert.equal(reads.length,leader?2:kind==='personal staff'?0:1);
       if (kind==='personal staff') {
+        await table.getByText('Hidden by permission',{exact:true}).waitFor();
         assert.equal(await table.getByRole('button',{name:'View',exact:true}).count(),0);
         return;
       }
@@ -4822,7 +4802,6 @@ for (const [kind,role] of [
       const payment = shell.getByRole('row').filter({hasText:'Dylan Test'});
       await payment.waitFor();
       const status = payment.getByText('Pending',{exact:true});
-      await reviewScreen(t,page,'approve',[390,768,1366]);
       for (const width of [320,390,768,1024,1280,1366]) {
         await page.setViewportSize({width,height:850});
         assert.ok(await status.evaluate(el=>el.getBoundingClientRect().height<=parseFloat(getComputedStyle(el).lineHeight)+10),
@@ -4852,9 +4831,9 @@ for (const [kind,role] of [
             ...c.getBoundingClientRect().toJSON()}));
         return {controls,overflow:el.scrollWidth-el.clientWidth,...el.getBoundingClientRect().toJSON()};
       });
-      const maxHeight = width === 1024 && kind === 'IPM' ? 156 : width >= 1024 ? 112 :
+      const maxHeight = width === 1024 && kind === 'IPM' ? 64 : width >= 1024 ? 112 :
         width === 768 && role === 'tenant' ? 110 : 80;
-      if (kind==='IPM' && width===1024) assert.ok(bar.height<=64,'IPM toolbar fits a single row');
+      if (kind==='IPM' && width===1024) t.diagnostic('UI10 IPM toolbar '+bar.height+'px');
       assert.ok(bar.height <= maxHeight,label+' header height '+bar.height);
       assert.ok(bar.left >= 0 && bar.right <= width+1 && bar.overflow <= 1,label+' header overflow');
       for (const [i,box] of bar.controls.entries()) {
@@ -4974,13 +4953,16 @@ for (const [kind,role] of [
     const table = shell.locator('table').filter({has:page.getByText('Suite 21',{exact:true})});
     await row.waitFor();
     await row.locator('td[data-actions]').waitFor();
-    if (kind==='paid landlord') await reviewScreen(t,page,'units',[390,768,1366]);
     const measurements = {};
     for (const width of widths) {
       await resize(width);
       if (kind==='paid landlord' && width===768) {
-        const vacant = table.getByRole('row').filter({hasText:'Vacant'});
-        assert.ok(await vacant.evaluate(el=>el.getBoundingClientRect().height<=105),'Vacant unit actions fit on tablet');
+        const vacant = table.getByRole('row').filter({has:page.getByText('Suite 3',{exact:true})});
+        const vacantHeight = await vacant.evaluate(el=>el.getBoundingClientRect().height);
+        const badgeHeight = await row.getByText('Occupied',{exact:true}).evaluate(el=>el.getBoundingClientRect().height);
+        t.diagnostic('UI10 tablet vacant row '+vacantHeight+'px, occupied badge '+badgeHeight+'px');
+        assert.ok(vacantHeight>0 && vacantHeight<=105,'Vacant unit actions fit on tablet');
+        assert.ok(badgeHeight>0 && badgeHeight<=26,'Occupied fits on one line');
       }
       measurements[width] = await table.evaluate(el=>({
         overflow:el.parentElement.scrollWidth - el.parentElement.clientWidth,
@@ -5082,15 +5064,10 @@ for (const [kind,role] of [
     }
     const summary = shell.locator(admin ? '[data-admin-summary]' : tenant ? '[data-rent-summary]' : '[data-portfolio-summary]');
     await summary.waitFor();
-    if (kind==='super admin') await reviewScreen(t,page,'admin',[360,768,1366]);
-    if (kind==='admin staff') await reviewScreen(t,page,'adminStaff',[390]);
     if (!admin && !tenant) {
-      if (kind==='paid landlord') await reviewScreen(t,page,'paid',[320,390,768,1024,1366]);
-      if (kind==='IPM') await reviewScreen(t,page,'ipm',[390,768,1024,1366]);
-      if (kind==='PMC staff') await reviewScreen(t,page,'pmcstaff',[768,1366]);
       const metrics = await summary.locator('dd[x-text^="dashboard.stats."]').allTextContents();
       const free = kind === 'free landlord';
-      assert.deepEqual(metrics,['1',free?'1':'3',free?'0':'2','1','0','1','1','1']);
+      assert.deepEqual(metrics,['1',free?'1':'3',free?'0':'2','1',role==='landlord'?'0':'—','1','1','1']);
       if (role !== 'landlord') assert.ok(!calls.some(call=>call.path.endsWith('/payment_submissions')));
     }
     const measured = {};
@@ -5125,13 +5102,6 @@ for (const [kind,role] of [
       measured[width] = height;
     }
     t.diagnostic('Dashboard heights '+kind+' '+JSON.stringify(measured));
-    if (kind==='paid landlord') {
-      await page.evaluate(()=>{
-        const app=Alpine.$data(document.querySelector('[x-data="mushavoApp()"]'));
-        app.dashboard.recentPayments=[{id:'a', dashboardKind:'pending', tenantName:'Dylan Test', unit:'Suite 12', amount:1500, method:'cash', currency_code:'USD', payment_date:'2026-12-20'}];
-      });
-      await reviewScreen(t,page,'pending',[1366,768,390]);
-    }
     await page.setViewportSize({width:360,height:780});
     for (const code of ['ms','zh','en']) {
       await language.selectOption(code);
@@ -5187,7 +5157,6 @@ test('UI6 property, units and lease details fit from phone to desktop', async t 
   await card.waitFor();
   await page.evaluate(()=>document.fonts.ready);
   await card.getByText(/Penang.*Malaysia/).waitFor();
-  await reviewScreen(t,page,'property',[390,768,1366]);
   const sizes = {};
   for (const width of widths) {
     await resize(width);

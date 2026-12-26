@@ -1756,7 +1756,7 @@
     [data-dashboard-tables] td:not([colspan]) { overflow-wrap: anywhere; }
     @media (min-width: 48rem) {
       [data-dashboard-tables] > section > div:first-child { min-height: calc(var(--control-height) + 1rem + 1px); }
-      [data-dashboard-tables] td > span.rounded-full { white-space: nowrap; }
+      :is([data-dashboard-tables], [data-unit-list]) td > span.rounded-full { white-space: nowrap; }
       #landlord-staff-shell [data-dashboard-tables] td[data-actions] > div.flex {
         min-width: 0;
         width: max-content;
@@ -14890,7 +14890,8 @@
               .order('end_date', { ascending: true }).limit(8);
             return {error, rows:(data || []).filter(row => {
               const allowed = properties[row.landlord_id];
-              return ids.includes(row.landlord_id) && (!allowed || allowed.includes(row.units?.property_id));
+              return typeof row.end_date === 'string' && row.end_date >= today &&
+                ids.includes(row.landlord_id) && (!allowed || allowed.includes(row.units?.property_id));
             }).map(row => ({...row, contacts, finance}))};
           }));
           const data = results.flatMap(result => result.rows)
@@ -14956,7 +14957,7 @@
             units: units.length,
             occupied: units.filter(unit => unit.status === 'occupied').length,
             vacant: units.filter(unit => unit.status === 'vacant').length,
-            pendingSubmissions: pendingResult.count || 0,
+            pendingSubmissions: paymentAccess ? (pendingResult.count || 0) : '—',
             maintenanceTotal: maintenanceRows.length,
             maintenanceOpen: maintenanceRows.filter(request => request.status === 'open').length,
             maintenanceInProgress: maintenanceRows.filter(request => request.status === 'in_progress').length,
@@ -15027,8 +15028,6 @@
           if (this.dashboard.selectedLease) {
             this.dashboard.selectedLease = this.dashboard.leaseExpirations.find(row => row.id === this.dashboard.selectedLease.id) || null;
           }
-
-
 
           this.finishDataLoad('dashboard', this.dashboard);
         },
