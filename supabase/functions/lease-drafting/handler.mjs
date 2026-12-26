@@ -1,4 +1,6 @@
-// One trusted catalogue. No client-provided endpoints, prices or upstream headers.
+import {isFreeModel, listModels, quota, attempt} from './openrouter.mjs';
+
+// Direct integrations remain separate from the free OpenRouter path.
 // Published standard USD per million input and output tokens. See docs/FEATURES.md.
 const catalogue = [
   {id:'openai', name:'OpenAI', rates:{'gpt-5.4-mini':[0.75,4.5], 'gpt-5.4-nano':[0.2,1.25]}},
@@ -20,7 +22,7 @@ const validChoices = v => v && Object.keys(v).length === Object.keys(choices).le
 const validSave = b => typeof b.enabled === 'boolean' &&
   [b.freeLimit,b.paidLimit,b.managerLimit].every(n => Number.isInteger(n) && n >= 0 && n <= 100) &&
   Number.isFinite(b.budgetUsd) && b.budgetUsd >= 0 && b.budgetUsd <= 10000 &&
-  Number(b.budgetUsd.toFixed(2)) === b.budgetUsd && (!b.enabled || b.budgetUsd > 0);
+  Number(b.budgetUsd.toFixed(2)) === b.budgetUsd && (b.provider==='openrouter' ? b.budgetUsd===0 : !b.enabled || b.budgetUsd>0);
 const invalid = {error:'Check the selected options and try again.'};
 const unavailable = {error:'Lease drafting is unavailable. Please try again.'};
 const failedTest = {error:'Could not verify this key and model. Saved settings are unchanged.'};
@@ -81,33 +83,116 @@ async function upstream(send,provider,model,key,prompt) {
   return {usd,draft:text && text.length<=20000 && !text.includes(key) ? text : null};
 }
 
+const noModels = {error:'No eligible free model is available. Refresh models and try again.'};
+const noQuota = {error:'OpenRouter has no free requests left today.'};
+const routerUnavailable = {error:'OpenRouter is unavailable. Refresh models and try again.'};
+const freeRoute = (model,backups) => Array.isArray(backups) && backups.length<=3 &&
+  [model,...backups].every(isFreeModel) && new Set([model,...backups]).size===1+backups.length;
+const sameList = (a,b) => Array.isArray(a) && Array.isArray(b) && a.length===b.length && a.every((m,i)=>m===b[i]);
+
+async function discover(send,key) {
+  // Model names and numeric free quota only. Never expose account/key metadata.
+  const [routerModels,usage] = await Promise.all([listModels(send,key),key?quota(send,key):null]);
+  return {routerModels,quota:usage};
+}
+
+async function sampleModel(call,send,model,key) {
+  let sample, problem = routerUnavailable;
+  try {
+    const details = await discover(send,key);
+    if (!details.routerModels.some(m=>m.id===model)) problem = noModels;
+    else if (details.quota?.remaining===0) problem = noQuota;
+    else {
+      // Fixed synthetic example. Do not accept prompt text or any lease identifiers.
+      const example = instructions('Zimbabwe',{
+        agreementType:'fixed_term',pets:'allowed_with_approval',smoking:'not_allowed',parking:'one_space',
+        furnishing:'unfurnished',includeInspection:true,includeDepositDeductions:true,
+        includeAccessNotice:true,includeSubletting:false,includeNoiseRules:false
+      })+'\nFictional training example only. Return two short clauses in under 150 words.';
+      sample = (await attempt(send,key,model,example,AbortSignal.timeout(35000))).draft;
+    }
+  } catch { /* Do not echo provider errors, prompts or key details. */ }
+  await call('record',{provider:'openrouter',model,sample:true,ok:Boolean(sample)});
+  return sample ? {sample,quota:await quota(send,key).catch(()=>null)} : problem;
+}
+
 async function manage(b,call,send) {
-  const {action,provider,model,version} = b;
+  const {action,provider,model,version,backups=[]} = b;
+  const router = provider==='openrouter';
+  let details = {routerModels:[],quota:null};
   if (['save','remove'].includes(action) && !Number.isSafeInteger(version)) return invalid;
-  if (action === 'remove') {
+  if (action==='remove') {
     await call('remove',{version});
-  } else if (action !== 'admin') {
-    if (!providerFor(provider,model) || (action==='save' && !validSave(b))) return invalid;
+  } else if (action!=='admin') {
+    if ((action==='refresh'||action==='sample') && !router) return invalid;
+    if (action!=='refresh' && !(router ? freeRoute(model,backups) :
+        providerFor(provider,model) && sameList(backups,[]))) return invalid;
+    if (action==='save' && !validSave(b)) return invalid;
     const candidate = b.key ?? '';
     if (typeof candidate!=='string' || (candidate && !/^[!-~]{8,1024}$/.test(candidate))) return invalid;
+    // Refuse a pasted OpenRouter credential at a direct endpoint and vice versa.
+    if (candidate && candidate.startsWith('sk-or-')!==router) return failedTest;
     const current = await call('check',{provider,model,candidate:Boolean(candidate),version:action==='save'?version:undefined});
     const key = candidate || current.key;
+    if (action==='refresh') {
+      try { return await discover(send,key); } catch { return routerUnavailable; }
+    }
     if (!key) return {error:'Enter a key for the selected provider.'};
-    // An outage must never prevent switching off the current configuration.
-    if (action==='test' || candidate || current.model!==model || (b.enabled && !current.enabled)) {
+    if (action==='sample') return sampleModel(call,send,model,key);
+    // Keep deactivation independent of any model, catalogue or provider outage.
+    if (action==='test' || candidate || current.model!==model || (b.enabled && !current.enabled)
+        || (router && !sameList(backups,current.backups))) {
       let ok = false;
-      try { ok = await upstream(send,provider,model,key); } catch { /* fail closed */ }
+      try {
+        if (router) {
+          details = await discover(send,key);
+          const eligible = new Set(details.routerModels.map(item=>item.id));
+          ok = [model,...backups].every(id=>eligible.has(id));
+        } else ok = await upstream(send,provider,model,key);
+      } catch { /* fail closed */ }
       await call('record',{provider,model,ok});
       if (!ok) return failedTest;
     }
     if (action==='save') {
       const {freeLimit,paidLimit,managerLimit,budgetUsd,enabled} = b;
-      await call('save',{provider,model,version,freeLimit,paidLimit,managerLimit,budgetUsd,enabled,key:candidate});
+      await call('save',{provider,model,version,freeLimit,paidLimit,managerLimit,budgetUsd,enabled,key:candidate,backups});
     }
   }
-  const {version:v,provider:p,model:m,enabled,configured,freeLimit,paidLimit,managerLimit,budgetUsd,usedUsd,requests,failures,history} =
-    await call('admin',{});
-  return {providers,version:v,provider:p,model:m,enabled,configured,freeLimit,paidLimit,managerLimit,budgetUsd,usedUsd,requests,failures,history};
+  const {version:v,provider:p,model:m,enabled,configured,freeLimit,paidLimit,managerLimit,budgetUsd,
+    usedUsd,requests,failures,history,backups:saved=[]} = await call('admin',{});
+  // Initial discovery is public metadata only, after the Super Admin gate.
+  if (action==='admin' && (!configured || p==='openrouter')) {
+    try { details = await discover(send); } catch { /* always retain access to Off / Remove */ }
+  }
+  const routerOption = {id:'openrouter',name:'OpenRouter',models:details.routerModels.map(item=>item.id)};
+  return {providers:[routerOption,...providers],version:v,enabled,configured,freeLimit,paidLimit,managerLimit,
+    usedUsd,requests,failures,history,...details,...(configured
+      ? {provider:p,model:m,backups:saved,budgetUsd}
+      : {provider:'openrouter',model:'',backups:[],budgetUsd:0})};
+}
+
+// The reviewed route is read exclusively from the database. A fallback may
+// consume another provider request but cannot reserve another user draft.
+async function routeDraft(call,send,request,reservation,prompt) {
+  const {model,backups,key} = reservation;
+  const {routerModels,quota:usage} = await discover(send,key);
+  if (usage?.remaining===0) return noQuota;
+  const eligible = new Set(routerModels.map(m=>m.id));
+  const available = [model,...backups].filter(m=>eligible.has(m));
+  if (!available.length) return noModels;
+  const deadline = Date.now()+52000;
+  for (let i=0; i<available.length; i++) {
+    if (usage && i>=usage.remaining) return noQuota;
+    await call('recheck',request);
+    const left = deadline-Date.now();
+    if (left<1500) break;
+    const timeout = Math.min(left,i===available.length-1 ? 45000 : 22000);
+    const usedModel = available[i];
+    const result = await attempt(send,key,usedModel,prompt,AbortSignal.timeout(timeout));
+    if (result.draft) return {usedModel,draft:result.draft};
+    if (!result.retryable) break;
+  }
+  return routerUnavailable;
 }
 
 async function draft(b,call,send) {
@@ -116,20 +201,26 @@ async function draft(b,call,send) {
       !Number.isSafeInteger(version) || typeof token!=='string' || !/^[0-9a-f]{64}$/.test(token)))) return invalid;
   const info = await call('preview',{leaseId});
   const {provider,model,country,canSeeFinance,canSeeTenant,currency} = info;
-  const source = providerFor(provider,model);
+  const router = provider==='openrouter';
+  const source = router && freeRoute(model,info.backups) ? {name:'OpenRouter'} : providerFor(provider,model);
   if (!source || typeof country!=='string' || !/^[\p{L}\p{M} .,’'()&-]{1,90}$/u.test(country)) return unavailable;
-  if (action==='preview') return {provider:source.name,model,country,canSeeFinance,canSeeTenant,currency,version:info.version,token:info.token};
+  if (action==='preview') return {provider:source.name,model,country,canSeeFinance,canSeeTenant,currency,...(router?{backups:info.backups}:{}),version:info.version,token:info.token};
   if (version!==info.version || token!==info.token) return {error:'Settings or lease details have changed. Refresh and try again.'};
   const prompt = instructions(country,terms);
   if (new TextEncoder().encode(prompt).length>2400) return invalid;
   const request = {leaseId,requestId,token,version};
-  const reservation = await call('reserve',{...request,model,usd:price(source.rates[model],4000,maxOutput)});
+  const reservation = await call('reserve',{...request,model,usd:router ? 0 : price(source.rates[model],4000,maxOutput)});
   let result;
   try {
     if (reservation.provider===provider && reservation.model===model && reservation.country===country && reservation.key) {
-      result = await upstream(send,provider,model,reservation.key,prompt);
+      if (!router) result = await upstream(send,provider,model,reservation.key,prompt);
+      else if (sameList(reservation.backups,info.backups)) result = await routeDraft(call,send,request,reservation,prompt);
     }
   } catch { /* Keep the reservation when delivery or actual usage is uncertain. */ }
+  if (router) {
+    await call('finish',{...request,ok:Boolean(result?.draft),usedModel:result?.usedModel,usd:0});
+    return result ?? routerUnavailable;
+  }
   await call('finish',{...request,ok:Boolean(result?.draft),usd:result?.usd ?? null});
   return result?.draft ? {draft:result.draft} : unavailable;
 }
@@ -170,7 +261,7 @@ export function makeHandler(env,send=fetch) {
         if (data.error) throw new Rejected(data.error);
         return data;
       };
-      if (['admin','test','save','remove'].includes(b.action)) return reply(await manage(b,call,send));
+      if (['admin','test','save','remove','refresh','sample'].includes(b.action)) return reply(await manage(b,call,send));
       if (['preview','generate'].includes(b.action)) return reply(await draft(b,call,send));
       return reply(invalid,400);
     } catch (err) {

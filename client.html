@@ -1846,6 +1846,8 @@
     #super-admin-ai-leases [data-ai-row] { display: grid; gap: .35rem .75rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     #super-admin-ai-leases input, #super-admin-ai-leases select { margin-top: .25rem; min-width: 0; }
     #super-admin-ai-leases button:disabled { cursor: not-allowed; opacity: .6; }
+    #super-admin-ai-leases :is(fieldset, label, [data-ai-pair], [data-ai-columns] > div) { min-width: 0; }
+    #super-admin-ai-leases [data-ai-sample] { white-space: pre-wrap; max-height: 12rem; overflow-y: auto; }
     #super-admin-ai-leases [role=switch] { min-height: 44px; padding: .25rem; }
     #super-admin-ai-leases [role=switch]::after { content: ''; width: 44px; height: 24px; border-radius: 12px;
       background: radial-gradient(circle at 12px, white 8px, transparent 9px), #64748b; }
@@ -3393,14 +3395,16 @@
                         @click="submitAi('admin')" :disabled="aiBusy">Refresh</button>
                 <button x-show="aiSaved" type="button" role="switch" aria-label="AI Lease Drafting" :aria-checked="aiSaved?.enabled ? 'true' : 'false'"
                         class="flex items-center gap-2 rounded-lg text-sm font-bold" @click="submitAi('toggle')"
-                        :disabled="aiBusy || (!aiSaved?.enabled && (!aiSaved?.configured || !aiSaved?.budgetUsd))">
+                        :disabled="aiBusy || (!aiSaved?.enabled && !canEnableAi())">
                   <span x-text="aiSaved?.enabled ? 'On' : 'Off'"></span>
                 </button>
               </div>
             </div>
             <p x-show="!aiSaved && aiBusy" class="mt-3 text-sm text-slate-600" role="status">Loading AI settings…</p>
             <div x-show="aiSaved" class="mt-3 grid gap-3">
-              <p x-show="!aiSaved?.enabled" class="text-sm text-slate-600">Save a verified key and a monthly budget above zero, then switch on drafting.</p>
+              <p x-show="!aiSaved?.enabled" class="text-sm text-slate-600" x-text="aiEdit.provider === 'openrouter'
+                ? 'OpenRouter uses free models only. Save a key and primary model before switching on.'
+                : 'Save a verified key and a monthly budget above zero, then switch on drafting.'"></p>
               <fieldset :disabled="aiBusy" class="grid gap-3" data-ai-columns>
                 <div class="rounded-xl border border-slate-200 bg-white p-4">
                   <div class="flex flex-wrap items-center justify-between gap-2">
@@ -3418,14 +3422,58 @@
                         </template>
                       </select>
                     </label>
-                    <label><span>Model</span>
-                      <select class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" x-model="aiEdit.model">
-                        <template x-for="item in aiModels()" :key="item">
-                          <option :value="item" :selected="item === aiEdit.model" x-text="item"></option>
-                        </template>
-                      </select>
-                    </label>
+                    <template x-if="aiEdit.provider !== 'openrouter'">
+                      <label><span>Model</span>
+                        <select class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" x-model="aiEdit.model">
+                          <template x-for="item in aiModels()" :key="item">
+                            <option :value="item" :selected="item === aiEdit.model" x-text="item"></option>
+                          </template>
+                        </select>
+                      </label>
+                    </template>
+                    <template x-if="aiEdit.provider === 'openrouter'">
+                      <label><span>Search by model or provider</span>
+                        <input type="search" autocomplete="off" spellcheck="false" x-model="aiSearch"
+                          class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+                      </label>
+                    </template>
                   </div>
+                  <template x-if="aiEdit.provider === 'openrouter'">
+                    <div class="mt-3 grid gap-3 text-sm font-medium text-slate-700">
+                      <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="font-semibold text-emerald-700">Free models only</span>
+                        <button type="button" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700"
+                                @click="submitAi('refresh')">Refresh models</button>
+                      </div>
+                      <p x-show="!aiModels().length" class="text-amber-800">No eligible free models. Refresh the list or try again later.</p>
+                      <p x-show="aiModels().length &amp;&amp; !matchingAiModels().length" class="text-slate-600">No matching models.</p>
+                      <label><span>Primary model</span>
+                        <select data-ai-primary class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
+                                :value="aiEdit.model" @change="pickPrimary($event.target.value)">
+                          <option value="" :selected="!aiEdit.model">—</option>
+                          <template x-for="item in availableAiModels(-1)" :key="item">
+                            <option :value="item" :selected="item === aiEdit.model" x-text="routerModelLabel(item)"></option>
+                          </template>
+                        </select>
+                      </label>
+                      <details data-ai-backups>
+                        <summary class="cursor-pointer font-semibold"><span>Backup models</span> · <span x-text="aiEdit.backups?.length || 0"></span>/3</summary>
+                        <p class="mt-1 text-slate-600">Backups are tried in order when a model is unavailable.</p>
+                        <template x-for="slot in [0,1,2]" :key="slot">
+                          <label class="mt-2 block"><span>Backup</span> <span x-text="slot + 1"></span>
+                            <select class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
+                                    :disabled="!aiEdit.model || slot > aiEdit.backups.length" :value="aiEdit.backups[slot] || ''"
+                                    @change="pickBackup(slot, $event.target.value)">
+                              <option value="" :selected="!aiEdit.backups[slot]">—</option>
+                              <template x-for="item in availableAiModels(slot)" :key="item">
+                                <option :value="item" :selected="item === aiEdit.backups[slot]" x-text="routerModelLabel(item)"></option>
+                              </template>
+                            </select>
+                          </label>
+                        </template>
+                      </details>
+                    </div>
+                  </template>
                   <label class="mt-3 block text-sm font-medium text-slate-700"><span>Provider API key</span>
                     <input data-ai-key type="password" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="Enter a new key"
                            class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
@@ -3433,6 +3481,8 @@
                   <p class="mt-2 text-sm text-slate-600">Leave blank to keep the saved key. A provider change requires a new key.</p>
                   <div class="mt-3 flex flex-wrap gap-2">
                     <button type="button" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700" @click="submitAi('test')">Test connection</button>
+                    <button type="button" x-show="aiEdit.provider === 'openrouter'" :disabled="!aiEdit.model"
+                            class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700" @click="submitAi('sample')">Test model</button>
                     <button type="button" class="rounded-lg border border-red-200 bg-white px-3 py-2 text-sm font-semibold text-red-700" @click="submitAi('remove')" :disabled="!aiSaved?.configured">Remove key</button>
                   </div>
                 </div>
@@ -3450,10 +3500,26 @@
                       <input type="number" min="0" max="100" step="1" required x-model.number="aiEdit.managerLimit" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
                     </label>
                     <label><span>Platform monthly budget (USD)</span>
-                      <input type="number" min="0" max="10000" step="0.01" required x-model.number="aiEdit.budgetUsd" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+                      <input type="number" min="0" max="10000" step="0.01" required x-model.number="aiEdit.budgetUsd" :disabled="aiEdit.provider === 'openrouter'" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
                     </label>
                   </div>
-                  <p class="mt-3 text-sm text-slate-600">The budget covers all accounts. Daily and monthly limits reset at midnight UTC.</p>
+                  <p x-show="aiEdit.provider !== 'openrouter'" class="mt-3 text-sm text-slate-600">The budget covers all accounts. Daily and monthly limits reset at midnight UTC.</p>
+                  <template x-if="aiEdit.provider === 'openrouter'">
+                    <div class="mt-3 grid gap-3 text-sm text-slate-600">
+                      <p>OpenRouter never uses a paid fallback. The budget stays at zero.</p>
+                      <div class="rounded-lg border border-emerald-200 bg-white px-3 py-2">
+                        <h3 class="font-semibold text-slate-700">Free requests left today</h3>
+                        <p data-ai-quota class="font-bold text-emerald-700" x-text="aiQuota ? aiQuota.remaining + ' / ' + aiQuota.limit : 'Refresh models with a key to check the quota.'"></p>
+                        <p>The OpenRouter quota is shared across accounts. Each backup attempt can use another request.</p>
+                      </div>
+                      <template x-if="aiSample">
+                        <div>
+                          <h3 class="font-semibold text-slate-700">Fictional lease sample</h3>
+                          <p tabindex="0" data-i18n-ignore data-ai-sample class="mt-1 rounded-lg border border-slate-200 px-3 py-2" x-text="aiSample"></p>
+                        </div>
+                      </template>
+                    </div>
+                  </template>
                 </div>
               </fieldset>
               <div class="flex flex-wrap items-center gap-3">
@@ -6130,6 +6196,12 @@
                               <div class="space-y-2 rounded-xl border border-emerald-100 bg-white p-3">
                                 <p class="font-semibold">AI provider and model</p>
                                 <p data-i18n-ignore x-text="assistedLease.preview?.provider + ' · ' + assistedLease.preview?.model"></p>
+                                <template x-if="assistedLease.preview?.backups?.length">
+                                  <div>
+                                    <p>If needed, OpenRouter may send the same choices to these backup models in order.</p>
+                                    <p data-i18n-ignore x-text="assistedLease.preview?.backups?.join(' → ')"></p>
+                                  </div>
+                                </template>
                                 <p>Only the property country and the choices below go to the AI provider.</p>
                                 <dl>
                                   <div><dt>Property country</dt><dd x-text="assistedLease.preview?.country"></dd></div>
@@ -6159,6 +6231,7 @@
                                   <textarea x-model="assistedLease.text" @input="assistedLease.copied = false" :readonly="assistedLease.busy" autocomplete="off" spellcheck="false"
                                     class="w-full rounded-xl border border-emerald-100 bg-white px-4 py-3 text-sm text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"></textarea>
                                 </label>
+                                <p x-show="assistedLease.usedModel"><span>Model used</span> · <span data-i18n-ignore x-text="assistedLease.usedModel"></span></p>
                                 <p class="font-medium text-amber-800">Check every clause with a qualified local professional before signing.</p>
                                 <p>Copy or download your edits before closing or switching leases.</p>
                                 <div class="flex flex-wrap gap-2">
@@ -9213,17 +9286,57 @@
     // is deliberately unbound. Only its one request may carry a candidate credential.
     function aiControlPage(actor, panel) {
       const credential = () => panel.querySelector('[data-ai-key]');
-      const options = ({provider, model, freeLimit, paidLimit, managerLimit, budgetUsd}) =>
-        ({provider, model, freeLimit, paidLimit, managerLimit, budgetUsd});
+      const options = ({provider, model, freeLimit, paidLimit, managerLimit, budgetUsd, backups}) => ({
+        provider, model, freeLimit, paidLimit, managerLimit, budgetUsd: provider === 'openrouter' ? 0 : budgetUsd,
+        ...(provider === 'openrouter' ? {backups: [...(backups || [])]} : {})
+      });
       return {
         aiSaved: null, aiEdit: {}, aiBusy: false, aiProblem: '', aiNotice: '',
+        aiSearch: '', aiQuota: null, aiSample: '', routerModels: [],
+        canEnableAi() {
+          const saved = this.aiSaved;
+          return saved?.configured && saved.model && (saved.provider === 'openrouter' || saved.budgetUsd > 0);
+        },
         aiModels() {
+          if (this.aiEdit.provider === 'openrouter') return this.routerModels.map(m => m.id);
           return this.aiSaved?.providers.find(p => p.id === this.aiEdit.provider)?.models || [];
+        },
+        routerModelLabel(id) {
+          const name = this.routerModels.find(m => m.id === id)?.name;
+          return name && name !== id ? name + ' · ' + id : id;
+        },
+        matchingAiModels() {
+          const needle = this.aiSearch.trim().toLowerCase();
+          return this.routerModels.filter(m => !needle || [m.name, m.id].join(' ').toLowerCase().includes(needle))
+            .map(m => m.id);
+        },
+        availableAiModels(slot) {
+          // Searching or refreshing must never silently change the selected model.
+          const {model, backups} = this.aiEdit;
+          const selected = slot < 0 ? model : backups[slot];
+          const matches = this.matchingAiModels().filter(id => id !== model && !backups.includes(id));
+          return selected ? [selected, ...matches] : matches;
+        },
+        pickPrimary(id) {
+          this.aiEdit.model = id;
+          if (!id) this.aiEdit.backups = [];
+          this.aiSample = this.aiNotice = this.aiProblem = this.aiSearch = '';
+        },
+        pickBackup(slot, id) {
+          const ordered = [...this.aiEdit.backups];
+          ordered[slot] = id;
+          this.aiEdit.backups = ordered.filter(Boolean);
+          this.aiNotice = this.aiProblem = this.aiSearch = '';
         },
         pickAiProvider(id) {
           credential().value = '';
+          this.aiSample = this.aiNotice = this.aiProblem = this.aiSearch = '';
+          this.aiQuota = null;
+          const saved = this.aiSaved;
           this.aiEdit.provider = id;
-          this.aiEdit.model = this.aiModels()[0] || '';
+          this.aiEdit.backups = id === saved.provider ? [...(saved.backups || [])] : [];
+          this.aiEdit.model = id === saved.provider ? saved.model : id === 'openrouter' ? '' : this.aiModels()[0] || '';
+          this.aiEdit.budgetUsd = id === 'openrouter' ? 0 : saved.budgetUsd;
         },
         async submitAi(action) {
           const current = () => panel.isConnected && this.user?.id === actor && this.profile?.id === actor
@@ -9232,29 +9345,50 @@
           const saved = this.aiSaved;
           if (!current() || this.aiBusy || (!saved && action !== 'admin')) return;
           this.aiNotice = this.aiProblem = '';
-          const candidate = action === 'test' || action === 'save';
+          const candidate = ['test','save','refresh','sample'].includes(action);
+          const edit = candidate ? options(this.aiEdit) : saved && options(saved);
+          const router = edit?.provider === 'openrouter';
+          if (!router && (action === 'refresh' || action === 'sample')) return;
+          const enteredKey = candidate ? credential().value.trim() : '';
+          credential().value = '';
           if (action === 'save') {
             for (const input of panel.querySelectorAll('input[type=number]')) {
               if (!input.reportValidity()) return;
             }
           }
-          const edit = candidate ? options(this.aiEdit) : saved && options(saved);
-          if (candidate && !credential().value.trim() && (edit.provider !== saved.provider || !saved.configured)) {
+          if (candidate && action !== 'refresh' && !edit.model) {
+            this.aiProblem = 'Choose a primary model.';
+            return;
+          }
+          if (candidate && action !== 'refresh' && !enteredKey && (edit.provider !== saved.provider || !saved.configured)) {
             this.aiProblem = 'Enter a key for the selected provider.';
             credential().focus();
             return;
           }
-          if (action === 'save' && saved.enabled && !edit.budgetUsd) {
-            this.aiProblem = 'Switch off drafting before setting the budget to zero.';
-            return;
+          if (action === 'save' && saved.enabled && !router) {
+            if (saved.provider === 'openrouter') {
+              this.aiProblem = 'Switch off drafting before changing to a paid provider.';
+              return;
+            }
+            if (!edit.budgetUsd) {
+              this.aiProblem = 'Switch off drafting before setting the budget to zero.';
+              return;
+            }
           }
           const enable = action === 'toggle' && !saved.enabled;
-          if (enable && (!saved.configured || !saved.budgetUsd)) return;
+          if (enable && !this.canEnableAi()) return;
+          this.aiSample = '';
           this.aiBusy = true;
           try {
+            if (action === 'sample' && !await this.requestConfirm({
+              title: 'Test the primary model?',
+              message: 'This sends fictional lease terms and uses one free request. Settings stay unchanged.',
+              confirmText: 'Test model', tone: 'success'
+            })) return;
             if (enable && !await this.requestConfirm({
               title: 'Enable AI lease drafting?',
-              message: 'This uses the saved model, limits and budget across all markets. Drafts may incur provider charges.',
+              message: router ? 'Use the saved free models and limits across all markets.'
+                : 'This uses the saved model, limits and budget across all markets. Drafts may incur provider charges.',
               confirmText: 'Enable drafting', tone: 'success'
             })) return;
             if (action === 'remove' && !await this.requestConfirm({
@@ -9265,19 +9399,31 @@
             if (!current() || (action !== 'admin' && !await this.confirmRecentSignIn()) || !current()) return;
 
             const body = {action: action === 'toggle' ? 'save' : action};
-            if (action === 'test') Object.assign(body, {provider: edit.provider, model: edit.model});
+            if (action === 'refresh') body.provider = 'openrouter';
+            if (action === 'test' || action === 'sample') Object.assign(body, {provider: edit.provider, model: edit.model});
             if (body.action === 'save') Object.assign(body, edit, {enabled: action === 'toggle' ? enable : saved.enabled, key: ''});
             if (body.action === 'save' || action === 'remove') body.version = saved.version;
-            if (candidate) body.key = credential().value.trim();
-            const hasCandidate = Boolean(body.key);
-            credential().value = '';
+            if (candidate) body.key = enteredKey;
+            const hasCandidate = Boolean(enteredKey);
             const data = await this.leaseAiApi(body);
             if (!current()) return;
-            const {providers, version, enabled, configured, usedUsd, requests, failures, history} = data;
-            // A test never commits pending edits or silently advances their version.
+            const {providers, version, enabled, configured, usedUsd, requests, failures, history, routerModels, quota} = data;
+            if (action === 'refresh' || routerModels?.length) this.routerModels = routerModels || [];
+            this.aiQuota = quota || null;
+            // Discovery and testing never write pending edits or advance the saved version.
+            if (action === 'refresh') {
+              this.aiNotice = hasCandidate ? 'Models refreshed. Re-enter the key to save it.' : 'Models refreshed.';
+              return;
+            }
+            if (action === 'sample') {
+              this.aiSample = data.sample;
+              this.aiNotice = hasCandidate ? 'Model tested. Re-enter the key to save it.' : 'Model tested.';
+              return;
+            }
             if (action !== 'test') {
               this.aiSaved = {...options(data), providers, version, enabled, configured, usedUsd, requests, failures, history};
-              this.aiEdit = options(data);
+              this.aiEdit = {backups: [], ...options(data)};
+              this.aiSearch = '';
             } else {
               this.aiSaved.history = history;
             }
@@ -10062,7 +10208,7 @@
           },
           leaseForm: newLeaseForm()
         },
-        assistedLease: { scope: '', busy: false, ready: false, preview: null, text: '', error: '', copied: false },
+        assistedLease: { scope: '', busy: false, ready: false, preview: null, text: '', usedModel: '', error: '', copied: false },
         aiLease: { open: false, draft: '', draftLeaseId: '', copied: false, error: '', form: { leaseId: '' } },
 
         clearTransientFeedback() {
@@ -22816,7 +22962,7 @@
 
 
         resetAssistedLease() {
-          this.assistedLease = { scope: '', busy: false, ready: false, preview: null, text: '', error: '', copied: false };
+          this.assistedLease = { scope: '', busy: false, ready: false, preview: null, text: '', usedModel: '', error: '', copied: false };
         },
 
         leaseDraftScope() {
@@ -22889,6 +23035,7 @@
             if (snapshot !== JSON.stringify(this.aiLease.form)) throw new Error('Lease details changed. Review the request again.');
             if (typeof response?.draft !== 'string' || !response.draft.trim()) throw new Error(unavailable);
             state.text = this.composeAssistedLease(this.selectedAiLeaseRecord(), preview, response.draft.trim());
+            state.usedModel = response.usedModel || preview.model;
             state.ready = true;
           } catch (error) {
             if (current()) {
