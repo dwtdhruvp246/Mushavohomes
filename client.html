@@ -902,6 +902,7 @@
     @media (max-width: 21.999rem) {
       .fixed.inset-0 > section > dl { grid-template-columns: minmax(0, 1fr); }
     }
+    .fixed.inset-0 [data-lease-ai] textarea,
     .fixed.inset-0 textarea[x-model="aiLease.draft"] {
       min-height: clamp(12rem, 45vh, 32.5rem);
       min-height: clamp(12rem, 45dvh, 32.5rem);
@@ -1838,6 +1839,35 @@
       [data-tenant-home] [data-tenant-details] article:last-child dl > div + div { margin-top: 0; }
       [data-tenant-home] [data-tenant-actions]:not(:has([data-review-link])) { grid-template-columns: minmax(0, 1fr); }
     }
+    #super-admin-ai-leases { overflow-wrap: anywhere; }
+    #super-admin-ai-leases [data-ai-columns] { grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr)); }
+    #super-admin-ai-leases [data-ai-pair] { grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); }
+    #super-admin-ai-leases [data-ai-stat] { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
+    #super-admin-ai-leases [data-ai-row] { display: grid; gap: .35rem .75rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #super-admin-ai-leases input, #super-admin-ai-leases select { margin-top: .25rem; min-width: 0; }
+    #super-admin-ai-leases button:disabled { cursor: not-allowed; opacity: .6; }
+    #super-admin-ai-leases [role=switch] { min-height: 44px; padding: .25rem; }
+    #super-admin-ai-leases [role=switch]::after { content: ''; width: 44px; height: 24px; border-radius: 12px;
+      background: radial-gradient(circle at 12px, white 8px, transparent 9px), #64748b; }
+    #super-admin-ai-leases [role=switch][aria-checked=true]::after {
+      background: radial-gradient(circle at 32px, white 8px, transparent 9px), #047857; }
+    @media (min-width: 48rem) {
+      #super-admin-ai-leases [data-ai-row] { grid-template-columns: 1.4fr 1fr 2fr 1fr; }
+    }
+
+    [data-lease-prep] > div { min-width: 0; }
+    [data-lease-ai] {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: .5rem;
+      border-top: 1px solid #a7f3d0;
+      padding-top: .75rem;
+      overflow-wrap: anywhere;
+    }
+    [data-lease-ai] dl { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .375rem .75rem; }
+    [data-lease-ai] dt { font-weight: 600; }
+    [data-lease-ai] button { min-height: 2.75rem; }
+    @media (max-width: 24rem) { [data-lease-ai] dl { grid-template-columns: minmax(0, 1fr); } }
   </style>
 </head>
 <body class="min-h-screen overflow-x-hidden bg-slate-50 text-slate-900 antialiased">
@@ -3349,6 +3379,113 @@
             </div>
           </section>
         </section>
+
+        <template x-if="currentPage === 'admin-ai-leases' && currentShell === 'super_admin' && profile?.role === 'super_admin' && user?.id && user.id === profile.id">
+          <section id="super-admin-ai-leases" x-data="aiControlPage(profile.id, $el)" x-init="submitAi('admin')"
+                   class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h1 class="text-2xl font-bold text-slate-900">AI Lease Drafting</h1>
+                <p class="text-sm text-slate-600">Available across all markets once enabled</p>
+              </div>
+              <div class="flex items-center gap-3">
+                <button type="button" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                        @click="submitAi('admin')" :disabled="aiBusy">Refresh</button>
+                <button x-show="aiSaved" type="button" role="switch" aria-label="AI Lease Drafting" :aria-checked="aiSaved?.enabled ? 'true' : 'false'"
+                        class="flex items-center gap-2 rounded-lg text-sm font-bold" @click="submitAi('toggle')"
+                        :disabled="aiBusy || (!aiSaved?.enabled && (!aiSaved?.configured || !aiSaved?.budgetUsd))">
+                  <span x-text="aiSaved?.enabled ? 'On' : 'Off'"></span>
+                </button>
+              </div>
+            </div>
+            <p x-show="!aiSaved && aiBusy" class="mt-3 text-sm text-slate-600" role="status">Loading AI settings…</p>
+            <div x-show="aiSaved" class="mt-3 grid gap-3">
+              <p x-show="!aiSaved?.enabled" class="text-sm text-slate-600">Save a verified key and a monthly budget above zero, then switch on drafting.</p>
+              <fieldset :disabled="aiBusy" class="grid gap-3" data-ai-columns>
+                <div class="rounded-xl border border-slate-200 bg-white p-4">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <h2 class="font-bold text-slate-900">Provider connection</h2>
+                    <span class="text-sm font-semibold text-emerald-700" x-text="aiSaved?.configured ? 'Key configured' : 'No key configured'"></span>
+                  </div>
+                  <p x-show="aiSaved?.configured" class="mt-1 text-sm text-slate-600">
+                    <span>Saved model</span> · <span x-text="aiSaved?.model"></span>
+                  </p>
+                  <div class="mt-3 grid gap-3 text-sm font-medium text-slate-700" data-ai-pair>
+                    <label><span>Provider</span>
+                      <select class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" @change="pickAiProvider($event.target.value)" :value="aiEdit.provider">
+                        <template x-for="provider in aiSaved?.providers || []" :key="provider.id">
+                          <option :value="provider.id" :selected="provider.id === aiEdit.provider" x-text="provider.name"></option>
+                        </template>
+                      </select>
+                    </label>
+                    <label><span>Model</span>
+                      <select class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm" x-model="aiEdit.model">
+                        <template x-for="item in aiModels()" :key="item">
+                          <option :value="item" :selected="item === aiEdit.model" x-text="item"></option>
+                        </template>
+                      </select>
+                    </label>
+                  </div>
+                  <label class="mt-3 block text-sm font-medium text-slate-700"><span>Provider API key</span>
+                    <input data-ai-key type="password" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="Enter a new key"
+                           class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+                  </label>
+                  <p class="mt-2 text-sm text-slate-600">Leave blank to keep the saved key. A provider change requires a new key.</p>
+                  <div class="mt-3 flex flex-wrap gap-2">
+                    <button type="button" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700" @click="submitAi('test')">Test connection</button>
+                    <button type="button" class="rounded-lg border border-red-200 bg-white px-3 py-2 text-sm font-semibold text-red-700" @click="submitAi('remove')" :disabled="!aiSaved?.configured">Remove key</button>
+                  </div>
+                </div>
+                <div class="rounded-xl border border-slate-200 bg-white p-4">
+                  <h2 class="font-bold text-slate-900">Daily drafts per account</h2>
+                  <p class="mt-1 text-sm text-slate-600">Set a daily limit from 0 to 100. Zero blocks drafting.</p>
+                  <div class="mt-3 grid gap-3 text-sm font-medium text-slate-700" data-ai-pair>
+                    <label><span>Free landlords</span>
+                      <input type="number" min="0" max="100" step="1" required x-model.number="aiEdit.freeLimit" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+                    </label>
+                    <label><span>Paid landlords</span>
+                      <input type="number" min="0" max="100" step="1" required x-model.number="aiEdit.paidLimit" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+                    </label>
+                    <label><span>IPMs and PMC leaders</span>
+                      <input type="number" min="0" max="100" step="1" required x-model.number="aiEdit.managerLimit" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+                    </label>
+                    <label><span>Platform monthly budget (USD)</span>
+                      <input type="number" min="0" max="10000" step="0.01" required x-model.number="aiEdit.budgetUsd" class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+                    </label>
+                  </div>
+                  <p class="mt-3 text-sm text-slate-600">The budget covers all accounts. Daily and monthly limits reset at midnight UTC.</p>
+                </div>
+              </fieldset>
+              <div class="flex flex-wrap items-center gap-3">
+                <button type="button" @click="submitAi('save')" :disabled="aiBusy" class="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-600">Test and save</button>
+                <span class="text-sm text-slate-600">Connection checks use no lease data and generate no drafts.</span>
+              </div>
+            </div>
+            <p x-show="aiProblem" role="alert" class="mt-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" x-text="aiProblem"></p>
+            <p x-show="aiNotice" role="status" class="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700" x-text="aiNotice"></p>
+            <div x-show="aiSaved" class="mt-3 rounded-xl border border-slate-200 bg-white p-4">
+              <h2 class="font-bold text-slate-900">This month across all accounts</h2>
+              <dl class="mt-3 grid gap-3 text-sm text-slate-600" data-ai-stat>
+                <div><dt>Estimated spend (USD)</dt><dd class="font-bold text-slate-900" x-text="Number(aiSaved?.usedUsd || 0).toFixed(4)"></dd></div>
+                <div><dt>Saved budget (USD)</dt><dd class="font-bold text-slate-900" x-text="Number(aiSaved?.budgetUsd || 0).toFixed(2)"></dd></div>
+                <div><dt>Requests</dt><dd class="font-bold text-slate-900" x-text="aiSaved?.requests"></dd></div>
+                <div><dt>Failures</dt><dd class="font-bold text-slate-900" x-text="aiSaved?.failures"></dd></div>
+              </dl>
+              <h2 class="mt-4 font-bold text-slate-900">Recent AI activity</h2>
+              <p class="mt-1 text-sm text-slate-600" x-show="!aiSaved?.history.length">No activity yet.</p>
+              <ul class="mt-2 text-sm text-slate-700">
+                <template x-for="(entry, index) in aiSaved?.history || []" :key="index">
+                  <li data-ai-row class="border-t border-slate-200 py-2">
+                    <time :datetime="entry.time" x-text="formatDateTime(entry.time)"></time>
+                    <span x-text="entry.action"></span>
+                    <span x-text="[entry.provider, entry.model].filter(Boolean).join(' · ')"></span>
+                    <span class="font-semibold" x-text="entry.result"></span>
+                  </li>
+                </template>
+              </ul>
+            </div>
+          </section>
+        </template>
 
         <section x-show="currentPage === 'admin-audit' && profile?.role === 'super_admin'" id="super-admin-audit" class="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 xl:max-w-[calc(100vw-4rem)] 2xl:max-w-[1800px]">
           <div class="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -5851,6 +5988,8 @@
                           <p class="text-xs font-bold uppercase tracking-[0.18em] text-emerald-700">Lease preparation worksheet</p>
                           <h2 class="mt-2 text-xl font-bold text-slate-900">Prepare lease details</h2>
                           <p class="mt-1 max-w-3xl text-sm text-slate-500">Prepare an editable worksheet on this device from recorded lease details and your own proposals.</p>
+                          <button type="button" x-show="!!leaseDraftScope()" class="mt-1 rounded-lg px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50"
+                            @click="$refs.leaseDraftHeading?.focus({preventScroll:true}); $refs.leaseDraftHeading?.scrollIntoView({block:'start'})">Go to AI drafting</button>
                         </div>
                         <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50" type="button" @click="closeAiLeaseAssistant()">Close</button>
                       </div>
@@ -5859,7 +5998,7 @@
                         <div class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" x-text="aiLease.error"></div>
                       </template>
 
-                      <div class="grid gap-5 lg:grid-cols-[0.95fr_1.05fr]">
+                      <div data-lease-prep class="grid gap-5 lg:grid-cols-[0.95fr_1.05fr]">
                         <div class="space-y-4 rounded-2xl border border-slate-200 bg-white/80 p-4">
                           <label class="block">
                             <span class="mb-2 block text-sm font-medium text-slate-700">Lease to use</span>
@@ -5978,6 +6117,60 @@
                           <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-800">
                             Have a qualified local professional prepare or review any agreement you intend to sign.
                           </div>
+                          <template x-if="!!leaseDraftScope()"
+                            x-effect="if (assistedLease.scope &amp;&amp; assistedLease.scope !== leaseDraftScope()) resetAssistedLease()">
+                          <section data-lease-ai class="text-sm text-slate-700">
+                            <h3 tabindex="-1" x-ref="leaseDraftHeading" class="text-base font-bold text-slate-900">AI lease draft</h3>
+                            <p x-show="!assistedLease.preview &amp;&amp; !assistedLease.ready">Review what the AI will receive before generating a separate English draft.</p>
+                            <button x-show="!assistedLease.preview" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-60"
+                              type="button" @click="requestLeaseDraft(false)" :disabled="assistedLease.busy || propertyUnit.switchingLandlord">Review AI request</button>
+                            <p role="status" x-show="assistedLease.busy" x-text="assistedLease.preview ? 'Preparing draft…' : 'Checking access…'"></p>
+                            <p role="alert" class="font-medium text-red-700" x-show="assistedLease.error" x-text="assistedLease.error"></p>
+                            <template x-if="assistedLease.preview">
+                              <div class="space-y-2 rounded-xl border border-emerald-100 bg-white p-3">
+                                <p class="font-semibold">AI provider and model</p>
+                                <p data-i18n-ignore x-text="assistedLease.preview?.provider + ' · ' + assistedLease.preview?.model"></p>
+                                <p>Only the property country and the choices below go to the AI provider.</p>
+                                <dl>
+                                  <div><dt>Property country</dt><dd x-text="assistedLease.preview?.country"></dd></div>
+                                  <template x-for="choice in leaseDraftChoices()" :key="choice[0]">
+                                    <div><dt x-text="choice[0]"></dt><dd x-text="choice[1]"></dd></div>
+                                  </template>
+                                </dl>
+                                <p class="font-semibold">Included topics</p>
+                                <ul>
+                                  <template x-for="topic in leaseDraftTopics()" :key="topic"><li x-text="topic"></li></template>
+                                </ul>
+                                <p>Names, addresses, dates, amounts and typed notes stay on this device during drafting.</p>
+                                <p>Generating a draft counts toward your daily limit.</p>
+                                <p class="font-medium text-amber-800" x-show="assistedLease.ready">A new draft will replace your edits to the AI draft.</p>
+                                <div class="flex flex-wrap gap-2">
+                                  <button class="rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60" type="button"
+                                    @click="requestLeaseDraft(true)" :disabled="assistedLease.busy || propertyUnit.switchingLandlord">Confirm and generate</button>
+                                  <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button"
+                                    @click="assistedLease.preview = null" :disabled="assistedLease.busy">Cancel</button>
+                                </div>
+                              </div>
+                            </template>
+                            <template x-if="assistedLease.ready">
+                              <div class="space-y-2">
+                                <label class="block">
+                                  <span class="mb-2 block text-sm font-medium text-slate-700">Edit your AI draft</span>
+                                  <textarea x-model="assistedLease.text" @input="assistedLease.copied = false" :readonly="assistedLease.busy" autocomplete="off" spellcheck="false"
+                                    class="w-full rounded-xl border border-emerald-100 bg-white px-4 py-3 text-sm text-slate-800 outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"></textarea>
+                                </label>
+                                <p class="font-medium text-amber-800">Check every clause with a qualified local professional before signing.</p>
+                                <p>Copy or download your edits before closing or switching leases.</p>
+                                <div class="flex flex-wrap gap-2">
+                                  <button type="button" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-60"
+                                    @click="exportAssistedLease(false)" :disabled="assistedLease.busy || !assistedLease.text.trim()" x-text="assistedLease.copied ? 'Copied' : 'Copy draft'"></button>
+                                  <button type="button" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                                    @click="exportAssistedLease(true)" :disabled="assistedLease.busy || !assistedLease.text.trim()">Download draft</button>
+                                </div>
+                              </div>
+                            </template>
+                          </section>
+                          </template>
                         </div>
                       </div>
                     </section>
@@ -9016,6 +9209,93 @@
       };
     }
 
+    // The panel and its non-secret state are destroyed on navigation. The password input
+    // is deliberately unbound. Only its one request may carry a candidate credential.
+    function aiControlPage(actor, panel) {
+      const credential = () => panel.querySelector('[data-ai-key]');
+      const options = ({provider, model, freeLimit, paidLimit, managerLimit, budgetUsd}) =>
+        ({provider, model, freeLimit, paidLimit, managerLimit, budgetUsd});
+      return {
+        aiSaved: null, aiEdit: {}, aiBusy: false, aiProblem: '', aiNotice: '',
+        aiModels() {
+          return this.aiSaved?.providers.find(p => p.id === this.aiEdit.provider)?.models || [];
+        },
+        pickAiProvider(id) {
+          credential().value = '';
+          this.aiEdit.provider = id;
+          this.aiEdit.model = this.aiModels()[0] || '';
+        },
+        async submitAi(action) {
+          const current = () => panel.isConnected && this.user?.id === actor && this.profile?.id === actor
+            && this.profile.role === 'super_admin' && this.currentShell === 'super_admin'
+            && this.currentPage === 'admin-ai-leases';
+          const saved = this.aiSaved;
+          if (!current() || this.aiBusy || (!saved && action !== 'admin')) return;
+          this.aiNotice = this.aiProblem = '';
+          const candidate = action === 'test' || action === 'save';
+          if (action === 'save') {
+            for (const input of panel.querySelectorAll('input[type=number]')) {
+              if (!input.reportValidity()) return;
+            }
+          }
+          const edit = candidate ? options(this.aiEdit) : saved && options(saved);
+          if (candidate && !credential().value.trim() && (edit.provider !== saved.provider || !saved.configured)) {
+            this.aiProblem = 'Enter a key for the selected provider.';
+            credential().focus();
+            return;
+          }
+          if (action === 'save' && saved.enabled && !edit.budgetUsd) {
+            this.aiProblem = 'Switch off drafting before setting the budget to zero.';
+            return;
+          }
+          const enable = action === 'toggle' && !saved.enabled;
+          if (enable && (!saved.configured || !saved.budgetUsd)) return;
+          this.aiBusy = true;
+          try {
+            if (enable && !await this.requestConfirm({
+              title: 'Enable AI lease drafting?',
+              message: 'This uses the saved model, limits and budget across all markets. Drafts may incur provider charges.',
+              confirmText: 'Enable drafting', tone: 'success'
+            })) return;
+            if (action === 'remove' && !await this.requestConfirm({
+              title: 'Remove the saved key?',
+              message: 'This switches off AI drafting for everyone. The manual worksheet remains available.',
+              confirmText: 'Remove key'
+            })) return;
+            if (!current() || (action !== 'admin' && !await this.confirmRecentSignIn()) || !current()) return;
+
+            const body = {action: action === 'toggle' ? 'save' : action};
+            if (action === 'test') Object.assign(body, {provider: edit.provider, model: edit.model});
+            if (body.action === 'save') Object.assign(body, edit, {enabled: action === 'toggle' ? enable : saved.enabled, key: ''});
+            if (body.action === 'save' || action === 'remove') body.version = saved.version;
+            if (candidate) body.key = credential().value.trim();
+            const hasCandidate = Boolean(body.key);
+            credential().value = '';
+            const data = await this.leaseAiApi(body);
+            if (!current()) return;
+            const {providers, version, enabled, configured, usedUsd, requests, failures, history} = data;
+            // A test never commits pending edits or silently advances their version.
+            if (action !== 'test') {
+              this.aiSaved = {...options(data), providers, version, enabled, configured, usedUsd, requests, failures, history};
+              this.aiEdit = options(data);
+            } else {
+              this.aiSaved.history = history;
+            }
+            if (action === 'test') this.aiNotice = hasCandidate
+              ? 'Connection verified. Re-enter the key to save it.' : 'Connection verified.';
+            if (action === 'save') this.aiNotice = 'AI settings saved.';
+            if (action === 'remove') this.aiNotice = 'Key removed. AI drafting is off.';
+            if (action === 'toggle') this.aiNotice = enabled ? 'AI drafting is on.' : 'AI drafting is off.';
+          } catch (error) {
+            if (current()) this.aiProblem = error.message || 'Could not load AI settings.';
+          } finally {
+            if (credential()) credential().value = '';
+            this.aiBusy = false;
+          }
+        }
+      };
+    }
+
     function mushavoApp() {
       let adminInviteTimer;
       return {
@@ -9782,6 +10062,7 @@
           },
           leaseForm: newLeaseForm()
         },
+        assistedLease: { scope: '', busy: false, ready: false, preview: null, text: '', error: '', copied: false },
         aiLease: { open: false, draft: '', draftLeaseId: '', copied: false, error: '', form: { leaseId: '' } },
 
         clearTransientFeedback() {
@@ -14620,6 +14901,7 @@
             { page: 'admin-tenants', label: 'Tenants', icon: 'users', visible: true },
             { page: 'admin-finance', label: 'Finance', icon: 'chart', visible: true },
             { page: 'admin-enquiries', label: 'Enquiries', icon: 'file', visible: true },
+            { page: 'admin-ai-leases', label: 'AI Lease Drafting', icon: 'file', visible: this.profile?.role === 'super_admin' },
             { page: 'admin-pricing', label: 'Pricing', icon: 'card', visible: this.profile?.role === 'super_admin' },
             { page: 'admin-leads', label: 'Leads', icon: 'users', visible: true },
             { page: 'admin-automation', label: 'Automation', icon: 'settings', visible: true },
@@ -14897,6 +15179,13 @@
           const data = results.flatMap(result => result.rows)
             .sort((a,b) => a.end_date.localeCompare(b.end_date)).slice(0,8);
           return {data, error:results.find(result => result.error)?.error};
+        },
+
+        async leaseAiApi(body) {
+          const { data, error } = await supabaseClient.functions.invoke('lease-drafting', { body });
+          if (error || !data) throw new Error('Lease drafting is unavailable. Please try again.');
+          if (data.error) throw new Error(data.error);
+          return data;
         },
 
         async loadDashboardData() {
@@ -22525,6 +22814,148 @@
           return `${tenant} - ${this.leasePropertyLabel(lease)} / Unit ${this.leaseUnitLabel(lease)} - ${this.formatDate(lease?.start_date)} to ${this.formatDate(lease?.end_date)}`;
         },
 
+
+        resetAssistedLease() {
+          this.assistedLease = { scope: '', busy: false, ready: false, preview: null, text: '', error: '', copied: false };
+        },
+
+        leaseDraftScope() {
+          const profile = this.profile;
+          if (!this.aiLease.open || this.currentShell !== 'app' || this.currentPage !== 'leases' || this.accessPaused
+              || !this.user?.id || this.user.id !== profile?.id) return '';
+          if (!['landlord', 'management_leader'].includes(profile.role)
+              && !(profile.role === 'staff' && profile.staff_type === 'freelancer')) return '';
+          const lease = this.selectedAiLeaseRecord();
+          if (!lease) return '';
+          return JSON.stringify([profile.id, profile.role, lease.landlord_id, lease.id, lease.unit_id,
+            lease.tenant_id, lease.unit?.property_id, lease.updated_at, lease.start_date, lease.end_date, lease.status,
+            lease.monthly_rent, lease.deposit_amount, lease.currency_code,
+            this.canViewTenants(), this.canViewFinancials(), this.canCreateLeases(), this.canEditLeases()]);
+        },
+
+        leaseDraftChoices() {
+          const form = this.aiLease.form;
+          return [
+            ['Proposed lease type', {fixed_term:'Fixed-term residential', month_to_month:'Month-to-month residential', commercial:'Commercial', custom:'Custom'}[form.agreementType]],
+            ['Pets', {not_allowed:'Not allowed', allowed_with_approval:'Allowed with written approval', allowed:'Allowed'}[form.pets]],
+            ['Smoking', {not_allowed:'Not allowed', outdoor_only:'Outdoor areas only', allowed:'Allowed'}[form.smoking]],
+            ['Furnishing', {unfurnished:'Unfurnished', partly_furnished:'Partly furnished', fully_furnished:'Fully furnished'}[form.furnishing]],
+            ['Parking', {not_included:'Not included', one_space:'One space included', as_agreed:'As separately agreed'}[form.parking]]
+          ].map(([key, value]) => [key, value || 'Unspecified']);
+        },
+
+        leaseDraftTopics() {
+          const form = this.aiLease.form;
+          const topics = [
+            form.includeInspection && 'Move-in condition report', form.includeDepositDeductions && 'Deposit deduction rules',
+            form.includeAccessNotice && 'Landlord access notice', form.includeSubletting && 'Subletting rule',
+            form.includeNoiseRules && 'Noise and common areas'
+          ].filter(Boolean);
+          return topics.length ? topics : ['No topics selected'];
+        },
+
+        // Send the five select values and five checkboxes. Free text and financial fields never enter this object.
+        leaseDraftTerms() {
+          const { agreementType, pets, smoking, furnishing, parking, includeInspection, includeDepositDeductions,
+            includeAccessNotice, includeSubletting, includeNoiseRules } = this.aiLease.form;
+          return { agreementType, pets, smoking, furnishing, parking, includeInspection, includeDepositDeductions,
+            includeAccessNotice, includeSubletting, includeNoiseRules };
+        },
+
+        async requestLeaseDraft(generate) {
+          const state = this.assistedLease;
+          const scope = this.leaseDraftScope();
+          const preview = state.preview;
+          if (!scope || state.busy || this.propertyUnit.switchingLandlord || generate !== Boolean(preview)) return;
+          if (state.scope && state.scope !== scope) return this.resetAssistedLease();
+          state.scope = scope;
+          state.busy = true;
+          state.error = '';
+          state.copied = false;
+          const leaseId = this.aiLease.form.leaseId;
+          const snapshot = JSON.stringify(this.aiLease.form);
+          const current = () => state === this.assistedLease && scope === this.leaseDraftScope();
+          const unavailable = 'AI drafting is unavailable. You can still use the worksheet.';
+          try {
+            const response = await this.leaseAiApi(generate
+              ? { action: 'generate', leaseId, token: preview.token, version: preview.version, requestId: crypto.randomUUID(), terms: this.leaseDraftTerms() }
+              : { action: 'preview', leaseId });
+            if (!current()) return;
+            if (!generate) {
+              if (!response?.country || !response.provider || !response.model || !response.token || !response.version) throw new Error(unavailable);
+              state.preview = response;
+              return;
+            }
+            if (snapshot !== JSON.stringify(this.aiLease.form)) throw new Error('Lease details changed. Review the request again.');
+            if (typeof response?.draft !== 'string' || !response.draft.trim()) throw new Error(unavailable);
+            state.text = this.composeAssistedLease(this.selectedAiLeaseRecord(), preview, response.draft.trim());
+            state.ready = true;
+          } catch (error) {
+            if (current()) {
+              state.error = error?.message || unavailable;
+              if (state.error === 'Lease drafting is unavailable for this account or lease.') {
+                state.ready = false;
+                state.text = '';
+              }
+            }
+          } finally {
+            if (state === this.assistedLease) {
+              if (generate) state.preview = null;
+              state.busy = false;
+              if (!current()) this.resetAssistedLease();
+            }
+          }
+        },
+
+        composeAssistedLease(lease, preview, clauses) {
+          const form = this.aiLease.form;
+          const property = lease.unit?.properties || lease.unit?.property || lease.units?.properties || {};
+          const tenant = preview.canSeeTenant === true && this.canViewTenants() && lease.tenant?.full_name;
+          const finance = preview.canSeeFinance === true && this.canViewFinancials();
+          const currency = lease.currency_code || preview.currency;
+          const amount = value => finance && currency && value != null && value !== ''
+            ? this.formatCurrency(value, currency) : '[To confirm]';
+          const proposals = [
+            ['Jurisdiction', form.jurisdiction], ['Rent due day', form.rentDueDay], ['Grace period', form.gracePeriod],
+            ['Late fee', form.lateFee], ['Utilities', form.utilities], ['Maintenance', form.maintenance], ['Additional notes', form.customAddons]
+          ].filter(([, value]) => value.trim()).map(([key, value]) => key + ' — ' + value.trim());
+          return [
+            'LEASE AGREEMENT — AI DRAFT FOR REVIEW',
+            'Check every clause with a qualified local professional before signing.', '',
+            'Landlord — ' + this.leaseOwnerName(lease), 'Tenant — ' + (tenant || '[To confirm]'),
+            'Property — ' + this.leasePropertyLabel(lease), 'Unit — ' + this.leaseUnitLabel(lease),
+            'Address — ' + [property.address || '[To confirm]', property.city, preview.country].filter(Boolean).join(', '),
+            'Term — ' + this.formatDate(lease.start_date) + ' to ' + this.formatDate(lease.end_date),
+            'Monthly rent — ' + amount(lease.monthly_rent), 'Deposit — ' + amount(lease.deposit_amount),
+            ...(proposals.length ? ['', 'LOCAL PROPOSALS FOR REVIEW', ...proposals] : []),
+            '', 'PROPOSED CLAUSES', clauses
+          ].join('\n');
+        },
+
+        async exportAssistedLease(download) {
+          const state = this.assistedLease;
+          if (!state.ready || state.busy || !state.text.trim() || !state.scope || state.scope !== this.leaseDraftScope()
+              || this.propertyUnit.switchingLandlord) return;
+          const text = state.text;
+          if (download) {
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+            link.download = 'mushavo-lease-draft.txt';
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+            return;
+          }
+          try {
+            await navigator.clipboard.writeText(text);
+            state.copied = state.text === text;
+            setTimeout(() => { state.copied = false; }, 1800);
+          } catch {
+            state.error = 'Select the draft text and copy it manually.';
+          }
+        },
+
         emptyLeaseWorksheet(leaseId = '') {
           return {
             leaseId, agreementType: '', jurisdiction: '', rentDueDay: '', gracePeriod: '',
@@ -22561,6 +22992,7 @@
         },
 
         closeAiLeaseAssistant() {
+          this.resetAssistedLease();
           this.aiLease.open = false;
           this.aiLease.draft = '';
           this.aiLease.draftLeaseId = '';
@@ -22574,6 +23006,7 @@
         },
 
         syncAiLeaseFromSelectedLease() {
+          this.resetAssistedLease();
           const lease = this.selectedAiLeaseRecord();
           this.aiLease.form = this.emptyLeaseWorksheet(lease?.id || '');
           this.aiLease.draft = '';
@@ -25486,6 +25919,7 @@
           const navToken = (this.navigationToken || 0) + 1;
           this.navigationToken = navToken;
           if (targetPage !== this.currentPage && ['leads','admin-leads'].includes(this.currentPage)) this.clearLeadResults();
+          if (targetPage !== this.currentPage && this.currentPage === 'leases') this.closeAiLeaseAssistant();
           if (targetPage !== this.currentPage && this.currentPage === 'dashboard') this.clearOwnerListingSummary();
 
           this.currentPage = targetPage;
@@ -25600,6 +26034,7 @@
             settings: 'Settings',
             'admin-dashboard': 'Dashboard',
             'admin-finance': 'Finance',
+            'admin-ai-leases': 'AI Lease Drafting',
             'admin-pricing': 'Pricing',
             'admin-tenants': 'Tenant Management',
             'admin-enquiries': 'Enquiries',

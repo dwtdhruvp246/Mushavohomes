@@ -4529,7 +4529,7 @@ for (const [kind,role] of [
   ['PMC leader','management_leader'], ['PMC staff','management_staff'], ['tenant','tenant'],
   ['super admin','super_admin'], ['admin staff','admin_staff']
 ]) {
-  async function openAccount(t, dashboard = false, repairs = false, expirations = false, touch = false) {
+  async function openAccount(t, dashboard = false, repairs = false, expirations = false, touch = false, drafting = false) {
     const admin = ['super_admin','admin_staff'].includes(role);
     const owner = {id:role === 'landlord' ? user.id : randomUUID(),full_name:'Fixture Owner'};
     const profile = {id:user.id,role,email:user.email,full_name:'Fixture Member',country_id:country.id};
@@ -4546,6 +4546,7 @@ for (const [kind,role] of [
       country_id:country.id,subscription_status:'active',company_name:'Fixture Company'};
     const grant = {id:randomUUID(),landlord_id:owner.id,landlord:owner,staff_profile_id:user.id,status:'approved',
       all_properties:true,can_view_properties:true,can_view_units:true};
+    if (drafting) Object.assign(grant,{can_view_leases:true,can_edit_leases:true});
     if (repairs) Object.assign(grant,{
       can_view_leases:true,can_manage_maintenance:kind!=='personal staff',
       can_create_maintenance:kind==='IPM' || kind==='PMC leader',
@@ -4607,11 +4608,17 @@ for (const [kind,role] of [
         tenants:{full_name:'Dylan Test'},amount_claimed:1500,currency_code:'USD',payment_date:'2026-12-20',payment_method:'cash',
         rent_period_label:'December 2026',status:'pending',proof_image_path:'test/proof.png',leases:tables.leases[0]}];
     }
+    if (drafting) tables.leases = [{id:randomUUID(),landlord_id:owner.id,monthly_rent:2789,currency_code:'USD',
+      start_date:'2025-01-01',end_date:'2099-01-01',status:'active',tenants:{full_name:'Confidential Tenant'},
+      units:{unit_number:'Suite 21',property_id:property.id,properties:property}}];
     if (dashboard && admin) {
       tables.admin_notes = ['open','done'].map(status=>({id:randomUUID(),assigned_to:user.id,created_by:user.id,status,title:'Test note'}));
     }
     const {page,visit,calls} = await journey(t,{touch,session:session(),respond(call) {
       const name = call.path.split('/').pop();
+      if (drafting && name === 'lease-drafting') return healthy(call.body.action === 'preview'
+        ? {provider:'OpenAI',model:'gpt-4.1-mini',country:'Malaysia',version:1,token:'opaque',canSeeFinance:false,canSeeTenant:false}
+        : {draft:'Fixture clause'});
       if (repairs && name === 'unit_assigned_staff') return healthy([]);
       if (repairs && name === 'maintenance_assignable_units') return healthy([{unit_id:tables.units[0].id}]);
       if (repairs && name === 'maintenance_assignable_staff') return healthy([
@@ -4643,6 +4650,30 @@ for (const [kind,role] of [
   }
 
   if (['IPM','PMC leader','PMC staff','personal staff'].includes(kind)) {
+    test('AI1 lease drafting honors role and grant changes for '+kind, async t => {
+      const {page,shell,calls} = await openAccount(t,false,false,false,false,true);
+      await page.setViewportSize({width:1366,height:900});
+      await shell.locator('#landlord-staff-sidebar').getByRole('button',{name:'Leases',exact:true}).click();
+      await shell.getByRole('button',{name:/Prepare lease details/i}).click();
+      await shell.getByRole('textbox',{name:/editable lease worksheet/i}).waitFor();
+      const panel = shell.locator('[data-lease-ai]');
+      if (kind === 'IPM' || kind === 'PMC leader') {
+        await panel.getByRole('button',{name:'Review AI request'}).click();
+        await panel.getByRole('button',{name:'Confirm and generate'}).click();
+        const draft = panel.locator('textarea');
+        await draft.waitFor();
+        assert.doesNotMatch(await draft.inputValue(),/Confidential Tenant|2789|2,789/);
+        await panel.evaluate(el=>{ Alpine.$data(el).permissions.can_edit_leases = false; });
+        await panel.waitFor({state:'detached'});
+        assert.equal(await draft.count(),0);
+        assert.equal(await panel.count(),0);
+        assert.equal(await shell.evaluate(el=>Alpine.$data(el).assistedLease.text),'');
+      } else {
+        assert.equal(await panel.count(),0);
+        assert.equal(calls.some(c=>c.path.endsWith('/lease-drafting')),false);
+      }
+    });
+
     test('UI9 inspection and repair actions respect the grants for '+kind, async t => {
       const {page,shell,calls} = await openAccount(t,false,true);
       const canManage = kind !== 'personal staff';
@@ -4699,7 +4730,7 @@ for (const [kind,role] of [
     const widths = [1366,768,360];
     const resize = width => page.setViewportSize({width,height:width===360 ? 780 : 900});
     const links = admin
-      ? {Landlords:true,Notes:true,Finance:true,Audit:supervisor,Pricing:supervisor,Staff:supervisor}
+      ? {Landlords:true,Notes:true,Finance:true,Audit:supervisor,Pricing:supervisor,Staff:supervisor,'AI Lease Drafting':supervisor}
       : tenant
         ? {Home:true,Payments:true,Maintenance:true,Properties:false,Finance:false,Staff:false,Audit:false}
         : {Properties:true,Leases:true,Maintenance:true,Audit:false,Leads:kind==='paid landlord',
@@ -5257,4 +5288,214 @@ test('UI6 property, units and lease details fit from phone to desktop', async t 
   assert.equal(await button('Open Units').getAttribute('aria-expanded'),'false');
   assert.deepEqual(overflows,[],'Unit layout should fit at every width');
   assert.equal(calls.some(c=>!['GET','HEAD'].includes(c.method) && /\/(units|leases|properties)$/.test(c.path)),false);
+});
+
+test('AI1 Super Admin verifies a connection, saves limits and keeps the old key after a failed replacement', async t => {
+  const ok = randomUUID(), bad = randomUUID();
+  const rejected = 'Could not verify this key and model. Saved settings are unchanged.';
+  const initial = {
+    providers: [{id:'openai',name:'OpenAI',models:['gpt-5.4-mini','second-model']},
+                {id:'google',name:'Google Gemini',models:['alternative-model']}],
+    version:1,provider:'openai',model:'gpt-5.4-mini',enabled:false,configured:false,
+    freeLimit:1,paidLimit:5,managerLimit:5,budgetUsd:0,usedUsd:0.025,requests:3,failures:1,
+    history:[{time:new Date().toISOString(),action:'Test',provider:'openai',model:'gpt-5.4-mini',result:'Success'}]
+  };
+  let state = initial;
+  const bodies = [];
+  const {page,visit,calls} = await journey(t,{session:session(),respond(call){
+    if (call.path !== '/functions/v1/lease-drafting') return accountReads(call,'super_admin');
+    const {action,key,version,...changes} = call.body;
+    bodies.push(call.body);
+    if (action === 'admin' || action === 'test') return healthy(state);
+    if (key === bad) return healthy({error:rejected});
+    if (version !== state.version) return healthy({error:'Stale settings'});
+    if (action === 'save') state = {...state,...changes,configured:key === ok || state.configured,version:version+1};
+    else if (action === 'remove') state = {...state,configured:false,enabled:false,version:version+1};
+    else return;
+    return healthy(state);
+  }});
+  await visit('client.html');
+  await page.getByRole('button',{name:'Open navigation'}).click();
+  await page.getByRole('button',{name:'AI Lease Drafting',exact:true}).first().click();
+  const panel = page.locator('#super-admin-ai-leases');
+  const click = name => panel.getByRole('button',{name,exact:true}).click();
+  const confirm = name => page.getByRole('dialog').getByRole('button',{name,exact:true}).click();
+  const toggle = panel.getByRole('switch');
+  const key = panel.locator('[data-ai-key]');
+  const ready = message => panel.getByText(message,{exact:true}).waitFor();
+  await ready('No key configured');
+  assert.equal(await toggle.getAttribute('aria-checked'),'false');
+  assert.equal(await toggle.isDisabled(),true);
+  assert.equal(await key.getAttribute('type'),'password');
+  assert.equal(await key.getAttribute('x-model'),null);
+  await ready('0.0250');
+  await ready('Success');
+  await measureLedger(t,page,panel,'AI Lease Drafting','AI1');
+  await key.fill(ok);
+  await click('Test connection');
+  await ready('Connection verified. Re-enter the key to save it.');
+  assert.equal(await key.inputValue(),'');
+  assert.equal(bodies.at(-1).key,ok);
+  assert.equal(bodies.at(-1).action,'test');
+  assert.equal(state.configured,false);
+  await panel.getByLabel('Free landlords').fill('0');
+  await panel.getByLabel('Paid landlords').fill('4');
+  await panel.getByLabel('IPMs and PMC leaders').fill('9');
+  const budget = panel.getByLabel('Platform monthly budget');
+  await budget.fill('8.75');
+  await panel.locator('select').last().selectOption('second-model');
+  await key.fill(ok);
+  await click('Test and save');
+  await ready('AI settings saved.');
+  assert.deepEqual(bodies.at(-1),{action:'save',key:ok,version:1,enabled:false,provider:'openai',
+    model:'second-model',freeLimit:0,paidLimit:4,managerLimit:9,budgetUsd:8.75});
+  assert.equal(await key.inputValue(),'');
+  await toggle.click();
+  await confirm('Enable drafting');
+  await ready('AI drafting is on.');
+  assert.equal(bodies.at(-1).key,'');
+  assert.equal(await toggle.getAttribute('aria-checked'),'true');
+  const original = state;
+  await panel.locator('select').first().selectOption('google');
+  await click('Test and save');
+  await ready('Enter a key for the selected provider.');
+  await key.fill(bad);
+  await click('Test and save');
+  await ready(rejected);
+  assert.equal(bodies.at(-1).model,'alternative-model');
+  assert.equal(await key.inputValue(),'');
+  assert.ok(state === original);
+  assert.equal(await toggle.getAttribute('aria-checked'),'true');
+  assert.ok((await panel.innerText()).includes('second-model'));
+  const visible = await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage,document.body.innerText]));
+  assert.ok(!visible.includes(ok) && !visible.includes(bad));
+  // A pending replacement or invalid draft budget cannot interfere with switching off.
+  await budget.fill('');
+  await toggle.click();
+  await ready('AI drafting is off.');
+  assert.equal(state.configured,true);
+  assert.equal(state.model,'second-model');
+  assert.equal(state.budgetUsd,8.75);
+  assert.equal(bodies.at(-1).key,'');
+  assert.equal(await panel.locator('select').last().inputValue(),'second-model');
+  await toggle.click();
+  await confirm('Enable drafting');
+  await ready('AI drafting is on.');
+  await click('Remove key');
+  await confirm('Remove key');
+  await ready('Key removed. AI drafting is off.');
+  assert.equal(await toggle.isDisabled(),true);
+  assert.equal(state.configured,false);
+  assert.equal(state.enabled,false);
+  assert.ok(calls.some(c=>c.path.endsWith('/has_recent_sign_in')));
+});
+
+test('AI1 admin staff cannot restore the Super Admin drafting screen or fetch its settings', async t => {
+  const {page,visit,calls} = await journey(t,{session:session(),respond(call){
+    if (call.path === '/rest/v1/admin_staff_country_assignments') return healthy([{country_id:country.id,staff_profile_id:user.id}]);
+    if (call.path === '/rest/v1/profiles' && call.url.searchParams.has('id')) return accountReads(call,'admin_staff');
+    return accountReads(call,'super_admin');
+  }});
+  const route = 'mushavo_current_page_' + user.id;
+  await page.addInitScript(key=>sessionStorage.setItem(key,'admin-ai-leases'),route);
+  await visit('client.html');
+  await page.locator('#super-admin-dashboard').waitFor();
+  await page.getByRole('button',{name:'Open navigation'}).click();
+  await page.locator('nav:visible').getByRole('button',{name:'Landlords',exact:true}).waitFor();
+  assert.equal(await page.getByRole('button',{name:'AI Lease Drafting',exact:true}).count(),0);
+  assert.equal(await page.locator('#super-admin-ai-leases').count(),0);
+  assert.ok(!calls.some(call=>call.path === '/functions/v1/lease-drafting'));
+});
+
+test('AI1 requires explicit review, sends only selections and discards late lease responses', async t => {
+  const first = {
+    id:randomUUID(),landlord_id:user.id,status:'active',monthly_rent:1400,deposit_amount:800,currency_code:'USD',
+    start_date:'2026-01-01',end_date:'2027-01-01',tenant_id:randomUUID(),unit_id:randomUUID(),
+    tenants:{full_name:'Synthetic Tenant'},units:{unit_number:'2A',property_id:randomUUID(),
+      properties:{name:'Synthetic Residence',address:'Secret Road',city:'Fixture City'}}
+  };
+  const second = {...first,id:randomUUID(),tenant_id:randomUUID(),unit_id:randomUUID(),tenants:{full_name:'Second Tenant'}};
+  const path = '/functions/v1/lease-drafting';
+  const preview = {provider:'OpenAI',model:'gpt-4.1-mini',country:'Malaysia',version:1,token:'opaque',
+    canSeeTenant:true,canSeeFinance:true,currency:'USD'};
+  let enabled = false;
+  const {page,visit,calls} = await journey(t,{session:session(),respond(call) {
+    if (call.path === path) {
+      if (!enabled) return healthy({error:'AI drafting is unavailable. You can still use the worksheet.'});
+      return healthy(call.body.action === 'preview' ? preview : {draft:'Fixture clause <strong>plain text</strong>'});
+    }
+    if (call.path === '/rest/v1/leases') return healthy([first,second]);
+    return accountReads(call,'landlord');
+  }});
+  const requests = () => calls.filter(c=>c.path===path).map(c=>c.body);
+  await page.setViewportSize({width:1366,height:900});
+  await visit('client.html');
+  await page.getByRole('button',{name:'Leases',exact:true}).first().click();
+  await page.getByRole('button',{name:/Prepare lease details/i}).click();
+  const worksheet = page.getByRole('textbox',{name:/editable lease worksheet/i});
+  const select = page.locator('[x-model="aiLease.form.leaseId"]');
+  const section = page.locator('[data-lease-ai]');
+  const button = name => section.getByRole('button',{name,exact:true});
+  const review = button('Review AI request');
+  const confirm = button('Confirm and generate');
+  const draft = section.locator('textarea');
+  await worksheet.fill('Local worksheet edit');
+  await page.locator('[x-model="aiLease.form.pets"]').selectOption('allowed');
+  await page.locator('[x-model="aiLease.form.includeInspection"]').check();
+  await page.locator('[x-model="aiLease.form.utilities"]').fill('Private agreement');
+  assert.deepEqual(requests(),[]);
+  await review.click();
+  await section.getByRole('alert').waitFor();
+  assert.equal(await confirm.isVisible(),false);
+  assert.equal(await worksheet.inputValue(),'Local worksheet edit');
+  enabled = true;
+  await review.click();
+  await confirm.waitFor();
+  assert.match(await section.innerText(),/Malaysia/);
+  assert.match(await section.innerText(),/Move-in condition report/);
+  await measureLedger(t,page,section,'Lease request','AI1');
+  await button('Cancel').click();
+  assert.deepEqual(requests(),Array(2).fill({action:'preview',leaseId:first.id}));
+  await review.click();
+  await confirm.click();
+  await draft.waitFor();
+  const request = requests().at(-1);
+  assert.match(request.requestId,/^[a-f0-9-]{36}$/i);
+  assert.deepEqual(request,{action:'generate',leaseId:first.id,token:'opaque',version:1,requestId:request.requestId,
+    terms:{agreementType:'',pets:'allowed',smoking:'',furnishing:'',parking:'',includeInspection:true,
+      includeDepositDeductions:false,includeAccessNotice:false,includeSubletting:false,includeNoiseRules:false}});
+  const text = await draft.inputValue();
+  assert.match(text,/Synthetic Tenant/);
+  assert.match(text,/Private agreement/);
+  assert.match(text,/Fixture clause <strong>plain text<\/strong>/);
+  assert.equal(await section.locator('strong').count(),0);
+  await measureLedger(t,page,section,'Editable draft','AI1');
+  await draft.fill('Only this AI draft edit');
+  const downloading = page.waitForEvent('download');
+  await button('Download draft').click();
+  const file = await downloading;
+  assert.equal(file.suggestedFilename(),'mushavo-lease-draft.txt');
+  assert.equal(fs.readFileSync(await file.path(),'utf8'),'Only this AI draft edit');
+  assert.equal(await worksheet.inputValue(),'Local worksheet edit');
+  await review.click();
+  await confirm.waitFor();
+  let release;
+  const gate = new Promise(resolve=>{release=resolve;});
+  await page.route(api.origin + path, async route=>{
+    if (route.request().method()==='POST') await gate;
+    return route.fallback();
+  });
+  const sending = page.waitForRequest(r=>r.method()==='POST' && r.url()===api.origin + path);
+  const finished = page.waitForResponse(r=>r.request().method()==='POST' && r.url()===api.origin + path);
+  await confirm.click();
+  await sending;
+  await select.selectOption(second.id);
+  await draft.waitFor({state:'detached'});
+  release();
+  await (await finished).finished();
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  assert.equal(await draft.count(),0);
+  assert.equal(await confirm.isVisible(),false);
+  assert.equal(await worksheet.inputValue(),'');
+  assert.equal(await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage]).includes('Fixture clause')),false);
 });
