@@ -135,8 +135,10 @@ test('AI lease drafting checks active sessions, owner scope and individual grant
   await denyAfter(3,33,"update management_landlord_permissions set can_view_tenants=false where leader_profile_id=#3");
   await denyAfter(3,33,"update management_landlord_permissions set contract_end_date=current_date-1 where leader_profile_id=#3");
   await denyAfter(3,33,"update management_landlord_permissions set status='suspended' where leader_profile_id=#3");
-  await denyAfter(1,31,"update properties set archived_at=now() where id=#11",1);
-  await denyAfter(1,31,"update units set archived_at=now() where id=#21",1);
+  // End the invented tenancy before each archive. Each case rolls back.
+  const vacate = "select public.change_unit_occupancy('mark_vacant',#21,#31); ";
+  await denyAfter(1,31,vacate+"select public.change_unit_occupancy('archive_property',#11)",1);
+  await denyAfter(1,31,vacate+"select public.change_unit_occupancy('archive_unit',#21)",1);
 
   await login();
   await exec(`update staff_permissions set can_view_finance=true where staff_profile_id=#2;
