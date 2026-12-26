@@ -165,3 +165,13 @@ Automation covers rent due reminders, lease expiry reminders, subscription expir
 Automation status messages must clear when the user navigates to another page.
 
 Rent reminders and suggested rent payments use the same lease-period charges and verified allocations as the outstanding-rent view. Pending proof is separate from cash received. A void or ambiguous period must not result in a guessed amount or a demand for payment. This does not turn on any automation schedule.
+
+## AI1 · Optional AI lease drafting
+
+Super Admin → AI Lease Drafting controls one provider across all markets. New installs start off, with no key and a zero monthly budget. Apply `20261226080000_ai_lease_drafting.sql` on a project with Vault and deploy `lease-drafting`. The original worker stays closed. Sign in again when prompted. Test connection checks model metadata only. Saving a new key tests it again before replacing the Vault entry. Enter a fresh key after changing providers. Removing the key disables drafting. Prior settings survive a failed check. Keep the provider's own spending controls in place.
+
+Leases → Prepare lease details keeps the existing worksheet local. Free and paid owners can request drafts for their own saved leases. An active IPM or PMC leader needs a matching assignment and permission to create or edit leases. Personal staff, company employees, tenants and administrators cannot generate. The service checks the live session, selection and grants again before returning text. Only the property country and preset terms enter the prompt. Review and edit the English clauses locally. Copying or downloading never starts another API request.
+
+Daily defaults are 1 request for free owners, 5 for paid owners and 5 for managers per account. Zero blocks a tier. UTC calendar limits include unsuccessful generation attempts. The service reserves an estimate for 4,000 input and 3,000 output tokens before sending, then uses reported usage when available. Ambiguous timeouts retain their reservation. The budget covers estimated model charges. Taxes, price changes and provider billing rules can affect actual invoices.
+
+The server catalogue restricts provider hosts and model IDs. Check [OpenAI](https://openai.com/api/pricing/), [Anthropic](https://platform.claude.com/docs/en/about-claude/pricing) and [Gemini](https://ai.google.dev/gemini-api/docs/pricing) prices before activation and update the server catalogue when pricing changes. Adding another API requires a reviewed adapter and isolated tests. Never commit keys or log request bodies.

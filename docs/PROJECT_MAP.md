@@ -32,6 +32,7 @@ Mushavo is currently a static multi-page HTML application backed by Supabase.
 | Translations | `i18n.js` | English, Bahasa Melayu, Chinese translation dictionary/helpers |
 | Database | `rentradar_loop1_schema.sql` | Supabase schema, RLS, RPC, storage, realtime |
 | Former lease drafting endpoint | `ai-lease-worker.js` | Returns a closed response to older clients |
+| Optional AI lease drafting | `supabase/functions/lease-drafting/` and `public.ai1_lease_bridge` | Authenticated Edge Function, private settings, encrypted Vault key and usage reservations |
 | Prompt context | `rentradar_next_chat_prompt.md` | Long-running project prompt/context |
 | User rules | `rules.md` | Extra user-specific rules |
 
@@ -62,6 +63,7 @@ Mushavo is currently a static multi-page HTML application backed by Supabase.
 | Automation | `client.html` | automation rules/templates/logs | Loading state should not flash zero/no data |
 | Private files | `client.html`, `private-downloads.js`, `supabase/functions/private-download/` | The server checks the caller and exact file through `can_download_private_file`. The browser rechecks before saving. |
 | Lease preparation worksheet | `client.html` | Selected lease and locally entered proposals | Copy or download an editable worksheet |
+| AI Lease Drafting | `client.html` | Super Admin settings or eligible saved lease | Verify or rotate a key, set limits, preview permitted terms and request a separate draft |
 
 ## When To Touch SQL
 
