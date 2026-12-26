@@ -4617,8 +4617,8 @@ for (const [kind,role] of [
     const {page,visit,calls} = await journey(t,{touch,session:session(),respond(call) {
       const name = call.path.split('/').pop();
       if (drafting && name === 'lease-drafting') return healthy(call.body.action === 'preview'
-        ? {provider:'OpenAI',model:'gpt-4.1-mini',country:'Malaysia',version:1,token:'opaque',canSeeFinance:false,canSeeTenant:false}
-        : {draft:'Fixture clause'});
+        ? {provider:'OpenRouter',model:'first/model:free',backups:['next/model:free'],country:'Malaysia',version:1,token:'opaque',canSeeFinance:false,canSeeTenant:false}
+        : {draft:'Fixture clause',usedModel:'next/model:free'});
       if (repairs && name === 'unit_assigned_staff') return healthy([]);
       if (repairs && name === 'maintenance_assignable_units') return healthy([{unit_id:tables.units[0].id}]);
       if (repairs && name === 'maintenance_assignable_staff') return healthy([
@@ -4659,9 +4659,12 @@ for (const [kind,role] of [
       const panel = shell.locator('[data-lease-ai]');
       if (kind === 'IPM' || kind === 'PMC leader') {
         await panel.getByRole('button',{name:'Review AI request'}).click();
+        await panel.getByText('next/model:free',{exact:true}).waitFor();
         await panel.getByRole('button',{name:'Confirm and generate'}).click();
         const draft = panel.locator('textarea');
         await draft.waitFor();
+        await panel.getByText('Model used',{exact:true}).waitFor();
+        assert.match(await panel.innerText(),/next\/model:free/);
         assert.doesNotMatch(await draft.inputValue(),/Confidential Tenant|2789|2,789/);
         await panel.evaluate(el=>{ Alpine.$data(el).permissions.can_edit_leases = false; });
         await panel.waitFor({state:'detached'});
@@ -5388,6 +5391,96 @@ test('AI1 Super Admin verifies a connection, saves limits and keeps the old key 
   assert.equal(state.configured,false);
   assert.equal(state.enabled,false);
   assert.ok(calls.some(c=>c.path.endsWith('/has_recent_sign_in')));
+});
+
+test('AI1.1 OpenRouter discovery, free model order, quota and fictional test stay in Super Admin', async t => {
+  const credential = randomUUID();
+  const models = ['north/long-model-name-for-narrow-displays:free','east/edit:free','west/write:free','south/draft:free'];
+  const routerModels = models.map((id,n)=>({id,name:['Coastal','Mountain','Inland','River'][n]}));
+  const quota = {limit:50,remaining:12,used:38};
+  let settings = {
+    providers:[{id:'openrouter',name:'OpenRouter',models},{id:'openai',name:'OpenAI',models:['paid-model']}],
+    version:1,provider:'openrouter',model:'',backups:[],routerModels,quota:null,enabled:false,configured:false,
+    freeLimit:1,paidLimit:5,managerLimit:5,budgetUsd:0,usedUsd:0,requests:0,failures:0,history:[]
+  };
+  const bodies = [];
+  const {page,visit} = await journey(t,{session:session(),respond(call){
+    if (call.path !== '/functions/v1/lease-drafting') return accountReads(call,'super_admin');
+    const {action,key,version,...changes} = call.body;
+    bodies.push(call.body);
+    if (action === 'admin') return healthy(settings);
+    if (action === 'refresh') return healthy({routerModels,quota});
+    if (action === 'sample') return healthy({sample:'Fictional <b>clause</b>',quota:{...quota,remaining:11,used:39}});
+    if (action === 'save' && version === settings.version) {
+      settings = {...settings,...changes,configured:settings.configured || key === credential,version:version+1,quota};
+      return healthy(settings);
+    }
+  }});
+  await visit('client.html');
+  await page.getByRole('button',{name:'Open navigation'}).click();
+  await page.getByRole('button',{name:'AI Lease Drafting',exact:true}).first().click();
+  const panel = page.locator('#super-admin-ai-leases');
+  const ready = message => panel.getByText(message,{exact:true}).waitFor();
+  const click = name => panel.getByRole('button',{name,exact:true}).click();
+  const confirm = name => page.getByRole('dialog').getByRole('button',{name,exact:true}).click();
+  const key = panel.locator('[data-ai-key]');
+  const primary = panel.locator('[data-ai-primary]');
+  const backups = panel.locator('[data-ai-backups] select');
+  const search = panel.getByRole('searchbox');
+  const toggle = panel.getByRole('switch');
+  await ready('Free models only');
+  assert.ok(await toggle.isDisabled());
+  assert.ok(await panel.getByLabel('Platform monthly budget').isDisabled());
+  assert.deepEqual(bodies,[{action:'admin'}]);
+  await search.fill('coasT');
+  await primary.locator('option[value="east/edit:free"]').waitFor({state:'detached'});
+  await primary.selectOption(models[0]);
+  await panel.locator('[data-ai-backups] summary').click();
+  await search.fill('east/');
+  await backups.nth(0).selectOption(models[1]);
+  await backups.nth(1).selectOption(models[2]);
+  await backups.nth(2).selectOption(models[3]);
+  assert.equal(await backups.count(),3);
+  assert.equal(await backups.nth(2).locator('option[value="east/edit:free"]').count(),0);
+  await key.fill(credential);
+  await click('Refresh models');
+  await ready('12 / 50');
+  assert.deepEqual(bodies.at(-1),{action:'refresh',provider:'openrouter',key:credential});
+  assert.equal(await key.inputValue(),'');
+  assert.equal(await primary.inputValue(),models[0]);
+  await key.fill(credential);
+  await click('Test model');
+  assert.equal(bodies.some(b=>b.action==='sample'),false);
+  await confirm('Test model');
+  await ready('11 / 50');
+  assert.deepEqual(bodies.at(-1),{action:'sample',provider:'openrouter',key:credential,model:models[0]});
+  assert.equal(await panel.locator('[data-ai-sample]').innerText(),'Fictional <b>clause</b>');
+  assert.equal(await panel.locator('[data-ai-sample] b').count(),0);
+  assert.equal(await key.inputValue(),'');
+  assert.equal(settings.configured,false);
+  await measureLedger(t,page,panel,'OpenRouter controls','AI1.1');
+  await key.fill(credential);
+  await click('Test and save');
+  await ready('AI settings saved.');
+  assert.deepEqual(bodies.at(-1),{action:'save',provider:'openrouter',model:models[0],backups:models.slice(1),
+    enabled:false,key:credential,version:1,budgetUsd:0,freeLimit:1,paidLimit:5,managerLimit:5});
+  assert.equal(await key.inputValue(),'');
+  await toggle.click();
+  await confirm('Enable drafting');
+  await ready('AI drafting is on.');
+  assert.equal(settings.budgetUsd,0);
+  assert.equal(settings.enabled,true);
+  assert.equal(bodies.at(-1).key,'');
+  await key.fill(credential);
+  await panel.locator('select').first().selectOption('openai');
+  assert.equal(await key.inputValue(),'');
+  await toggle.click();
+  await ready('AI drafting is off.');
+  assert.equal(settings.enabled,false);
+  assert.equal(settings.provider,'openrouter');
+  assert.equal(await primary.inputValue(),models[0]);
+  assert.deepEqual(settings.backups,models.slice(1));
+  assert.equal(await page.evaluate(value=>JSON.stringify([localStorage,sessionStorage,document.body.innerText]).includes(value),credential),false);
 });
 
 test('AI1 admin staff cannot restore the Super Admin drafting screen or fetch its settings', async t => {

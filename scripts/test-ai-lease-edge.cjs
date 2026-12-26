@@ -56,9 +56,10 @@ function providerResult(provider) {
 // including unexpected attempts even if the handler catches and masks a provider error.
 function fixture(options = {}) {
   const provider = options.provider || 'openai';
-  const model = providers[provider].model;
+  const model = options.model || providers[provider].model;
+  const backups = options.backups || [];
   const account = {version:1,provider,model,configured:true,enabled:true,freeLimit:1,paidLimit:5,managerLimit:5,
-    budgetUsd:20,usedUsd:0,requests:0,failures:0,history:[]};
+    budgetUsd:20,usedUsd:0,requests:0,failures:0,history:[],backups,...options.settings};
   const calls = [], commands = [], upstream = [];
   const transport = async (input, init) => {
     const req = new Request(input,init);
@@ -73,19 +74,20 @@ function fixture(options = {}) {
     if (url.origin === database && url.pathname === '/rest/v1/rpc/ai1_lease_bridge') {
       const {p_command:command,p_data:data,p_identity:identity} = call.body;
       commands.push({command,data,identity});
-      if (options.deny === command || options.deny === '*') return Response.json(denial);
+      if (options.deny === command || options.deny === '*' || options.block?.(command,commands)) return Response.json(denial);
       switch (command) {
         case 'admin': return Response.json(account);
-        case 'check': return Response.json({key:data.candidate || data.provider!==provider ? null : credential,model,enabled:account.enabled});
+        case 'check': return Response.json({key:data.candidate || !account.configured || data.provider!==provider ? null : credential,model,backups,enabled:account.enabled});
+        case 'recheck':
         case 'record': return Response.json({ok:true});
         case 'save':
-          Object.assign(account,{provider:data.provider,model:data.model,enabled:data.enabled,configured:true,version:account.version+1});
+          Object.assign(account,{provider:data.provider,model:data.model,backups:data.backups,budgetUsd:data.budgetUsd,enabled:data.enabled,configured:true,version:account.version+1});
           return Response.json({ok:true});
         case 'remove':
           Object.assign(account,{enabled:false,configured:false,version:account.version+1});
           return Response.json({ok:true});
-        case 'preview': return Response.json({provider,model,token,version:1,country:'Malaysia',currency:'MYR',canSeeTenant:true,canSeeFinance:true});
-        case 'reserve': return Response.json({provider,model,country:'Malaysia',key:credential});
+        case 'preview': return Response.json({provider,model,backups,token,version:1,country:'Malaysia',currency:'MYR',canSeeTenant:true,canSeeFinance:true});
+        case 'reserve': return Response.json({provider,model,backups,country:'Malaysia',key:credential,...options.reservation});
         case 'finish': return Response.json({ok:true});
         default: return Response.json({error:'Unexpected command'},{status:400});
       }
@@ -264,4 +266,135 @@ test('AI1 Edge withholds a successful draft when access is revoked before comple
   assert.equal(result.draft,undefined);
   assert.equal(upstream.length,1);
   assert.equal(commands.at(-1).command,'finish');
+});
+
+const routeIds = ['atlas/a:free','oak/b:free','atlas/c:free','oak/d:free'];
+const [primary,...alternates] = routeIds;
+const key = 'sk-or-v1-'+randomUUID().replaceAll('-','').repeat(2);
+const router = {provider:'openrouter',model:primary,backups:alternates};
+const free = {...save,...router,budgetUsd:0,key};
+const successful = (model,content=modelText) => Response.json({
+  model,usage:{cost:0},choices:[{finish_reason:'stop',message:{role:'assistant',content}}]
+});
+function gateway(opts={}) {
+  return fixture({...router,...opts,upstream:call=>{
+    const url = new URL(call.url);
+    if (url.origin!=='https://openrouter.ai') throw Error('Unexpected host');
+    if (url.pathname==='/api/v1/key') {
+      const remaining = opts.remaining ?? 8;
+      return Response.json({data:{label:'private label',is_management_key:false,
+        free_model_daily_requests:{limit:50,used:50-remaining,remaining}}});
+    }
+    if (url.pathname==='/api/v1/models' || url.pathname==='/api/v1/models/user') {
+      if (opts.outage) throw Error(credential);
+      return Response.json({data:(opts.ids || routeIds).map(id=>({id,name:'Test '+id,
+        architecture:{input_modalities:['text'],output_modalities:['text']},
+        pricing:{prompt:opts.paid===id?'1':'0',completion:'0'}}))});
+    }
+    if (url.pathname!=='/api/v1/chat/completions') throw Error('Unexpected endpoint');
+    return opts.respond ? opts.respond(call.body.model) : successful(call.body.model);
+  }});
+}
+const attempts = f => f.upstream.filter(c=>c.method==='POST');
+test('AI1.1 loads the public free catalogue only after the admin gate and refreshes private quota on demand',async()=>{
+  const first = gateway({settings:{configured:false,enabled:false}});
+  const initial = await first.send({action:'admin'});
+  assert.equal(initial.provider,'openrouter');
+  assert.equal(initial.model,'');
+  assert.equal(initial.budgetUsd,0);
+  assert.equal(initial.routerModels.length,4);
+  assert.equal(first.upstream.length,1);
+  assert.equal(first.upstream[0].headers.authorization,undefined);
+  const refresh = {action:'refresh',provider:'openrouter',key:''};
+  const sample = {...refresh,action:'sample',model:primary};
+  for (const action of [refresh,sample,free]) {
+    const denied = gateway({deny:'check'});
+    assert.ok((await denied.send(action)).error);
+    assert.equal(denied.upstream.length,0);
+  }
+  const rt = gateway();
+  const response = await rt.send(refresh);
+  assert.deepEqual(response.quota,{limit:50,remaining:8,used:42});
+  assert.equal(JSON.stringify(response).includes('private label'),false);
+  assert.equal(attempts(rt).length,0);
+  const example = await rt.send({...sample,prompt:'Secret Tenant',leaseId,terms:{notes:'personal text'}});
+  assert.equal(example.sample,modelText);
+  assert.equal(attempts(rt).length,1);
+  const text = JSON.stringify(attempts(rt)[0].body);
+  assert.match(text,/Fictional/);
+  assert.doesNotMatch(text,/Secret Tenant|personal text/);
+  assert.ok(!text.includes(leaseId));
+  assert.ok(rt.commands.find(c=>c.command==='record' && c.data.sample && c.data.ok));
+  assert.ok(rt.commands.every(c=>!['reserve','save'].includes(c.command)));
+});
+
+test('AI1.1 validates the whole route before saving and can switch off through an outage',async()=>{
+  for (const change of [{model:'acme/paid'}, {model:'openrouter/free'}, {backups:[primary]},
+      {backups:[...alternates,'acme/extra:free']},{backups:[alternates[0],alternates[0]]},
+      {budgetUsd:1},{provider:'openai',model:save.model,backups:[],budgetUsd:1},{key:credential}]) {
+    const wrong = gateway();
+    assert.ok((await wrong.send({...free,...change})).error);
+    assert.equal(wrong.upstream.length,0);
+  }
+  const changed = gateway({paid:alternates[1]});
+  assert.ok((await changed.send(free)).error);
+  assert.ok(changed.commands.every(c=>c.command!=='save'));
+  const rt = gateway();
+  const result = await rt.send({...free,enabled:true});
+  assert.equal(result.enabled,true);
+  assert.deepEqual(result.backups,alternates);
+  assert.equal(result.budgetUsd,0);
+  assert.ok(!JSON.stringify(result).includes(key));
+  assert.equal(attempts(rt).length,0);
+  const offline = gateway({outage:true});
+  assert.equal((await offline.send({...free,key:''})).enabled,false);
+  assert.equal(offline.upstream.length,0);
+});
+
+test('AI1.1 confirms ordered free backups, one reservation and the actual model, with no identity or financial fields',async()=>{
+  const rt = gateway({respond:id=>id===alternates[2] ? successful(id) : Response.json({}, {status:503})});
+  assert.deepEqual((await rt.send(preview)).backups,alternates);
+  assert.equal(rt.upstream.length,0);
+  const result = await rt.send({...generate,model:'paid/x',backups:['rogue/y'],prompt:'Secret Tenant',provider:'openai'});
+  assert.deepEqual(result,{draft:modelText,usedModel:alternates[2]});
+  assert.deepEqual(attempts(rt).map(c=>c.body.model),routeIds);
+  for (const call of attempts(rt)) {
+    const body = JSON.stringify(call.body);
+    assert.match(body,/Malaysia/);
+    assert.doesNotMatch(body,/MYR|Secret Tenant|rogue/);
+    for (const value of [actor,session,leaseId,token,generate.requestId,credential]) assert.ok(!body.includes(value));
+    assert.equal(call.body.provider.data_collection,'deny');
+    assert.equal(call.body.provider.max_price.prompt,0);
+    assert.equal(call.body.provider.max_price.completion,0);
+    assert.equal(call.body.provider.max_price.request,0);
+  }
+  assert.equal(rt.commands.filter(c=>c.command==='reserve' && c.data.usd===0).length,1);
+  assert.equal(rt.commands.filter(c=>c.command==='recheck').length,4);
+  assert.equal(rt.commands.at(-1).data.usedModel,alternates[2]);
+  assert.equal(rt.commands.at(-1).data.usd,0);
+  assert.equal(rt.commands.at(-1).data.ok,true);
+});
+
+test('AI1.1 skips withdrawn models, enforces shared quota and never switches to paid or a random model',async()=>{
+  for (const opts of [{ids:routeIds.slice(1)},{paid:primary}]) {
+    const rt = gateway(opts);
+    assert.equal((await rt.send(generate)).usedModel,alternates[0]);
+    assert.equal(attempts(rt).length,1);
+  }
+  for (const opts of [{remaining:0},{ids:['unlisted/example:free']},{reservation:{backups:[]}},{outage:true}]) {
+    const rt = gateway(opts);
+    assert.ok((await rt.send(generate)).error);
+    assert.equal(attempts(rt).length,0);
+    assert.equal(rt.commands.at(-1).data.ok,false);
+  }
+  for (const opts of [{remaining:1},{block:(name,cmds)=>name==='recheck'&&cmds.filter(c=>c.command===name).length>1}]) {
+    const rt = gateway({...opts,respond:()=>Response.json({},{status:503})});
+    assert.ok((await rt.send(generate)).error);
+    assert.equal(attempts(rt).length,1);
+    assert.equal(rt.commands.at(-1).command,'finish');
+    assert.equal(rt.commands.at(-1).data.ok,false);
+  }
+  const revoked = gateway({deny:'finish'});
+  assert.ok((await revoked.send(generate)).error);
+  assert.equal(attempts(revoked).length,1);
 });

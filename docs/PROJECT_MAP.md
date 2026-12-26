@@ -32,7 +32,7 @@ Mushavo is currently a static multi-page HTML application backed by Supabase.
 | Translations | `i18n.js` | English, Bahasa Melayu, Chinese translation dictionary/helpers |
 | Database | `rentradar_loop1_schema.sql` | Supabase schema, RLS, RPC, storage, realtime |
 | Former lease drafting endpoint | `ai-lease-worker.js` | Returns a closed response to older clients |
-| Optional AI lease drafting | `supabase/functions/lease-drafting/` and `public.ai1_lease_bridge` | Authenticated Edge Function, private settings, encrypted Vault key and usage reservations |
+| Optional AI lease drafting | `supabase/functions/lease-drafting/` and `public.ai1_lease_bridge` | Authenticated Edge Function, private settings, encrypted Vault key, usage reservations and free OpenRouter routes in `openrouter.mjs` |
 | Prompt context | `rentradar_next_chat_prompt.md` | Long-running project prompt/context |
 | User rules | `rules.md` | Extra user-specific rules |
 

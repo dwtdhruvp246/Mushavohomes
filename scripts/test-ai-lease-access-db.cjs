@@ -156,6 +156,8 @@ test('AI lease drafting checks active sessions, owner scope and individual grant
   for (const role of ['anon','authenticated','service_role']) {
     assert.equal(await value("select has_function_privilege($1::name,'public.ai1_lease_bridge(jsonb,text,jsonb)','EXECUTE')",
       [role]),role==='service_role',role);
+    assert.equal(await value("select has_function_privilege($1::name,'mushavo_private.ai_lease_free_models(text,text[])','EXECUTE')",
+      [role]),false,role);
     for (const table of ['mushavo_private.ai_lease_settings','mushavo_private.ai_lease_events']) {
       assert.equal(await value("select has_table_privilege($1::name,$2::text,'SELECT,INSERT,UPDATE,DELETE')",
         [role,table]),false,role+' direct '+table);
@@ -220,6 +222,7 @@ test('AI lease drafting checks active sessions, owner scope and individual grant
 
   const freeRequest = await reservation(6,36,101);
   await denied(6,'reserve',{...freeRequest,token:'invalid'});
+  await denied(6,'reserve',{...freeRequest,usd:0});
   const freeResult = await bridge(6,'reserve',freeRequest);
   assert.equal(freeResult.key,credential);
   assert.equal(freeResult.country,'Zimbabwe');
@@ -257,4 +260,103 @@ test('AI lease drafting checks active sessions, owner scope and individual grant
   assert.equal(removed.configured,false);
   assert.equal(await value('select count(*)::int from vault.secrets'),0);
   await denied(1,'preview',{leaseId:id(31)});
+
+  // AI1.1. The free route can run with zero budget even with prior paid usage.
+  // Probe and sample records must not grant access, rotate keys or count as drafts.
+  const primary = 'fixture/first:free';
+  const backups = ['test-two/text-v2.1:free','test-three/lease:free','test-four/clauses:free'];
+  const router = {...config,version:removed.version,provider:'openrouter',model:primary,
+    backups,budgetUsd:0,freeLimit:2};
+  const sample = {provider:router.provider,model:primary,ok:true,sample:true};
+  await denied(8,'record',sample);
+  await denied(7,'record',sample,{amr:[]});
+  await denied(7,'record',{...sample,model:'fixture/not-free'});
+  await denied(7,'record',{...sample,provider:'openai'});
+  assert.deepEqual(await bridge(7,'record',sample),{ok:true});
+  const sampled = await settings();
+  assert.ok(sampled.history.some(h=>h.action==='Sample' && h.model===primary && h.result==='Success'));
+  assert.equal(sampled.requests,removed.requests);
+  assert.equal(sampled.configured,false);
+  await denied(8,'save',router);
+  await denied(7,'save',router,{amr:[]});
+  for (const invalid of [
+    {key:''},{model:'fixture/paid'},{model:'openrouter/free'},{model:'openrouter/route:free'},
+    {model:'a'.repeat(50)+'/'+'z'.repeat(115)+':free'}, {budgetUsd:1},{backups:'other/b:free'},
+    {backups:[null]},{backups:[primary]},{backups:['fixture/paid']},
+    {backups:[backups[0],backups[0]]},{backups:[...backups,'test-five/extra:free']}
+  ]) await denied(7,'save',{...router,...invalid});
+  await denied(7,'save',{...config,version:removed.version,budgetUsd:0});
+  await denied(7,'save',{...config,version:removed.version,backups});
+  assert.equal(await value('select count(*)::int from vault.secrets'),0);
+  assert.deepEqual(await bridge(7,'save',router),{ok:true});
+
+  // Replaying the deployment preserves a live selection and the original key.
+  await install(db,readFileSync(join(__dirname,'..','supabase','migrations',
+    '20261226090000_ai_lease_openrouter.sql'),'utf8'));
+  const live = await settings();
+  assert.equal(live.enabled,true);
+  assert.equal(live.version,removed.version+1);
+  assert.equal(live.model,primary);
+  assert.deepEqual(live.backups,backups);
+  assert.equal(live.budgetUsd,0);
+  const checked = await bridge(7,'check',{provider:router.provider,candidate:false});
+  assert.equal(checked.key,credential);
+  assert.deepEqual(checked.backups,backups);
+  assert.equal((await bridge(7,'check',{provider:'openai'})).key,null);
+  await denied(8,'check',{provider:router.provider});
+  await denied(41,'preview',{leaseId:id(31)});
+  await denied(5,'preview',{leaseId:id(33)});
+  await denied(2,'preview',{leaseId:id(32)});
+  assert.deepEqual((await preview(6,36)).backups,backups);
+
+  const attempt = {...await reservation(6,36,110),model:primary,usd:0};
+  await denied(6,'recheck',attempt);
+  await denied(6,'reserve',{...attempt,usd:0.01});
+  await denied(6,'reserve',{...attempt,usd:null});
+  const reserved = await bridge(6,'reserve',attempt);
+  assert.equal(reserved.key,credential);
+  assert.deepEqual(reserved.backups,backups);
+  // The account has now used its last daily draft. Approved fallbacks still work.
+  await denied(6,'preview',{leaseId:id(36)});
+  await denied(6,'recheck',{...attempt,requestId:id(112)});
+  await denied(6,'recheck',{...attempt,token:'stale'});
+  await denied(1,'recheck',attempt);
+  assert.deepEqual(await bridge(6,'recheck',attempt),{ok:true});
+  assert.deepEqual(await bridge(6,'finish',{...attempt,ok:true,usedModel:backups[1]}),{ok:true});
+  await denied(6,'recheck',attempt);
+  const finished = await settings();
+  assert.equal(finished.usedUsd,usage.usedUsd);
+  assert.equal(finished.requests,live.requests+1);
+  assert.ok(finished.history.some(h=>h.action==='Draft' && h.model===backups[1] && h.result==='Success'));
+
+  const revoked = {...await reservation(3,33,113),usd:0};
+  assert.equal((await bridge(3,'reserve',revoked)).key,credential);
+  await exec('update management_landlord_permissions set can_view_tenants=false where leader_profile_id=#3');
+  await denied(3,'recheck',revoked);
+  await denied(3,'finish',{...revoked,ok:true,usedModel:primary});
+
+  const wrong = {...await reservation(1,31,114),usd:0};
+  assert.equal((await bridge(1,'reserve',wrong)).key,credential);
+  await denied(1,'finish',{...wrong,ok:true,usedModel:'other/unapproved:free'});
+  const charged = {...await reservation(1,31,115),usd:0};
+  assert.equal((await bridge(1,'reserve',charged)).key,credential);
+  await denied(1,'finish',{...charged,ok:true,usd:1,usedModel:primary});
+  assert.equal((await settings()).usedUsd,usage.usedUsd);
+
+  const pending = {...await reservation(1,31,116),usd:0};
+  assert.equal((await bridge(1,'reserve',pending)).key,credential);
+  assert.match(await denied(7,'save',{...config,key:replacement,version:live.version}),/Switch off free drafting/);
+  assert.deepEqual(await bridge(7,'save',{...router,version:live.version,enabled:false,key:''}),{ok:true});
+  await denied(1,'recheck',pending);
+  await denied(1,'finish',{...pending,ok:true,usedModel:primary});
+  const paused = await settings();
+  assert.equal(paused.enabled,false);
+  assert.deepEqual(paused.backups,backups);
+  await denied(7,'save',{...config,key:'',version:paused.version});
+  assert.deepEqual(await bridge(7,'save',{...config,key:replacement,version:paused.version}),{ok:true});
+  const direct = await settings();
+  assert.deepEqual(direct.backups,[]);
+  assert.equal((await bridge(7,'check',{provider:router.provider})).key,null);
+  assert.deepEqual(await bridge(7,'remove',{version:direct.version}),{ok:true});
+  assert.equal(await value('select count(*)::int from vault.secrets'),0);
 });
