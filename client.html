@@ -1723,6 +1723,121 @@
       [data-inspection-card] { display: grid; grid-template-columns: minmax(0,1fr) auto; column-gap: .875rem; align-items: start; }
       [data-unit-inspections] article > div[data-inspection-actions] { justify-content: end; max-width: 18rem; }
     }
+
+    /* Match the height of the language picker, account controls and notification bell. */
+    main[id] [data-account-bar] :is(button, a, select, [data-tenant-name]) { min-height: 2.75rem; }
+    main[id] [data-account-bar] :is(a, [data-tenant-name]) { align-content: center; }
+    main[id] [data-account-bar] select[aria-label="Active landlord"] { text-overflow: ellipsis; }
+    @media (min-width: 64rem) and (max-width: 74.999rem) {
+      #landlord-staff-shell [data-account-bar] [data-owner-switch] { min-width: 0; gap: .375rem; }
+      #landlord-staff-shell [data-owner-switch] select { max-width: clamp(9rem, 15vw, 11rem); }
+      #landlord-staff-shell [data-account-bar] [data-owner-switch] + button { max-width: clamp(7.5rem, 12vw, 9rem); }
+      #landlord-staff-shell [data-account-bar] > div:last-child { gap: .375rem; }
+    }
+    /* Stronger contrast for white text on primary actions against pale panels. */
+    main[id] :is(button, a).bg-emerald-500.text-white { background-color: #047857; }
+    main[id] :is(button:enabled, a).bg-emerald-500.text-white:hover { background-color: #065f46; }
+    main[id] :is(button, a, summary):focus-visible { outline: 2px solid #065f46; outline-offset: 2px; }
+    /* Let only visible dashboard panels contribute to the gap. */
+    [data-portfolio-dashboard] { display: grid; grid-template-columns: minmax(0,1fr); gap: var(--panel-gap); }
+    [data-dashboard-tables] {
+      --dashboard-panel: 21rem;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--dashboard-panel)), 1fr));
+      align-items: start;
+    }
+    /* Leave enough room for all columns and payment review actions. */
+    [data-dashboard-tables]:has(tbody td:not([colspan])) { --dashboard-panel: 47rem; }
+    [data-dashboard-tables] > section > div:first-child {
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+      padding: .5rem .75rem;
+    }
+    [data-dashboard-tables] td:not([colspan]) { overflow-wrap: anywhere; }
+    @media (min-width: 48rem) {
+      [data-dashboard-tables] > section > div:first-child { min-height: calc(var(--control-height) + 1rem + 1px); }
+      :is([data-dashboard-tables], [data-unit-list]) td > span.rounded-full { white-space: nowrap; }
+      #landlord-staff-shell [data-dashboard-tables] td[data-actions] > div.flex {
+        min-width: 0;
+        width: max-content;
+        max-width: clamp(11rem, 22vw, 22rem);
+        white-space: normal;
+      }
+      [data-dashboard-tables] td[data-actions] button { white-space: normal; }
+    }
+    @media (min-width: 48rem) and (max-width: 74.999rem) {
+      #landlord-staff-shell [data-unit-list] td[data-actions] > div.flex:has(details:not([open])) {
+        min-width: 0;
+        width: max-content;
+        max-width: 15rem;
+      }
+    }
+    /* The dashboard and finance page each have just one action beside the heading. */
+    :is(#super-admin-dashboard, #super-admin-finance) > .flex:first-child > div:first-child {
+      flex-basis: 10rem;
+    }
+    #super-admin-dashboard [data-admin-feed] {
+      margin-top: var(--panel-gap);
+      align-items: start;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 27rem), 1fr));
+    }
+    [data-admin-feed] > section { min-width: 0; }
+    [data-admin-feed] > section > div:first-child { padding: .625rem .75rem; gap: .5rem; }
+    [data-admin-feed] > section > div:first-child button { flex: none; max-width: 46%; }
+    [data-admin-feed] > section > div:last-child > .text-center,
+    [data-admin-feed] td[colspan] { padding-block: .75rem; }
+    [data-admin-feed] .divide-y > div.flex { align-items: start; padding: .625rem .75rem; }
+    [data-admin-feed] .divide-y > div.flex > div { max-width: 100%; }
+    @media (max-width: 47.999rem) {
+      [data-admin-markets] > section:first-child {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: .25rem .875rem;
+        border-bottom: var(--summary-line);
+      }
+      [data-admin-markets] > section:first-child > p { margin: 0; }
+    }
+    @media (min-width: 48rem) and (max-width: 63.999rem) {
+      [data-admin-markets]:not([data-empty]) { grid-template-columns: repeat(3, minmax(0,1fr)); }
+      [data-admin-markets] > section:first-child { grid-column: auto; }
+      [data-admin-markets]:not([data-empty]) > section ~ section { border-left: var(--summary-line); }
+    }
+
+    /* Keep country amounts together and use the available space for cash totals. */
+    [data-finance-overview] {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 29rem), 1fr));
+      align-items: start;
+      gap: var(--panel-gap);
+      margin-bottom: var(--panel-gap);
+    }
+    [data-finance-overview] > section { margin-bottom: 0; min-width: 0; }
+    #super-admin-finance [data-market-options] {
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.375rem), 1fr));
+      gap: .5rem;
+    }
+    [data-market-options] > button {
+      display: grid;
+      align-content: start;
+      gap: .125rem;
+      padding: .5rem .625rem;
+      font-variant-numeric: tabular-nums;
+    }
+    [data-market-options] > button > p { margin: 0; }
+    [data-market-options] > button > div { flex-wrap: wrap; gap: .125rem .375rem; }
+    [data-market-options] > button > div > span { flex: none; }
+    [data-admin-cash] :is(td, th) { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+    @media (max-width: 39.999rem) {
+      #super-admin-finance [data-admin-cash] :is(td, th) { padding: .5rem .25rem; }
+    }
+
+    /* Match each pair of lease fields and remove the divider above an empty payment list. */
+    #tenant-shell :is([data-tenant-receipts], [data-tenant-submissions]) > div > p { border-top: 0; }
+    @media (min-width: 64rem) {
+      [data-tenant-home] [data-tenant-details] article:last-child dl > div + div { margin-top: 0; }
+      [data-tenant-home] [data-tenant-actions]:not(:has([data-review-link])) { grid-template-columns: minmax(0, 1fr); }
+    }
   </style>
 </head>
 <body class="min-h-screen overflow-x-hidden bg-slate-50 text-slate-900 antialiased">
@@ -2131,7 +2246,7 @@
             </div>
           </section>
 
-          <div class="mt-4 grid gap-4 sm:mt-6 sm:gap-6 xl:grid-cols-2">
+          <div data-admin-feed class="mt-4 grid gap-4 sm:mt-6 sm:gap-6 xl:grid-cols-2">
             <section class="rounded-2xl border border-white/70 bg-white/75 shadow-soft backdrop-blur-xl">
               <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-3 py-3 sm:px-5 sm:py-4">
                 <div>
@@ -2542,6 +2657,7 @@
             <div class="mb-5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700" x-text="admin.message"></div>
           </template>
 
+          <div data-finance-overview>
           <section class="mb-6 rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
             <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
@@ -2550,7 +2666,7 @@
               </div>
               <button x-show="profile?.role === 'super_admin'" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50" type="button" @click="openAdminModal('country')">Manage markets</button>
             </div>
-            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div data-market-options class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <button x-show="profile?.role === 'super_admin'" class="rounded-lg border p-4 text-left transition" type="button" :class="admin.selectedCountryId === 'all' ? 'border-emerald-300 bg-emerald-50' : 'border-slate-200 bg-white hover:bg-slate-50'" @click="selectAdminCountry('all')">
                 <p class="text-sm font-semibold text-slate-900">All countries</p>
                 <p class="mt-2 text-xs text-slate-500" x-text="`${admin.landlords.length} landlords`"></p>
@@ -2573,7 +2689,7 @@
             <h2 class="text-lg font-bold text-slate-900">Platform cash receipts</h2>
             <p class="mt-1 text-sm text-slate-600">Totals cover all receipts in the selected country view. A completed refund is counted on its return date in UTC.</p>
             <div class="mt-3 overflow-x-auto">
-              <table data-no-sort class="w-full text-left text-sm">
+              <table data-admin-cash data-no-sort class="w-full text-left text-sm">
                 <thead><tr><th scope="col" class="p-2">Cash movement</th><th scope="col" class="p-2">All time</th><th scope="col" class="p-2">This month (UTC)</th></tr></thead>
                 <tbody>
                   <tr class="border-t"><th scope="row" class="p-2">Gross receipts</th><td class="p-2" x-text="adminCashTotal('gross')"></td><td class="p-2" x-text="adminCashTotal('gross','month')"></td></tr>
@@ -2584,6 +2700,7 @@
             </div>
             <p class="mt-4 text-sm text-slate-600">Active landlords: <strong x-text="adminActiveLandlordCount()"></strong></p>
           </section>
+          </div>
 
           <details :open="!!admin.financeForm.id" id="admin-finance-form" class="mb-6 rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
             <summary>
@@ -4404,8 +4521,8 @@
                 <div class="hidden min-w-0 flex-wrap items-center justify-end gap-2 sm:gap-3 lg:flex">
                   <span x-show="profile?.role === 'landlord' || profile?.role === 'management_leader'" class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold" :class="subscriptionDashboardBadgeClass()" x-text="subscriptionDashboardLabel()"></span>
                   <span x-show="profile?.role === 'staff' && profile?.staff_type === 'freelancer'" class="inline-flex rounded-full px-2.5 py-1 text-xs font-semibold" :class="staffProfileSubscriptionBadgeClass()" x-text="staffProfileSubscriptionLabel()"></span>
-                  <div x-show="profile?.role === 'staff' && profile?.staff_type === 'freelancer'" class="hidden items-center gap-2 lg:flex">
-                    <select aria-label="Active landlord" x-show="staffContext.relationships.length > 0" class="max-w-52 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none focus:border-emerald-500" :value="staffContext.activeLandlordId" :disabled="propertyUnit.switchingLandlord || propertyUnit.saving || tenantLease.saving" @change="switchStaffLandlord($event.target.value, $event.target)" x-effect='$nextTick(() => { $el.value = staffContext.activeLandlordId ?? "" })'>
+                  <div x-show="profile?.role === 'staff' && profile?.staff_type === 'freelancer'" data-owner-switch class="hidden items-center gap-2 lg:flex">
+                    <select aria-label="Active landlord" :title="toolbarLandlordName()" x-show="staffContext.relationships.length > 0" class="max-w-52 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 outline-none focus:border-emerald-500" :value="staffContext.activeLandlordId" :disabled="propertyUnit.switchingLandlord || propertyUnit.saving || tenantLease.saving" @change="switchStaffLandlord($event.target.value, $event.target)" x-effect='$nextTick(() => { $el.value = staffContext.activeLandlordId ?? "" })'>
                       <template x-for="relationship in staffContext.relationships" :key="relationship.id">
                         <option :value="relationship.landlord_id" x-text="relationship.landlord?.full_name || relationship.landlord?.email || 'Landlord'"></option>
                       </template>
@@ -4416,7 +4533,7 @@
                     class="hidden max-w-44 truncate rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 sm:block"
                     type="button"
                     @click.prevent.stop="navigate(['landlord', 'management_leader'].includes(profile?.role) || (profile?.role === 'staff' && profile?.staff_type === 'freelancer') ? 'my-account' : 'settings', $event)"
-                    x-text="profile?.full_name || 'Account'">
+                    :title="profile?.full_name || 'Account'" x-text="profile?.full_name || 'Account'">
                   </button>
                   <button class="relative rounded-lg border border-slate-200 bg-white p-2 text-slate-700 hover:bg-slate-50" type="button" @click.prevent.stop="navigate('notifications', $event)" aria-label="Notifications">
                     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -4436,7 +4553,7 @@
                 <div class="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700" x-text="staffContext.message"></div>
               </template>
               <template x-if="currentPage === 'dashboard'">
-                <div class="space-y-4 sm:space-y-6">
+                <div data-portfolio-dashboard>
                   <section x-show="profile?.role === 'staff' && profile?.staff_type === 'freelancer' && staffContext.relationships.length === 0" class="rounded-xl border border-emerald-200 bg-emerald-50 p-5 shadow-soft">
                     <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
                       <div>
@@ -4528,7 +4645,7 @@
                     <div class="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" x-text="dashboard.error"></div>
                   </template>
 
-                  <div class="grid gap-6 xl:grid-cols-2">
+                  <div data-dashboard-tables class="grid gap-6 xl:grid-cols-2">
                     <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
                       <div class="flex items-center justify-between border-b border-slate-200 px-4 py-3">
                         <h2 class="text-sm font-semibold text-slate-900">Recent Payments</h2>
@@ -4553,7 +4670,7 @@
                           <tbody class="divide-y divide-slate-200">
                             <template x-if="!dashboard.loading && dashboard.recentPayments.length === 0">
                               <tr>
-                                <td class="px-4 py-8 text-center text-sm text-slate-500" colspan="7">No recent payments.</td>
+                                <td class="px-4 py-8 text-center text-sm text-slate-500" colspan="7" x-text="canViewPayments() ? 'No recent payments.' : 'Hidden by permission'"></td>
                               </tr>
                             </template>
                             <template x-for="payment in dashboard.recentPayments" :key="`${payment.dashboardKind}-${payment.id}`">
@@ -4584,7 +4701,7 @@
                       </div>
                     </section>
 
-                    <section class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
+                    <section data-expirations class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-soft">
                       <div class="border-b border-slate-200 px-4 py-3">
                         <h2 class="text-sm font-semibold text-slate-900">Upcoming Lease Expirations</h2>
                       </div>
@@ -4603,7 +4720,7 @@
                           <tbody class="divide-y divide-slate-200">
                             <template x-if="!dashboard.loading && dashboard.leaseExpirations.length === 0">
                               <tr>
-                                <td class="px-4 py-8 text-center text-sm text-slate-500" colspan="6">No upcoming expirations.</td>
+                                <td class="px-4 py-8 text-center text-sm text-slate-500" colspan="6" x-text="dashboardLeaseGroups().length ? 'No upcoming expirations.' : 'Hidden by permission'"></td>
                               </tr>
                             </template>
                             <template x-for="lease in dashboard.leaseExpirations" :key="lease.id">
@@ -4685,23 +4802,23 @@
                       <div class="mb-5 flex items-start justify-between gap-4">
                         <div>
                           <h2 class="text-lg font-bold text-slate-900">Lease Details</h2>
-                          <p class="mt-1 text-sm text-slate-500" x-text="dashboard.selectedLease ? `${dashboard.selectedLease.tenant || '-'} - Unit ${dashboard.selectedLease.unit || '-'}` : ''"></p>
+                          <p class="mt-1 text-sm text-slate-500" x-text="dashboard.selectedLease ? `${dashboard.selectedLease.contacts ? dashboard.selectedLease.tenant + ' - ' : ''}Unit ${dashboard.selectedLease.unit || '-'}` : ''"></p>
                         </div>
                         <button class="rounded-lg p-2 text-slate-500 hover:bg-slate-100" type="button" @click="dashboard.selectedLease = null" aria-label="Close lease details">
                           <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg>
                         </button>
                       </div>
                       <dl class="grid gap-3 text-sm sm:grid-cols-2">
-                        <div class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Tenant</dt><dd class="mt-1 font-semibold text-slate-900" x-text="dashboard.selectedLease?.tenant || '-'"></dd></div>
-                        <div class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Tenant Email</dt><dd class="mt-1 font-semibold text-slate-900" x-text="dashboard.selectedLease?.tenantEmail || '-'"></dd></div>
-                        <div class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Tenant Phone</dt><dd class="mt-1 font-semibold text-slate-900" x-text="dashboard.selectedLease?.tenantPhone || '-'"></dd></div>
+                        <div x-show="dashboard.selectedLease?.contacts" class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Tenant</dt><dd class="mt-1 font-semibold text-slate-900" x-text="dashboard.selectedLease?.tenant || '-'"></dd></div>
+                        <div x-show="dashboard.selectedLease?.contacts" class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Tenant Email</dt><dd class="mt-1 font-semibold text-slate-900" x-text="dashboard.selectedLease?.tenantEmail || '-'"></dd></div>
+                        <div x-show="dashboard.selectedLease?.contacts" class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Tenant Phone</dt><dd class="mt-1 font-semibold text-slate-900" x-text="dashboard.selectedLease?.tenantPhone || '-'"></dd></div>
                         <div class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Property</dt><dd class="mt-1 font-semibold text-slate-900" x-text="dashboard.selectedLease?.property || '-'"></dd></div>
                         <div class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Address</dt><dd class="mt-1 font-semibold text-slate-900" x-text="dashboard.selectedLease?.address || '-'"></dd></div>
                         <div class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Unit</dt><dd class="mt-1 font-semibold text-slate-900" x-text="dashboard.selectedLease?.unit || '-'"></dd></div>
                         <div class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Start Date</dt><dd class="mt-1 font-semibold text-slate-900" x-text="formatDate(dashboard.selectedLease?.startDate)"></dd></div>
                         <div class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">End Date</dt><dd class="mt-1 font-semibold text-slate-900" x-text="formatDate(dashboard.selectedLease?.endDate)"></dd></div>
-                        <div x-show="canViewFinancials()" class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Monthly Rent</dt><dd class="mt-1 font-semibold text-slate-900" x-text="formatCurrency(dashboard.selectedLease?.monthlyRent, dashboard.selectedLease?.raw?.currency_code)"></dd></div>
-                        <div x-show="canViewFinancials()" class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Deposit</dt><dd class="mt-1 font-semibold text-slate-900" x-text="leaseDepositLabel(dashboard.selectedLease?.raw)"></dd></div>
+                        <div x-show="dashboard.selectedLease?.finance" class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Monthly Rent</dt><dd class="mt-1 font-semibold text-slate-900" x-text="formatCurrency(dashboard.selectedLease?.monthlyRent, dashboard.selectedLease?.raw?.currency_code)"></dd></div>
+                        <div x-show="dashboard.selectedLease?.finance" class="rounded-lg bg-slate-50 p-3"><dt class="text-slate-500">Deposit</dt><dd class="mt-1 font-semibold text-slate-900" x-text="leaseDepositLabel(dashboard.selectedLease?.raw)"></dd></div>
                       </dl>
                     </section>
                   </div>
@@ -4711,7 +4828,7 @@
               <template x-if="currentPage === 'properties'">
                 <div class="space-y-6">
                   <section class="rounded-xl border border-slate-200 bg-white p-5 shadow-soft">
-                    <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                       <div>
                         <h1 class="text-xl font-bold text-slate-900">Properties</h1>
                         <p class="mt-1 text-sm text-slate-500">Create properties and open one to filter its units.</p>
@@ -4723,10 +4840,10 @@
                     </div>
 
                     <template x-if="propertyUnit.error">
-                      <div class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" x-text="propertyUnit.error"></div>
+                      <div class="mt-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700" x-text="propertyUnit.error"></div>
                     </template>
 
-                    <form data-property-form x-show="(canAddProperties() && propertyUnit.showPropertyForm) || (propertyUnit.editPropertyId && canEditProperties())" x-transition class="grid gap-3 md:grid-cols-3" data-editor="property" @submit.prevent="submitPropertyForm">
+                    <form data-property-form x-show="(canAddProperties() && propertyUnit.showPropertyForm) || (propertyUnit.editPropertyId && canEditProperties())" x-transition class="mt-4 grid gap-3 md:grid-cols-3" data-editor="property" @submit.prevent="submitPropertyForm">
                       <label class="block">
                         <span class="mb-2 block text-sm font-medium text-slate-700">Property name</span>
                         <input class="w-full rounded-lg border border-slate-200 bg-slate-100 px-4 py-3 text-sm outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20" type="text" :disabled="propertyUnit.switchingLandlord || propertyUnit.saving" x-model.trim="propertyUnit.propertyForm.name" required>
@@ -9265,6 +9382,7 @@
             maintenanceInProgress: 0,
             maintenanceResolved: 0
           },
+          request: 0,
           recentPayments: [],
           leaseExpirations: [],
           selectedPayment: null,
@@ -14722,7 +14840,70 @@
           }
         },
 
+        clearDashboardDetails() {
+          ++this.dashboard.request;
+          this.dashboard.leaseExpirations = [];
+          this.dashboard.recentPayments = [];
+          this.dashboard.selectedPayment = null;
+          this.dashboard.selectedLease = null;
+        },
+
+        // Group portfolio owners by access so one grant cannot add fields to another owner's query.
+        dashboardLeaseGroups() {
+          const role = this.profile?.role;
+          const owner = this.currentLandlordId();
+          const groups = new Map();
+          const add = (id, contacts, finance, grants = []) => {
+            if (!id) return;
+            const restricted = grants.filter(grant => !grant.all_properties);
+            const allowed = restricted.length ? (restricted[0].property_ids || []).filter(
+              property => restricted.every(grant => grant.property_ids?.includes(property))) : null;
+            if (allowed && !allowed.length) return;
+            const key = Number(contacts) * 2 + Number(finance);
+            if (!groups.has(key)) groups.set(key, { ids: [], properties: {}, contacts, finance });
+            groups.get(key).properties[id] = allowed;
+            groups.get(key).ids.push(id);
+          };
+          if (role === 'landlord') add(owner, true, true);
+          else if (role === 'staff' && this.canViewLeases()) add(owner, this.canViewTenants(), this.canViewFinancials(), [this.permissions]);
+          else if (role === 'management_leader' || role === 'management_staff') {
+            const leader = role === 'management_leader';
+            for (const row of this.managementContext.relationships) {
+              if (row.status !== 'approved' || !row.can_view_properties || !row.can_view_units ||
+                  !(row.can_view_leases || row.can_manage_leases)) continue;
+              if (!leader && (row.landlord_id !== owner || !this.canViewLeases())) continue;
+              add(row.landlord_id, Boolean(row.can_view_tenants && (leader || this.canViewTenants())),
+                Boolean((row.can_view_payments || row.can_verify_payments || row.can_view_finance) && (leader || this.canViewFinancials())),
+                leader ? [row] : [row, this.permissions]);
+            }
+          }
+          return [...groups.values()];
+        },
+
+        async dashboardExpirations(today, groups) {
+          const results = await Promise.all(groups.map(async ({ids, properties, contacts, finance}) => {
+            const fields = 'id, landlord_id, start_date, end_date, status, units(id, unit_number, property_id, properties(id, name, address, city))'
+              + (contacts ? ', tenants(id, full_name, email, phone)' : '')
+              + (finance ? ', monthly_rent, currency_code, deposit_amount, deposit_paid, verified_deposit_total, pending_deposit_total' : '');
+            const {data, error} = await supabaseClient.from('leases').select(fields)
+              .in('landlord_id', ids).eq('status', 'active').gte('end_date', today)
+              .order('end_date', { ascending: true }).limit(8);
+            return {error, rows:(data || []).filter(row => {
+              const allowed = properties[row.landlord_id];
+              return typeof row.end_date === 'string' && row.end_date >= today &&
+                ids.includes(row.landlord_id) && (!allowed || allowed.includes(row.units?.property_id));
+            }).map(row => ({...row, contacts, finance}))};
+          }));
+          const data = results.flatMap(result => result.rows)
+            .sort((a,b) => a.end_date.localeCompare(b.end_date)).slice(0,8);
+          return {data, error:results.find(result => result.error)?.error};
+        },
+
         async loadDashboardData() {
+          const groups = this.dashboardLeaseGroups();
+          const request = ++this.dashboard.request;
+          const actor = this.profile?.id;
+          const owner = this.currentLandlordId();
           this.beginDataLoad('dashboard', this.dashboard);
           // Other dashboard cards can render even when the listing read is slow.
           void this.loadOwnerListingSummary();
@@ -14749,19 +14930,19 @@
                 .order('payment_date', { ascending: false })
                 .limit(8)
               : Promise.resolve({ data: [], error: null }),
-            supabaseClient
-              .from('leases')
-              .select('id, landlord_id, start_date, end_date, monthly_rent, currency_code, deposit_amount, deposit_paid, verified_deposit_total, pending_deposit_total, status, tenants(id, full_name, email, phone), units(id, unit_number, property_id, properties(id, name, address, city))')
-              .eq('status', 'active')
-              .gte('end_date', today)
-              .order('end_date', { ascending: true })
-              .limit(8),
+            this.dashboardExpirations(today, groups),
             supabaseClient
               .from('maintenance_requests')
               .select('id, status')
               .is('archived_at', null)
           ]);
 
+          if (request !== this.dashboard.request || actor !== this.profile?.id || owner !== this.currentLandlordId()) return;
+          if (JSON.stringify(groups) !== JSON.stringify(this.dashboardLeaseGroups())) {
+            this.clearDashboardDetails();
+            this.finishDataLoad('dashboard', this.dashboard);
+            return;
+          }
           const [propertiesResult, unitsResult, pendingResult, paymentsResult, leasesResult, maintenanceResult] = queryResults;
           const firstError = propertiesResult.error || unitsResult.error || pendingResult.error || paymentsResult.error || leasesResult.error || maintenanceResult.error;
 
@@ -14776,7 +14957,7 @@
             units: units.length,
             occupied: units.filter(unit => unit.status === 'occupied').length,
             vacant: units.filter(unit => unit.status === 'vacant').length,
-            pendingSubmissions: pendingResult.count || 0,
+            pendingSubmissions: paymentAccess ? (pendingResult.count || 0) : '—',
             maintenanceTotal: maintenanceRows.length,
             maintenanceOpen: maintenanceRows.filter(request => request.status === 'open').length,
             maintenanceInProgress: maintenanceRows.filter(request => request.status === 'in_progress').length,
@@ -14826,19 +15007,27 @@
 
           this.dashboard.leaseExpirations = (leasesResult.data || []).map(lease => ({
             id: lease.id,
-            tenant: lease.tenants?.full_name || '-',
-            tenantEmail: lease.tenants?.email || '',
-            tenantPhone: lease.tenants?.phone || '',
+            contacts: lease.contacts,
+            finance: lease.finance,
+            tenant: lease.contacts ? lease.tenants?.full_name || '-' : '-',
+            tenantEmail: lease.contacts ? lease.tenants?.email || '' : '',
+            tenantPhone: lease.contacts ? lease.tenants?.phone || '' : '',
             property: lease.units?.properties?.name || '-',
             address: [lease.units?.properties?.address, lease.units?.properties?.city].filter(Boolean).join(', '),
             unit: lease.units?.unit_number || '-',
             startDate: lease.start_date,
             endDate: lease.end_date,
             daysRemaining: this.daysUntil(lease.end_date),
-            monthlyRent: lease.monthly_rent,
-            depositAmount: lease.deposit_amount,
-            raw: lease
+            monthlyRent: lease.finance ? lease.monthly_rent : null,
+            depositAmount: lease.finance ? lease.deposit_amount : null,
+            raw: lease.finance ? {
+              currency_code: lease.currency_code, deposit_amount: lease.deposit_amount, deposit_paid: lease.deposit_paid,
+              verified_deposit_total: lease.verified_deposit_total, pending_deposit_total: lease.pending_deposit_total
+            } : null
           }));
+          if (this.dashboard.selectedLease) {
+            this.dashboard.selectedLease = this.dashboard.leaseExpirations.find(row => row.id === this.dashboard.selectedLease.id) || null;
+          }
 
           this.finishDataLoad('dashboard', this.dashboard);
         },
@@ -14877,7 +15066,7 @@
         },
 
         viewDashboardLease(lease) {
-          this.dashboard.selectedLease = lease;
+          this.dashboard.selectedLease = this.dashboard.leaseExpirations.find(row => row.id === lease?.id) || null;
         },
 
         subscriptionDisplayStatus(subscription = this.subscription) {
@@ -15189,6 +15378,7 @@
             this.resetTenantLeaseContext();
             this.resetLeaseDraft();
             if (this.payments.modal === 'manual') this.closePaymentModal();
+            this.clearDashboardDetails();
             context.activeLandlordId = landlordId;
             this.permissions = this.permissionStateFromRow(active);
             await this.refreshCurrentPagePreservingView();
@@ -21127,12 +21317,15 @@
           const canLoadUnits = this.canViewUnits();
           const canLoadTenants = this.canViewTenants();
           const canLoadLeases = this.canViewUnits() && (this.canViewTenants() || this.canManageLeases() || this.canViewPayments());
+          const unitSelect = this.canViewFinancials() || this.canViewLeases()
+            ? 'id, property_id, unit_number, bedrooms, bathrooms, monthly_rent, currency_code, status, properties(id, name, address, city)'
+            : 'id, property_id, unit_number, bedrooms, bathrooms, status, properties(id, name, address, city)';
           const results = await Promise.all([
             canLoadProperties
               ? supabaseClient.from('properties').select('id, landlord_id, name, address, city, created_at, country_id, currency_code, effective_currency_code').is('archived_at', null).order('name', { ascending: true })
               : Promise.resolve({ data: [], error: null }),
             canLoadUnits
-              ? supabaseClient.from('units').select('id, property_id, unit_number, bedrooms, bathrooms, monthly_rent, currency_code, status, properties(id, name, address, city)').is('archived_at', null).order('unit_number', { ascending: true })
+              ? supabaseClient.from('units').select(unitSelect).is('archived_at', null).order('unit_number', { ascending: true })
               : Promise.resolve({ data: [], error: null }),
             canLoadTenants
               ? supabaseClient.from('tenants').select('id, landlord_id, profile_id, country_id, full_name, phone, email, has_signup_invitation, invite_accepted, created_at, archived_at').is('archived_at', null).order('created_at', { ascending: false })
@@ -24172,7 +24365,7 @@
 
           const { data: landlordPermission, error: landlordError } = await supabaseClient
             .from('management_landlord_permissions')
-            .select('id, management_company_id, leader_profile_id, landlord_id, all_properties, property_ids, can_view_properties, can_add_properties, can_edit_properties, can_archive_properties, can_view_units, can_add_units, can_edit_units, can_archive_units, can_mark_units_vacant, can_publish_listings, can_manage_leads, can_schedule_viewings, can_view_finance, can_view_payments, can_view_payment_proofs, can_view_lease_documents, can_upload_lease_documents, can_manage_leases, can_manage_maintenance, can_verify_payments, can_reject_payments, status, landlord:profiles!management_landlord_permissions_landlord_id_fkey(id, default_currency_code, full_name, email, landlord_code)')
+            .select('id, management_company_id, leader_profile_id, landlord_id, all_properties, property_ids, can_view_properties, can_add_properties, can_edit_properties, can_archive_properties, can_view_units, can_add_units, can_edit_units, can_archive_units, can_mark_units_vacant, can_view_leases, can_view_tenants, can_publish_listings, can_manage_leads, can_schedule_viewings, can_view_finance, can_view_payments, can_view_payment_proofs, can_view_lease_documents, can_upload_lease_documents, can_manage_leases, can_manage_maintenance, can_verify_payments, can_reject_payments, status, landlord:profiles!management_landlord_permissions_landlord_id_fkey(id, default_currency_code, full_name, email, landlord_code)')
             .eq('management_company_id', staffPermission.management_company_id)
             .eq('landlord_id', this.profile.landlord_id)
             .eq('status', 'approved')
@@ -25494,9 +25687,7 @@
             maintenanceInProgress: 0,
             maintenanceResolved: 0
           };
-          this.dashboard.recentPayments = [];
-          this.dashboard.leaseExpirations = [];
-          this.dashboard.selectedPayment = null;
+          this.clearDashboardDetails();
           this.finance = newFinanceState();
           this.tenant = {
             loading: false,
