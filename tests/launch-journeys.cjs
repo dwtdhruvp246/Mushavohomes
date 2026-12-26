@@ -4664,10 +4664,12 @@ for (const [kind,role] of [
         await draft.waitFor();
         assert.doesNotMatch(await draft.inputValue(),/Confidential Tenant|2789|2,789/);
         await panel.evaluate(el=>{ Alpine.$data(el).permissions.can_edit_leases = false; });
-        await draft.waitFor({state:'detached'});
-        assert.equal(await panel.isVisible(),false);
+        await panel.waitFor({state:'detached'});
+        assert.equal(await draft.count(),0);
+        assert.equal(await panel.count(),0);
+        assert.equal(await shell.evaluate(el=>Alpine.$data(el).assistedLease.text),'');
       } else {
-        assert.equal(await panel.isVisible(),false);
+        assert.equal(await panel.count(),0);
         assert.equal(calls.some(c=>c.path.endsWith('/lease-drafting')),false);
       }
     });

@@ -5989,7 +5989,7 @@
                           <h2 class="mt-2 text-xl font-bold text-slate-900">Prepare lease details</h2>
                           <p class="mt-1 max-w-3xl text-sm text-slate-500">Prepare an editable worksheet on this device from recorded lease details and your own proposals.</p>
                           <button type="button" x-show="!!leaseDraftScope()" class="mt-1 rounded-lg px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50"
-                            @click="$refs.leaseDraftHeading.focus({preventScroll:true}); $refs.leaseDraftHeading.scrollIntoView({block:'start'})">Go to AI drafting</button>
+                            @click="$refs.leaseDraftHeading?.focus({preventScroll:true}); $refs.leaseDraftHeading?.scrollIntoView({block:'start'})">Go to AI drafting</button>
                         </div>
                         <button class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50" type="button" @click="closeAiLeaseAssistant()">Close</button>
                       </div>
@@ -6117,8 +6117,9 @@
                           <div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-800">
                             Have a qualified local professional prepare or review any agreement you intend to sign.
                           </div>
-                          <section data-lease-ai x-show="!!leaseDraftScope()" class="text-sm text-slate-700"
+                          <template x-if="!!leaseDraftScope()"
                             x-effect="if (assistedLease.scope &amp;&amp; assistedLease.scope !== leaseDraftScope()) resetAssistedLease()">
+                          <section data-lease-ai class="text-sm text-slate-700">
                             <h3 tabindex="-1" x-ref="leaseDraftHeading" class="text-base font-bold text-slate-900">AI lease draft</h3>
                             <p x-show="!assistedLease.preview &amp;&amp; !assistedLease.ready">Review what the AI will receive before generating a separate English draft.</p>
                             <button x-show="!assistedLease.preview" class="rounded-lg border border-emerald-200 bg-white px-3 py-2 text-sm font-semibold text-emerald-700 hover:bg-emerald-50 disabled:opacity-60"
@@ -6169,6 +6170,7 @@
                               </div>
                             </template>
                           </section>
+                          </template>
                         </div>
                       </div>
                     </section>
